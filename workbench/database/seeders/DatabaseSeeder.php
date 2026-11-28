@@ -132,7 +132,7 @@ class DatabaseSeeder extends Seeder
                 'related_categories' => ['7'], 'badges' => ['eco'], 'brand' => '織田布行',
             ],
             [
-                'specs' => [],
+                'specs' => new \stdClass, // stored as {}
                 'selling_points' => [],
                 'size_chart' => [],
                 'shipping_method' => 'pickup', 'pickup_note' => '週末下午到店',

@@ -169,7 +169,7 @@ class GridShowcaseController extends Resource
                 $form->number('length', '衣長')->min(0);
                 $form->number('shoulder', '肩寬')->min(0);
                 $form->select('fit', '版型')->options(['regular' => '標準', 'loose' => '寬鬆'])->default('regular')
-                    ->when('loose', fn (Form $form) => $form->text('ease', '寬鬆說明')->maxLength(30));
+                    ->when('loose', fn (Form $form) => $form->text('ease', '寬鬆說明')->required()->maxLength(30));
             })->max(8);
             $form->select('shipping_method', '運送方式')->options(ShowcaseItem::SHIPPING_METHODS)
                 ->when('home', fn (Form $form) => $form->select('delivery_slot', '配送時段')->options(ShowcaseItem::DELIVERY_SLOTS)->required())
