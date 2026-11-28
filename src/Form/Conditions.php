@@ -159,10 +159,10 @@ final readonly class Conditions implements JsonSerializable
 
     public static function canonical(array $def, mixed $value): array
     {
-        // keyValue and list: null is a valid empty value; a string, even '', is a wrong shape.
+        // keyValue, list and tree: null is a valid empty value; a string, even '', is a wrong shape.
         // A valid value is judged as submitted: blank rows and items are not there.
         if (in_array($def['type'] ?? '', Structural::TYPES, true) && $value !== null) {
-            return Structural::hasShape($def['type'], $value) ? [true, Structural::normalize($def['type'], $value)] : [false, $value];
+            return Structural::hasShape($def['type'], $value) ? [true, Structural::normalize($def['type'], $value, $def)] : [false, $value];
         }
         if ($value === null || $value === '') {
             return [true, $value];
@@ -201,7 +201,7 @@ final readonly class Conditions implements JsonSerializable
         if (in_array($type, ['multipleSelect', 'checkbox', 'tags'], true)) {
             return [is_array($value) && array_is_list($value) && count(array_filter($value, 'is_string')) === count($value), $value];
         }
-        if (in_array($type, ['text', 'textarea', 'richText', 'email', 'url', 'mobile', 'tel', 'color', 'ip', 'icon', 'time', 'captcha', 'password', 'select', 'radio', 'date', 'datetime'], true)) {
+        if (in_array($type, ['text', 'textarea', 'richText', 'email', 'url', 'mobile', 'tel', 'color', 'ip', 'icon', 'time', 'captcha', 'password', 'select', 'radio', 'date', 'datetime', 'autocomplete'], true)) {
             return [is_string($value), $value];
         }
 

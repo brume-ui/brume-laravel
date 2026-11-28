@@ -49,4 +49,7 @@ return [
         'max' => 'At most :max items',
         'item_length' => 'Each item must not exceed :max characters',
     ],
+    'tree' => [
+        'unknown' => 'Choose only items from the tree',
+    ],
 ];

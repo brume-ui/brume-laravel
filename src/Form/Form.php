@@ -483,6 +483,21 @@ class Form implements Renderable, Responsable
         return $this->add(new Fields\ListField($name, $label));
     }
 
+    public function listbox(string $name, string $label): Fields\Listbox
+    {
+        return $this->add(new Fields\Listbox($name, $label));
+    }
+
+    public function autocomplete(string $name, string $label): Fields\Autocomplete
+    {
+        return $this->add(new Fields\Autocomplete($name, $label));
+    }
+
+    public function tree(string $name, string $label): Fields\Tree
+    {
+        return $this->add(new Fields\Tree($name, $label));
+    }
+
     /** The nodes declared directly in this form, in order. */
     public function directNodes(): array
     {
@@ -861,7 +876,7 @@ class Form implements Renderable, Responsable
     public function plainFields(): array
     {
         foreach ($this->nodes as $node) {
-            if (! $node instanceof Field || ! in_array($node->type(), ['text', 'textarea', 'email', 'url', 'mobile', 'password', 'hidden', 'display', 'number', 'decimal', 'currency', 'date', 'datetime', 'dateRange', 'datetimeRange', 'select', 'multipleSelect', 'radio', 'checkbox', 'switch', 'tags', 'color', 'tel', 'ip', 'rate', 'slider', 'icon', 'time', 'range', 'timeRange'], true) || (method_exists($node, 'optionSource') && $node->optionSource() !== null) || isset($node->settings()['excludeSelectedIn']) || str_contains($node->name(), '.')) {
+            if (! $node instanceof Field || ! in_array($node->type(), ['text', 'textarea', 'email', 'url', 'mobile', 'password', 'hidden', 'display', 'number', 'decimal', 'currency', 'date', 'datetime', 'dateRange', 'datetimeRange', 'select', 'multipleSelect', 'radio', 'checkbox', 'switch', 'tags', 'color', 'tel', 'ip', 'rate', 'slider', 'icon', 'time', 'range', 'timeRange', 'autocomplete'], true) || $node instanceof Fields\Listbox || (method_exists($node, 'optionSource') && $node->optionSource() !== null) || isset($node->settings()['excludeSelectedIn']) || str_contains($node->name(), '.')) {
                 throw new InvalidArgumentException('Upload extras must be flat non-upload fields.');
             }
         }

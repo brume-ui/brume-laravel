@@ -640,7 +640,7 @@ final class RelationPlanner
             $entry = $this->entries[$path];
             $this->inventory['fields'][$path] += ['value' => $value, 'active' => $field->isEditable($node['callback']) && ! $this->locked($prefix) && $this->active($path)];
             $this->inventory['fields'][$path]['validated'] = true;
-            if (method_exists($field, 'optionSource') && $field->optionSource() !== null && $field->type() !== 'tags' && $field->isEditable($node['callback']) && ! $this->locked($prefix) && $this->active($path)) {
+            if (method_exists($field, 'optionSource') && $field->optionSource() !== null && ! in_array($field->type(), ['tags', 'autocomplete'], true) && $field->isEditable($node['callback']) && ! $this->locked($prefix) && $this->active($path)) {
                 $ids = $field instanceof RelationPicker ? array_map(fn ($child) => $this->nodes[$child]['selected'], $entry['children']) : ($field->type() === 'multipleSelect' ? ($value ?? []) : ($value === null || $value === '' ? [] : [$value]));
                 $selectedModels = $this->eligible($path, $ids);
             }

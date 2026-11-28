@@ -18,8 +18,8 @@ trait HasRemoteOptions
 
     public function remote(OptionSource $source, array $dependsOn = []): static
     {
-        if (! in_array($this->type(), ['select', 'multipleSelect', 'tags', 'relation'], true)) {
-            throw new \InvalidArgumentException('Remote source requires a form select, multipleSelect, tags or relation.');
+        if (! in_array($this->type(), ['select', 'multipleSelect', 'tags', 'relation', 'autocomplete'], true)) {
+            throw new \InvalidArgumentException('Remote source requires a form select, multipleSelect, tags, autocomplete or relation.');
         }
         $dependsOn = array_map(Conditions::path(...), $dependsOn);
         foreach ($dependsOn as $name => $path) {

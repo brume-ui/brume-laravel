@@ -49,4 +49,7 @@ return [
         'max' => '最多 :max 项',
         'item_length' => '每项不可超过 :max 个字',
     ],
+    'tree' => [
+        'unknown' => '只能选择树中的项目',
+    ],
 ];

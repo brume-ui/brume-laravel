@@ -6,7 +6,7 @@ use Brume\Form\Fields\Field;
 use stdClass;
 
 /**
- * Wire rules of the keyValue and list fields, mirrored from the browser (`structural.ts`).
+ * Wire rules of the keyValue, list and tree fields, mirrored from the browser (`structural.ts`).
  * Whitespace is JavaScript's trim() (`Field::jsTrim`); lengths are code points, never bytes.
  */
 final class Structural
@@ -21,7 +21,7 @@ final class Structural
 
     public const LIST_ITEM_MAX_LENGTH = 255;
 
-    public const TYPES = ['keyValue', 'list'];
+    public const TYPES = ['keyValue', 'list', 'tree'];
 
     private static function length(string $text): int
     {
@@ -65,7 +65,11 @@ final class Structural
             return false;
         }
         foreach ($value as $item) {
-            if ($type === 'keyValue' ? self::pair($item) === null : ! (is_string($item) || $item === null)) {
+            if (match ($type) {
+                'keyValue' => self::pair($item) === null,
+                'tree' => ! is_string($item),
+                default => ! (is_string($item) || $item === null),
+            }) {
                 return false;
             }
         }
@@ -95,14 +99,22 @@ final class Structural
         return array_values(array_filter($items, fn ($item) => is_string($item) && Field::jsTrim($item) !== ''));
     }
 
-    /** The value as it is validated and stored; a value of the wrong shape comes back unchanged. */
-    public static function normalize(string $type, mixed $value): mixed
+    /**
+     * The value as it is validated and stored; a value of the wrong shape comes back unchanged.
+     * A tree needs its declaration (`options`, `mode`) in $settings and drops unknown ids here;
+     * the field itself keeps them on a write so that they can be refused.
+     */
+    public static function normalize(string $type, mixed $value, array $settings = []): mixed
     {
         if ($value === null || ! self::hasShape($type, $value)) {
             return $value;
         }
 
-        return $type === 'keyValue' ? self::normalizeKeyValue($value) : self::normalizeList($value);
+        return match ($type) {
+            'keyValue' => self::normalizeKeyValue($value),
+            'tree' => TreeModel::canonical($settings['options'] ?? [], $value, $settings['mode'] ?? 'leaves'),
+            default => self::normalizeList($value),
+        };
     }
 
     /**
@@ -114,6 +126,9 @@ final class Structural
     public static function errors(string $type, array $settings, array $rows, string $label): array
     {
         $errors = [];
+        if ($type === 'tree') {
+            return TreeModel::unknown($settings['options'] ?? [], $rows) === [] ? [] : ['' => __('brume::form.tree.unknown', ['attribute' => $label])];
+        }
         if ($type === 'list') {
             $max = min($settings['max'] ?? self::LIST_MAX_ITEMS, self::LIST_MAX_ITEMS);
             if (isset($settings['min']) && count($rows) < $settings['min']) {

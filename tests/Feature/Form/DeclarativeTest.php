@@ -59,14 +59,7 @@ it('rejects overlapping mapped attributes and unknown composite keys', function 
 
 it('evaluates the shared condition fixtures', function () {
     $fixtures = json_decode(file_get_contents(__DIR__.'/../../fixtures/conditions/evaluation.json'), true);
-    // The tree field arrives with Task L2; its cases are skipped here by name, never silently.
-    $waitingForTree = array_filter($fixtures, fn ($f) => in_array('tree', array_column($f['fields'] ?? [], 'type'), true));
-    expect(array_column($waitingForTree, 'name'))->toBe([
-        'empty on tree: null', 'empty on tree: []', 'empty on tree: only unknown ids', 'empty on tree: a known id',
-        'empty on tree: a string (wrong shape, conservatively active)', 'empty on tree: non-string id (wrong shape, conservatively active)',
-        'all(empty tree null, empty list []) is true',
-    ]);
-    foreach (array_diff_key($fixtures, $waitingForTree) as $fixture) {
+    foreach ($fixtures as $fixture) {
         expect(Conditions::fromArray($fixture['condition'])->evaluate($fixture['values'], $fixture['rowPath'] ?? null, $fixture['fields'] ?? [], $fixture['invalidPaths'] ?? []), $fixture['name'])->toBe($fixture['expected']);
     }
 });

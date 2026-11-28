@@ -334,7 +334,7 @@ class Field
 
     public function isLong(): bool
     {
-        return ($this->schema['span'] ?? null) === 'full' || in_array($this->type(), ['textarea', 'richText', 'tags', 'keyValue', 'list', 'upload', 'checkbox', 'dateRange', 'datetimeRange', 'range', 'timeRange'], true);
+        return ($this->schema['span'] ?? null) === 'full' || in_array($this->type(), ['textarea', 'richText', 'tags', 'keyValue', 'list', 'tree', 'upload', 'checkbox', 'dateRange', 'datetimeRange', 'range', 'timeRange'], true) || ($this->schema['appearance'] ?? null) === 'listbox';
     }
 
     public function attribute(string $attribute): static

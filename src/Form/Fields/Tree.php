@@ -1,0 +1,184 @@
+<?php
+
+namespace Brume\Form\Fields;
+
+use Brume\Form\Structural;
+use Brume\Form\TreeModel;
+use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use InvalidArgumentException;
+
+/**
+ * A checkbox tree over a flat depth-first list of nodes. The value is the list of checked node
+ * ids (strings), stored as a JSON list in the field's mode: `leaves` (default) keeps leaf ids only,
+ * `all` also keeps every fully checked parent, `independent` exactly what is checked.
+ */
+class Tree extends Field
+{
+    protected array $schema = ['mode' => 'leaves', 'expanded' => true];
+
+    protected iterable|Closure $rows = [];
+
+    protected array $columns = ['id' => 'id', 'title' => 'name', 'parent' => 'parent_id', 'disabled' => null];
+
+    protected string|int|null $rootParentId = 0;
+
+    /** Built once, when first needed: at once for rows, on first use for a closure. */
+    protected ?array $options = null;
+
+    public function type(): string
+    {
+        return 'tree';
+    }
+
+    /** Rows with an id, a title and a parent: arrays or models; a closure is resolved once, lazily. */
+    public function nodes(iterable|Closure $rows): static
+    {
+        $this->rows = $rows;
+        $this->options = null;
+        if (! $rows instanceof Closure) {
+            $this->options();
+        }
+
+        return $this;
+    }
+
+    public function idColumn(string $column = 'id'): static
+    {
+        return $this->column('id', $column);
+    }
+
+    public function titleColumn(string $column = 'name'): static
+    {
+        return $this->column('title', $column);
+    }
+
+    public function parentColumn(string $column = 'parent_id'): static
+    {
+        return $this->column('parent', $column);
+    }
+
+    /** A column whose truthy value disables that node (and, in leaves and all, everything below it). */
+    public function disabledColumn(?string $column = 'disabled'): static
+    {
+        return $this->column('disabled', $column);
+    }
+
+    /** Rows whose parent is this id, empty or unknown are roots. */
+    public function rootParentId(string|int|null $id = 0): static
+    {
+        $this->rootParentId = $id;
+        $this->options = null;
+        if (! $this->rows instanceof Closure) {
+            $this->options();
+        }
+
+        return $this;
+    }
+
+    public function expand(bool $expanded = true): static
+    {
+        $this->schema['expanded'] = $expanded;
+
+        return $this;
+    }
+
+    /** Parents are stored too once all their leaves are checked. */
+    public function withParents(): static
+    {
+        $this->schema['mode'] = 'all';
+
+        return $this;
+    }
+
+    /** Checking a node never changes its parents or children. */
+    public function independent(): static
+    {
+        $this->schema['mode'] = 'independent';
+
+        return $this;
+    }
+
+    private function column(string $key, ?string $column): static
+    {
+        if ($column !== null && ! preg_match('/^[A-Za-z_][A-Za-z0-9_.-]*$/D', $column)) {
+            throw new InvalidArgumentException('Tree columns must be attribute names.');
+        }
+        $this->columns[$key] = $column;
+        $this->options = null;
+        if (! $this->rows instanceof Closure) {
+            $this->options();
+        }
+
+        return $this;
+    }
+
+    /** @return list<array{value: string, label: string, depth: int, disabled?: true}> */
+    private function options(): array
+    {
+        return $this->options ??= TreeModel::fromRows(
+            $this->rows instanceof Closure ? ($this->rows)() : $this->rows,
+            $this->columns['id'], $this->columns['title'], $this->columns['parent'], $this->rootParentId, $this->columns['disabled'],
+        );
+    }
+
+    public function settings(): array
+    {
+        return ['options' => $this->options()] + parent::settings();
+    }
+
+    public function toSchema(?Model $record = null): array
+    {
+        return parent::toSchema($record) + ['options' => $this->options()];
+    }
+
+    /** Only `required` is a Laravel rule; unknown ids are refused by Structural. */
+    public function impliedRules(): array
+    {
+        return [...($this->schema['required'] ?? false) ? ['required'] : [], 'array', 'list'];
+    }
+
+    public function isLong(): bool
+    {
+        return true;
+    }
+
+    /** Canonical ids; an id that is not a node stays in, so that the write is refused with a 422. */
+    public function normalizeBlank(mixed $input): mixed
+    {
+        if ($input === null || ! Structural::hasShape('tree', $input) || TreeModel::unknown($this->options(), $input) !== []) {
+            return $input;
+        }
+
+        return Structural::normalize('tree', $input, $this->settings());
+    }
+
+    public function fill(Model $record, mixed $value): void
+    {
+        parent::fill($record, is_array($value) ? Structural::normalize('tree', array_values($value), $this->settings()) : []);
+    }
+
+    /** The stored ids in the field's mode: a list, a JSON string or Dcat's comma-joined string. */
+    protected function normalizeValue(mixed $value): mixed
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value);
+            $value = is_array($decoded) ? $decoded : explode(',', $value);
+        }
+        if ($value instanceof Collection) {
+            $value = $value->all();
+        }
+        if ($value instanceof \stdClass) {
+            $value = get_object_vars($value);
+        }
+        $ids = [];
+        foreach (is_array($value) ? $value : [] as $id) {
+            if (is_string($id) || is_int($id)) {
+                $ids[] = trim((string) $id);
+            }
+        }
+
+        return TreeModel::canonical($this->options(), array_values(array_filter($ids, fn ($id) => $id !== '')), $this->schema['mode']);
+    }
+}
