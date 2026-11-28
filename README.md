@@ -487,7 +487,7 @@ to the login page; paths outside the prefix are left to Laravel.
 
 These are planned for later sub-plans and phases:
 
-- **Show pages**: phase 3. (Rich text, the colour picker and the small input fields are available: see [Rich text](#rich-text), [Color, telephone and HTML blocks](#color-telephone-and-html-blocks) and [Small input fields](#small-input-fields).)
+- **Show pages**: phase 3. (Rich text, the colour picker, the small input fields and the structural fields are available: see [Rich text](#rich-text), [Color, telephone and HTML blocks](#color-telephone-and-html-blocks), [Small input fields](#small-input-fields) and [Structural fields](#structural-fields).)
 - **Custom calendars**: native `date` / `datetime-local` inputs are retained; revisit after user trials.
 - **DialogTree**: phase 3. (Drag ordering and tree lists are available: see 拖曳排序.)
 
@@ -934,6 +934,138 @@ $form->captcha();            // the label follows the locale ("驗證碼" in zh-
   login and session and answers 404 when captcha is disabled. mews/captcha also registers its public
   `GET /captcha/{config?}` and `GET /captcha/api/{config?}` routes (with the `web` middleware, no login);
   Brume does not use them, and they stay reachable unless captcha is disabled.
+
+### Structural fields
+
+`keyValue`, `list`, `array` / `table`, `listbox`, `autocomplete`, `tree`, `fieldset` and `when()`.
+The Grid 示範 form in the workbench has a 結構型欄位 section with one of each.
+
+| Declaration | Wire value | Stored as |
+| --- | --- | --- |
+| `$form->keyValue('specs', 'Specs')` | `[{key, value}]` (ordered pairs of strings) | a JSON **object** `{"k": "v"}`; empty stores `{}` |
+| `$form->list('points', 'Selling points')` | `string[]` | a JSON list; duplicates and order kept |
+| `$form->array('rows', 'Rows', fn ($f) => ...)` | the JSON repeater rows | the JSON repeater column (rows carry `_brume.key`) |
+| `$form->table('sizes', 'Sizes', fn ($f) => ...)` | the same | the same, shown as a table |
+| `$form->listbox('badges', 'Badges')->options([...])` | `string[]` | like `multipleSelect` |
+| `$form->autocomplete('brand', 'Brand')->options([...])` | `string \| null` | like `text` (blank becomes `null`) |
+| `$form->tree('cats', 'Categories')->nodes($rows)` | `string[]` of node ids | a JSON list of ids, canonical for the mode |
+| `$form->fieldset('Advanced', fn ($f) => ...)` | nothing (layout node) | the fields inside it, as usual |
+
+**keyValue.** `keyLabel()`, `valueLabel()`, `max()` (1 to 200, the default and the hard limit). The attribute
+needs an `array`, `json`, `object` or `collection` cast, otherwise declaring it throws a `LogicException`.
+Keys are trimmed with the JavaScript definition of whitespace (`String.prototype.trim`, one definition on
+both sides), must be non-empty and unique (exact, case-sensitive, after trimming; the error is on the second
+row's key). Values are never trimmed and an empty value is kept as `""`. A row is dropped only when its trimmed
+key and its raw value are both empty. Keys up to 255 and values up to 65,535 characters (code points). A numeric
+key such as `"1"` stays a key: the stored JSON is always an object. Loading accepts an object, a list (keys
+become `"0"`, `"1"`, ...), `[]`, `null` and a JSON string. A key that starts with a NUL byte is refused with a cell error.
+
+**list.** `min()`, `max()` (clamped to 500), `maxLength()` per item (default 255, in characters),
+`sortable()` (default on, always emitted). Whitespace-only items are dropped on save, in the browser and on the
+server; `min` counts the kept items and also applies to an empty, non-required list.
+
+**array / table.** `array()` is `repeater()`. `table()` is `repeater()->table()`: on a narrow screen rows become
+stacked cards. Its direct children must be plain field nodes: no `section`, `row`, `columns`, `block`,
+`embeds`, `fieldset`, `group`, nested repeater, relation, upload, `richText`, `keyValue`, `list`, `tree`,
+`listbox` or custom field. Declaring one throws. A `when()` inside a table row is fine (see below); the group
+nodes it produces are flattened because every field already carries the condition.
+
+**listbox.** A two-pane `multipleSelect` (`appearance: listbox`) with static options only; `max()` is available,
+`remote()` and `excludeSelectedIn()` throw.
+
+**autocomplete.** A `text` field with suggestions that never restrict the value: free text is saved as typed.
+`options([...])` takes at most 500 strings (or a closure, resolved lazily once); `remote(OptionSource)` fetches
+suggestions through the options endpoint. Static `autocomplete` is a plain field (usable in Action forms, quick
+create and upload extras); a remote one is not. During an IME composition Enter neither picks a suggestion nor submits.
+
+**tree.** `nodes()` takes rows (arrays or models, or a closure resolved lazily once) with `idColumn()`,
+`titleColumn()`, `parentColumn()`, `rootParentId()`, optional `disabledColumn()`, and `expand(false)` to start collapsed.
+Rows with an empty id are skipped; rows whose parent is empty, the root id or unknown are roots; a cycle, a
+duplicate id, more than 2,000 nodes or a depth above 20 throws. Options are built once on first use, so the setters can
+be called in any order and a declaration error surfaces when the schema is first built (or validated), not inside
+`nodes()`. Modes:
+
+- default (`leaves`): checks cascade and only leaf ids are stored; a stored parent id expands to its leaves;
+- `->withParents()` (`all`): cascade, and every fully checked parent is stored too;
+- `->independent()`: no cascade, exactly the checked nodes.
+
+The server canonicalises to the mode on every read and write, in the tree's depth-first order. Unknown ids are
+dropped on read and refused (422) on write, before `required` is considered. Ids may be ints in the rows; they are
+strings on the wire. A legacy comma-separated string is read and trimmed. Parents that are only partly checked are
+announced as "mixed" to a screen reader.
+
+**fieldset.** `$form->fieldset('Title', fn (Form $form) => ...)->collapsed()`. It has a stable id, starts
+collapsed without a flash, and opens itself (focusing the field) when a submit finds an error inside it.
+Collapsing never drops values or skips validation. Not allowed inside `row()` / `columns()` or a table.
+
+**`when()`.** On a single `select`, `radio` or `switch`:
+
+```php
+$form->select('shipping', 'Shipping')->options(['home' => 'Home', 'store' => 'Store', 'pickup' => 'Pickup'])
+    ->when('home', fn (Form $form) => $form->select('slot', 'Slot')->options([...])->required())
+    ->when('in', ['store', 'pickup'], fn (Form $form) => $form->text('note', 'Note'));
+```
+
+Operators: `=` (the two-argument form), `!=`, `in`, `notIn`. Anything else throws and points to
+`showWhen(Conditions::...)`. On a static select or radio the operand must be one of the options (a typo is a
+declaration error); a switch compares with `true` / `false`. `when()` on `multipleSelect`, `checkbox`, `tags` or
+`listbox` throws. The closure runs in the same form scope right after the source; every field it declares (at any
+depth, including nested fieldsets, rows and sections, but not the fields of a repeater's rows) gets the branch
+condition ANDed into its own `showWhen` and the nodes are wrapped in one `group` node. A branch also inherits the
+source's own `showWhen`, so a hidden source hides its branches. Inside a repeater row the condition is relative to
+the row. A captcha inside a branch throws, and so do a section or fieldset in a branch inside `table()`.
+
+The server enforces the branches, not just the browser: in a hidden branch a `required` rule is not applied, a
+posted value is ignored and the stored value is left untouched (tested in the root form and in two repeater rows that
+chose different branches). A forged request whose source value is itself invalid keeps its branches conservatively
+active on the server.
+
+**Conditions on the new fields.** `showWhen` / `enableWhen` may target `autocomplete` like `text`. `keyValue`,
+`list` and `tree` support only `empty` (evaluated on the normalised value: blank rows or items dropped, tree
+canonical); any other operator is a declaration error. A wrong-shaped value counts as "conservatively active".
+
+**Validation and wrong shapes.** Wrong-shape values (a string for a list, an object for pairs, a non-string item,
+invalid UTF-8) are a generic 422 on the field. Over the limits (501 list items, 201 pairs, an item over
+`maxLength`) is a 422 on that field or item (`points.3`, `specs.5.key`). Because Laravel's
+`ConvertEmptyStringsToNull` middleware turns `""` into `null` before Brume sees it, a `null` key or value counts as
+`""` and a `null` list item as a blank item. A host `TrimStrings` middleware would trim list items and pair values
+before Brume sees them (unchanged behaviour for every text field).
+
+None of `keyValue`, `list`, `tree` or `listbox` is a plain field (they are refused in Action forms, quick create and
+upload extras). All of them work inside JSON repeater rows and relation rows, except as a `table` column.
+
+#### Deviations from Dcat
+
+1. `array()` / `table()` rows carry Brume's `_brume.key` row identity in the stored JSON (as every Brume repeater);
+   rows written by Dcat load fine and gain a key on first save.
+2. `keyValue`: duplicate or empty keys are always rejected (Dcat silently merges duplicates unless a rule is set);
+   empty stores `{}`.
+3. `list`: blank items are dropped (Dcat saves `""`); rows can be reordered.
+4. `listbox`: static options only, no `settings()` pass-through to a jQuery plugin.
+5. `autocomplete`: suggestions are plain strings or an `OptionSource`; no `configs()` pass-through, no static groups.
+6. `tree`: three explicit modes instead of `treeState()` / `exceptParentNode()`; `readOnly()` works; no jstree
+   `type()` / `plugins()` / `options()`.
+7. `when()`: only on single select, radio and switch; operators `=`, `!=`, `in`, `notIn`; the same column cannot be
+   declared in two branches; the condition is also enforced by the server (Dcat is browser-only).
+8. `fieldset`: stable ids, starts collapsed without a flash, opens itself when it contains an error.
+
+Not available yet: `markdown` and `map` (a later batch), numeric comparison operators in conditions, `when()` on
+multi-value sources, remote or lazy tree nodes and tree search.
+
+#### Migrating from Dcat: `when()`
+
+- **The same column in two branches.** Dcat lets two branches declare the same column
+  (`$form->text('note')` under `when(1, ...)` and again under `when(2, ...)`). Brume refuses the duplicate name and
+  the error message names the fix: declare the field once and show it for both values,
+  `$form->text('note')->showWhen(Conditions::in(Conditions::root('kind'), ['1', '2']))`.
+- **Operators.** Dcat accepts `>`, `<`, `>=`, `<=` and `has`; they are not supported and throw. Use
+  `showWhen(Conditions::...)` for what the condition builder offers.
+- **Multi-value sources.** `when()` on `multipleSelect` or `checkbox` throws; it needs a "contains" operator that does
+  not exist yet.
+- **Values are strings.** Select and radio operands are compared as strings (`0` matches the option `"0"`); switches take
+  `true` / `false`.
+- **Server side.** Hidden branches are now ignored by the server, so a field that was always posted in Dcat (hidden by
+  CSS only) is no longer saved while hidden.
 
 ### Rich text
 
