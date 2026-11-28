@@ -952,7 +952,7 @@ The Grid 示範 form in the workbench has a 結構型欄位 section with one of 
 | `$form->fieldset('Advanced', fn ($f) => ...)` | nothing (layout node) | the fields inside it, as usual |
 
 **keyValue.** `keyLabel()`, `valueLabel()`, `max()` (1 to 200, the default and the hard limit). The attribute
-needs an `array`, `json`, `object` or `collection` cast, otherwise declaring it throws a `LogicException`.
+needs an `array`, `json`, `object` or `collection` cast; without one, saving throws a `LogicException` (declaring does not).
 Keys are trimmed with the JavaScript definition of whitespace (`String.prototype.trim`, one definition on
 both sides), must be non-empty and unique (exact, case-sensitive, after trimming; the error is on the second
 row's key). Values are never trimmed and an empty value is kept as `""`. A row is dropped only when its trimmed
@@ -960,7 +960,7 @@ key and its raw value are both empty. Keys up to 255 and values up to 65,535 cha
 key such as `"1"` stays a key: the stored JSON is always an object. Loading accepts an object, a list (keys
 become `"0"`, `"1"`, ...), `[]`, `null` and a JSON string. A key that starts with a NUL byte is refused with a cell error.
 
-**list.** `min()`, `max()` (clamped to 500), `maxLength()` per item (default 255, in characters),
+**list.** `min()`, `max()` (0 to 500; anything else throws when declared), `maxLength()` per item (default 255, in characters),
 `sortable()` (default on, always emitted). Whitespace-only items are dropped on save, in the browser and on the
 server; `min` counts the kept items and also applies to an empty, non-required list.
 
@@ -1058,10 +1058,10 @@ multi-value sources, remote or lazy tree nodes and tree search.
   (`$form->text('note')` under `when(1, ...)` and again under `when(2, ...)`). Brume refuses the duplicate name and
   the error message names the fix: declare the field once and show it for both values,
   `$form->text('note')->showWhen(Conditions::in(Conditions::root('kind'), ['1', '2']))`.
-- **Operators.** Dcat accepts `>`, `<`, `>=`, `<=` and `has`; they are not supported and throw. Use
-  `showWhen(Conditions::...)` for what the condition builder offers.
-- **Multi-value sources.** `when()` on `multipleSelect` or `checkbox` throws; it needs a "contains" operator that does
-  not exist yet.
+- **Operators.** Dcat's `when()` also has a three-argument form with an operator. Brume supports only `=`, `!=`, `in`
+  and `notIn`; any other operator throws. Use `showWhen(Conditions::...)` for what the condition builder offers.
+- **Multi-value sources.** Dcat's two-argument `when()` on `multipleSelect` or `checkbox` defaults to `in`. In Brume it
+  throws; it needs a "contains" operator that does not exist yet.
 - **Values are strings.** Select and radio operands are compared as strings (`0` matches the option `"0"`); switches take
   `true` / `false`.
 - **Server side.** Hidden branches are now ignored by the server, so a field that was always posted in Dcat (hidden by
