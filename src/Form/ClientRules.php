@@ -26,7 +26,7 @@ class ClientRules
             [$name, $parameters] = array_pad(explode(':', $rule, 2), 2, '');
             $client = ['rule' => $name];
             if (in_array($name, ['min', 'max'], true)) {
-                $array = in_array($field->type(), ['multipleSelect', 'checkbox', 'tags', 'keyValue', 'list', 'upload', 'repeater', 'relation'], true) || in_array('array', array_map(fn ($rule) => explode(':', $rule, 2)[0], array_filter($rules, 'is_string')), true);
+                $array = in_array($field->type(), ['multipleSelect', 'checkbox', 'tags', 'keyValue', 'list', 'tree', 'upload', 'repeater', 'relation'], true) || in_array('array', array_map(fn ($rule) => explode(':', $rule, 2)[0], array_filter($rules, 'is_string')), true);
                 if ($array && ! ($field->type() === 'upload' && ($field->settings()['multiple'] ?? false) && $name === 'max')) {
                     continue;
                 }

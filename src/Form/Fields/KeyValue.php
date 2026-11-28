@@ -20,6 +20,17 @@ class KeyValue extends Field
         return 'keyValue';
     }
 
+    /** The schema has no text length for a keyValue. */
+    public function minLength(int $length): static
+    {
+        throw new InvalidArgumentException('A keyValue has no minimum length.');
+    }
+
+    public function maxLength(int $length): static
+    {
+        throw new InvalidArgumentException('A keyValue has no maximum length.');
+    }
+
     public function keyLabel(string $label): static
     {
         $this->schema['keyLabel'] = $label;
@@ -74,9 +85,10 @@ class KeyValue extends Field
         }
         $attribute = $this->attributeName();
         $raw = str_contains($attribute, '.') ? null : $record->getRawOriginal($attribute);
-        if (is_string($raw) && $raw !== json_encode($object) && json_decode($raw, true) === json_decode(json_encode($object), true)) {
+        if (is_string($raw) && is_array(json_decode($raw))) {
             // Eloquent compares JSON casts by decoded value, so `{}` over a legacy `[]` (or
             // `{"0":"a"}` over `["a"]`) would count as unchanged and keep the list on disk.
+            // Only that shape mismatch is forced; bytes that merely differ are left alone.
             $record->setRawAttributes([...$record->getAttributes(), $attribute => '"stale"'], false);
             $record->syncOriginalAttribute($attribute);
         }

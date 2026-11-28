@@ -32,6 +32,17 @@ class Tree extends Field
         return 'tree';
     }
 
+    /** The schema has no text length for a tree. */
+    public function minLength(int $length): static
+    {
+        throw new InvalidArgumentException('A tree has no minimum length.');
+    }
+
+    public function maxLength(int $length): static
+    {
+        throw new InvalidArgumentException('A tree has no maximum length.');
+    }
+
     /** Rows with an id, a title and a parent: arrays or models; a closure is resolved once, lazily. */
     public function nodes(iterable|Closure $rows): static
     {

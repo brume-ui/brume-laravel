@@ -49,10 +49,10 @@ class Field
         return $this->cascades;
     }
 
-    /** The showWhen the declaration itself set, without any when() branch. */
-    public function ownShowWhen(): ?array
+    /** What decides whether a when() branch hanging off this field is shown: its own showWhen and the branches it sits in. */
+    public function gateWhen(): ?array
     {
-        return $this->schema['showWhen'] ?? null;
+        return $this->effectiveShowWhen();
     }
 
     /** The condition the client and the server judge: each branch's source showWhen and condition, then the field's own. */

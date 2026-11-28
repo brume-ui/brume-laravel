@@ -57,27 +57,34 @@ class FormNode
 
     /**
      * The one condition for a list of branches plus an optional own condition: for each branch the
-     * source's own showWhen (a hidden source hides its branches) and the branch condition.
+     * source's effective showWhen (its own condition and the branches it sits in: a hidden source
+     * hides its branches) and the branch condition. An `all` is spliced in and a repeated term kept once,
+     * so the output stays flat.
      *
      * @param  list<array{source: Field, condition: Conditions}>  $cascades
      */
     public static function combined(array $cascades, ?array $own): ?array
     {
         $parts = [];
-        foreach ($cascades as $cascade) {
-            if (($gate = $cascade['source']->ownShowWhen()) !== null) {
-                $parts[] = Conditions::fromArray($gate);
+        $add = function (array $ast) use (&$parts): void {
+            foreach ($ast['op'] === 'all' ? $ast['conditions'] : [$ast] as $term) {
+                $parts[json_encode($term)] = $term;
             }
-            $parts[] = $cascade['condition'];
+        };
+        foreach ($cascades as $cascade) {
+            if (($gate = $cascade['source']->gateWhen()) !== null) {
+                $add($gate);
+            }
+            $add($cascade['condition']->jsonSerialize());
         }
         if ($own !== null) {
-            $parts[] = Conditions::fromArray($own);
+            $add($own);
         }
 
         return match (count($parts)) {
             0 => null,
-            1 => $parts[0]->jsonSerialize(),
-            default => Conditions::all(...$parts)->jsonSerialize(),
+            1 => reset($parts),
+            default => Conditions::all(...array_map(Conditions::fromArray(...), array_values($parts)))->jsonSerialize(),
         };
     }
 
