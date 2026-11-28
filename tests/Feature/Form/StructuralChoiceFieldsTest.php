@@ -480,7 +480,7 @@ it('saves a tree and a listbox inside relation rows and reports the row path', f
         ['_brume' => ['key' => 'record:'.$row->id, 'id' => (string) $row->id], 'name' => 'old', 'notes' => ['1'], 'meta' => ['b']],
         ['_brume' => ['key' => 'new'], 'name' => 'new', 'notes' => [], 'meta' => []],
     ]]);
-    $raw = DB::table('structural_rows')->orderBy('id')->get(['notes', 'meta'])->map(fn ($r) => [$r->notes, $r->meta])->all();
+    $raw = DB::table('structural_rows')->orderBy('id')->get(['notes', 'meta'])->map(fn ($r) => [jsonNorm($r->notes), jsonNorm($r->meta)])->all();
     expect($raw)->toBe([['["2","3"]', '["b"]'], ['[]', '[]']]);
     $form = chForm($record->fresh());
     $declare($form);

@@ -560,7 +560,7 @@ it('saves both fields inside relation rows and reports the row path', function (
         ['_brume' => ['key' => 'record:'.$row->id, 'id' => (string) $row->id], 'name' => 'old', 'meta' => [['key' => '7', 'value' => 'x'], ['key' => ' ', 'value' => '']], 'notes' => ['', 'ab']],
         ['_brume' => ['key' => 'new'], 'name' => 'new', 'meta' => [], 'notes' => ['x']],
     ]]);
-    $raw = DB::table('structural_rows')->orderBy('id')->get(['meta', 'notes'])->map(fn ($r) => [$r->meta, $r->notes])->all();
+    $raw = DB::table('structural_rows')->orderBy('id')->get(['meta', 'notes'])->map(fn ($r) => [jsonNorm($r->meta), jsonNorm($r->notes)])->all();
     expect($raw)->toBe([['{"7":"x"}', '["ab"]'], ['{}', '["x"]']]);
     $form = stForm($record->fresh());
     $declare($form);
