@@ -49,6 +49,14 @@ const box = (page: Page, name: string) => page.getByRole('textbox', { name, exac
 const combo = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
 const tree = (page: Page) => page.getByRole('tree', { name: '相關分類', exact: true });
 const node = (page: Page, label: string) => tree(page).getByRole('treeitem', { name: label, exact: true });
+/** The suggestion options of the 品牌 combobox itself (not the always-visible 商品標章 listbox). */
+async function brandOptions(page: Page) {
+  const input = combo(page, '品牌');
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  const id = await input.getAttribute('aria-controls');
+  expect(id).toBeTruthy();
+  return page.locator(`[id="${id}"]`).getByRole('option');
+}
 const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 const EMPTY = {
@@ -126,7 +134,7 @@ test('every structural field is saved on an item and reloaded', async ({ page })
   const stored = await formValues(page, 34);
   expect(stored.specs).toEqual([{ key: '顏色', value: '米白' }, { key: '備註', value: '' }]);
   expect(stored.selling_points).toEqual(['手作', '耐用']);
-  expect((stored.size_chart as Record<string, unknown>[]).map(({ _brume: _, ...rest }) => rest)).toEqual([
+  expect((stored.size_chart as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== '_brume')))).toEqual([
     { size: 'L', chest: 104, length: 70, shoulder: 44, fit: 'loose', ease: '袖口略寬' },
   ]);
   expect(stored).toMatchObject({
@@ -158,6 +166,8 @@ test('every structural field is saved on an item and reloaded', async ({ page })
   await expect(box(page, '保固月數')).toHaveValue('24');
 });
 
+// The raw column is asserted in Pest (StructuralFieldsTest: stRaw(...) is '{"1":"a","0":"",...}', always a JSON
+// object); here the wire value round trips with the same keys in the same order.
 test('Review Focus 1: keyValue keys "1", "0", "__proto__", "a.b" stay keys, in order, never merged', async ({ page }) => {
   const pairs = [
     { key: '1', value: 'a' }, { key: '0', value: 'b' }, { key: '__proto__', value: 'c' },
@@ -209,6 +219,18 @@ test.describe('Review Focus 2: a hidden when() branch', () => {
     expect((await formValues(page, 38)).store_chain).toBe('seven');
   });
 
+  test('a draft typed into a branch and then hidden is discarded on save', async ({ page }) => {
+    await putOk(page, 38, { ...EMPTY });
+    await openItem(page, 38);
+    await pickOption(page, '運送方式', '宅配到府');
+    await pickOption(page, '配送時段', '下午（12–17 時）');
+    await pickOption(page, '運送方式', '超商取貨');
+    await pickOption(page, '取貨超商', '全家');
+    await expect(combo(page, '配送時段')).toHaveCount(0);
+    expect((await save(page, 38)).ok()).toBe(true);
+    expect(await formValues(page, 38)).toMatchObject({ shipping_method: 'store', store_chain: 'family', delivery_slot: null });
+  });
+
   test('table rows: two rows on different branches, forged hidden cell ignored, stored one kept', async ({ page }) => {
     await putOk(page, 38, {
       ...EMPTY,
@@ -224,6 +246,21 @@ test.describe('Review Focus 2: a hidden when() branch', () => {
     await openItem(page, 38);
     await expect(box(page, '寬鬆說明')).toHaveCount(1);
     await expect(box(page, '寬鬆說明')).toHaveValue('下擺寬');
+
+    // 寬鬆說明 is required only where it is visible: a regular row with it empty saves, a loose one does not.
+    await putOk(page, 38, {
+      size_chart: [row('a', { size: 'S', fit: 'loose', ease: '下擺寬' }), row('b', { size: 'M', fit: 'regular', ease: null })],
+    });
+    const refused = await putValues(page, 38, {
+      size_chart: [row('a', { size: 'S', fit: 'loose', ease: '' }), row('b', { size: 'M', fit: 'regular', ease: null })],
+    });
+    expect(refused.status()).toBe(422);
+    expect(Object.keys((await refused.json()).errors)).toEqual(['size_chart.0.ease']);
+    const refusedSecond = await putValues(page, 38, {
+      size_chart: [row('a', { size: 'S', fit: 'regular', ease: null }), row('b', { size: 'M', fit: 'loose', ease: null })],
+    });
+    expect(refusedSecond.status()).toBe(422);
+    expect(Object.keys((await refusedSecond.json()).errors)).toEqual(['size_chart.1.ease']);
   });
 });
 
@@ -274,7 +311,7 @@ test.describe('Review Focus 6: list limits', () => {
     expect((await formValues(page, 37)).selling_points).not.toContain('');
   });
 
-  test('the form drops a blank item and blocks one over 40 characters on the server too', async ({ page }) => {
+  test('the form drops a blank item before saving', async ({ page }) => {
     await putOk(page, 37, { ...EMPTY, selling_points: ['保留'] });
     await openItem(page, 37);
     await page.getByRole('button', { name: '新增 賣點', exact: true }).click();
@@ -314,7 +351,7 @@ test('Review Focus 5: a collapsed fieldset with an invalid field opens on submit
   expect((await save(page, 38)).ok()).toBe(true);
   expect((await formValues(page, 38)).warranty_months).toBe(36);
 
-  // The server's own refusal of a collapsed field opens it too.
+  // The same rule from the server for a direct request (the browser check above blocks it before any request).
   await putOk(page, 38, { warranty_months: 6 });
   const refused = await putValues(page, 38, { warranty_months: 99 });
   expect(refused.status()).toBe(422);
@@ -347,20 +384,27 @@ test.describe('Review Focus 4: table layout at 390 px', () => {
     const described = await cell.getAttribute('aria-describedby');
     expect(described).toBeTruthy();
     await expect(page.locator(`[id="${described}"]`)).toBeVisible();
-    const cellBox = await cell.boundingBox();
-    const errorBox = await page.locator(`[id="${described}"]`).boundingBox();
-    expect(Math.abs((errorBox?.y ?? 0) - (cellBox?.y ?? 0))).toBeLessThan(120);
+    // The cell's own aria-describedby resolves to the error element, inside the same row card.
+    const errorEl = page.locator(`[id="${described}"]`);
+    await expect(errorEl).not.toHaveText('');
+    expect(await errorEl.evaluate((el, id) => el.closest('[data-field-layout]') === document.getElementById(id)?.closest('[data-field-layout]'), (await cell.getAttribute('id')) ?? '')).toBe(true);
     await cell.fill('S');
 
-    // Add: focus lands in the new row; remove: it stays on a sensible control in the card list.
+    // Add: focus stays on the add button (a new row is appended below the cards); remove: it stays on a sensible control in the card list.
     await page.getByRole('button', { name: '新增 尺寸表', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-field-path="size_chart"]') !== null)).toBe(true);
-    await expect(page.locator('input[id$="size_chart.2.size"]')).toBeFocused();
+    await expect(page.locator('input[id$="size_chart.2.size"]')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: '新增 尺寸表', exact: true })).toBeFocused();
+    // Moving row 1 (尺寸 S) down keeps focus on that moved row (the client focuses the row element itself).
     await page.getByRole('button', { name: '下移 尺寸表 1', exact: true }).click();
-    expect(await page.evaluate(() => document.activeElement?.closest('[data-field-path="size_chart"]') !== null)).toBe(true);
+    const focusedRowSize = () => page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.tagName === 'TR' ? (el.querySelector('input[id$=".size"]') as HTMLInputElement | null)?.value ?? '' : `not a row: ${el?.tagName}`;
+    });
+    await expect.poll(focusedRowSize).toBe('S');
+    // Removing the new blank third row leaves focus on a row of the list, not on the page body.
     await page.getByRole('button', { name: '移除 尺寸表 3', exact: true }).click();
     await expect(page.locator('input[id$="size_chart.2.size"]')).toHaveCount(0);
-    expect(await page.evaluate(() => document.activeElement?.closest('[data-field-path="size_chart"]') !== null)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-field-path="size_chart"]') !== null)).toBe(true);
     expect(await noPageScroll(page)).toBe(true);
   });
 });
@@ -371,7 +415,7 @@ test.describe('Review Focus 7: autocomplete', () => {
     await openItem(page, 37);
     const input = combo(page, '品牌');
     await input.fill('森');
-    await expect(page.getByRole('listbox').getByRole('option', { name: '森野工房', exact: true })).toBeVisible();
+    await expect((await brandOptions(page)).filter({ hasText: '森野工房' })).toBeVisible();
     await input.fill('完全沒有的品牌');
     await expect(input).toHaveAttribute('aria-expanded', 'false');
     expect((await save(page, 37)).ok()).toBe(true);
@@ -388,7 +432,7 @@ test.describe('Review Focus 7: autocomplete', () => {
     const input = combo(page, '品牌');
     await input.click();
     await input.pressSequentially('工');
-    await expect(page.getByRole('listbox').getByRole('option').first()).toBeVisible();
+    await expect((await brandOptions(page)).first()).toBeVisible();
     await page.keyboard.press('ArrowDown');
     const writes: string[] = [];
     page.on('request', (r) => {
@@ -401,7 +445,14 @@ test.describe('Review Focus 7: autocomplete', () => {
     await expect(input).toHaveValue(`${typed}ㄍㄨㄥ`);
     await cdp.send('Input.insertText', { text: '房' });
     await expect(input).toHaveValue(`${typed}房`);
-    await page.waitForTimeout(300);
+    // Nothing was written by the composing Enter (a Brume form never submits on Enter, so this is also the
+    // case for a plain Enter). The positive control is the same key outside a composition: it picks the suggestion.
+    expect(writes).toEqual([]);
+    await input.fill('森');
+    await expect((await brandOptions(page)).filter({ hasText: '森野工房' })).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(input).toHaveValue('森野工房');
     expect(writes).toEqual([]);
   });
 });
@@ -414,7 +465,8 @@ test('direct POST of a wrong-shape or oversized value is refused on its own key 
     { label: 'keyValue over 20 pairs', values: { specs: Array.from({ length: 21 }, (_, i) => ({ key: `k${i}`, value: 'v' })) }, keys: ['specs'] },
     { label: 'tree as string', values: { related_categories: 'x' }, keys: ['related_categories'] },
     { label: 'badges unknown option', values: { badges: ['nope'] }, keys: ['badges.0'] },
-    { label: 'shipping unknown option', values: { shipping_method: 'drone' }, keys: ['shipping_method'] },
+    // An invalid source keeps its branches conservatively active, so their required fields report too.
+    { label: 'shipping unknown option', values: { shipping_method: 'drone' }, keys: ['delivery_slot', 'shipping_method', 'store_chain'] },
     { label: 'table cell too long', values: { size_chart: [row('a', { size: 'x'.repeat(11), fit: 'regular' })] }, keys: ['size_chart.0.size'] },
     { label: 'table row missing its required cell', values: { size_chart: [row('a', { size: '', fit: 'regular' })] }, keys: ['size_chart.0.size'] },
     { label: 'brand over 100', values: { brand: 'b'.repeat(101) }, keys: ['brand'] },
@@ -433,14 +485,18 @@ test('the structural section passes axe, with the autocomplete and a select open
   await page.getByRole('button', { name: '全部展開' }).click();
   await page.getByRole('button', { name: '進階設定', exact: true }).click();
   const audit = async () => {
-    await section(page).evaluate((el) => el.setAttribute('data-axe-target', ''));
-    const { violations } = await new AxeBuilder({ page }).include('[data-axe-target]').analyze();
+    // Marked through the DOM, not by role: an open select popup hides the rest of the page from the accessibility tree.
+    await page.evaluate((title) => {
+      const heading = [...document.querySelectorAll('h2')].find((h) => h.textContent === title);
+      heading?.closest('section')?.setAttribute('data-axe-target', '');
+    }, SECTION);
+    const { violations } = await new AxeBuilder({ page }).include('[data-axe-target]').include('[role="listbox"]:not([data-pane])').analyze();
     expect(violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target.join(' ')) }))).toEqual([]);
   };
   await audit();
   await combo(page, '品牌').click();
   await combo(page, '品牌').fill('工');
-  await expect(page.getByRole('listbox').getByRole('option').first()).toBeVisible();
+  await expect((await brandOptions(page)).first()).toBeVisible();
   await audit();
   await page.keyboard.press('Escape');
   await combo(page, '運送方式').click();
