@@ -35,6 +35,9 @@ trait WritesJsonRows
             if (($field instanceof Repeater || $field instanceof RelationPicker) && $field->relationName() === null) {
                 $field->fillWithOriginal($carrier, data_get($row, $path), data_get($raw, $field->attributeName(), []) ?? [], $root, $template.'.'.$path, [...$context, $owner]);
             } else {
+                if ($field instanceof KeyValue) {
+                    $carrier->mergeCasts([explode('.', $field->attributeName())[0] => 'json']);
+                }
                 if ($field instanceof Upload && ($field->settings()['multiple'] || $field->extraFields() !== [])) {
                     $carrier->mergeCasts([explode('.', $field->attributeName())[0] => 'json']);
                 }

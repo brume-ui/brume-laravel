@@ -36,4 +36,17 @@ return [
         11 => '十一月',
         12 => '十二月',
     ],
+    'key_value' => [
+        'key_required' => '请输入键',
+        'key_duplicate' => '键不可重复',
+        'key_length' => '键不可超过 :max 个字',
+        'key_invalid' => '这个键无法保存',
+        'value_length' => '值不可超过 :max 个字',
+        'max' => '最多 :max 组',
+    ],
+    'list' => [
+        'min' => '至少需要 :min 项',
+        'max' => '最多 :max 项',
+        'item_length' => '每项不可超过 :max 个字',
+    ],
 ];

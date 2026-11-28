@@ -461,6 +461,34 @@ class Form implements Renderable, Responsable
         return $this->add(new Fields\Repeater($name, $label, $row));
     }
 
+    /** Alias of repeater(): rows of sub-fields stored as JSON. */
+    public function array(string $name, string $label, Closure $fields): Fields\Repeater
+    {
+        return $this->repeater($name, $label, $fields);
+    }
+
+    /** A JSON repeater shown as a table (stacked cards on narrow screens). */
+    public function table(string $name, string $label, Closure $fields): Fields\Repeater
+    {
+        return $this->repeater($name, $label, $fields)->table();
+    }
+
+    public function keyValue(string $name, string $label): Fields\KeyValue
+    {
+        return $this->add(new Fields\KeyValue($name, $label));
+    }
+
+    public function list(string $name, string $label): Fields\ListField
+    {
+        return $this->add(new Fields\ListField($name, $label));
+    }
+
+    /** The nodes declared directly in this form, in order. */
+    public function directNodes(): array
+    {
+        return $this->nodes;
+    }
+
     public function relationPicker(string $name, string $label, OptionSource $source): Fields\RelationPicker
     {
         $row = new static($this->query);

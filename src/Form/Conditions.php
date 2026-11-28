@@ -119,6 +119,19 @@ final readonly class Conditions implements JsonSerializable
         return [new ConditionPath($this->ast['field']['scope'], $this->ast['field']['path'])];
     }
 
+    /** Every leaf condition with its operator, for declaration checks that depend on the operator. */
+    public function leaves(): array
+    {
+        if (isset($this->ast['conditions'])) {
+            return array_merge([], ...array_map(fn ($c) => self::fromArray($c)->leaves(), $this->ast['conditions']));
+        }
+        if ($this->ast['op'] === 'not') {
+            return self::fromArray($this->ast['condition'])->leaves();
+        }
+
+        return [[$this->ast['op'], new ConditionPath($this->ast['field']['scope'], $this->ast['field']['path'])]];
+    }
+
     public static function root(string $path): array
     {
         return ConditionPath::root($path)->jsonSerialize();
@@ -146,6 +159,11 @@ final readonly class Conditions implements JsonSerializable
 
     public static function canonical(array $def, mixed $value): array
     {
+        // keyValue and list: null is a valid empty value; a string, even '', is a wrong shape.
+        // A valid value is judged as submitted: blank rows and items are not there.
+        if (in_array($def['type'] ?? '', Structural::TYPES, true) && $value !== null) {
+            return Structural::hasShape($def['type'], $value) ? [true, Structural::normalize($def['type'], $value)] : [false, $value];
+        }
         if ($value === null || $value === '') {
             return [true, $value];
         }
@@ -228,10 +246,12 @@ final readonly class Conditions implements JsonSerializable
             }
             $path = (new ConditionPath($ast['field']['scope'], $ast['field']['path']))->resolve($rowPath);
             $raw = data_get($values, $path);
-            if ($op === 'empty') {
-                return $raw === null || $raw === '' || $raw === [];
-            }
             $def = $defs[$path] ?? [];
+            if ($op === 'empty') {
+                $shown = in_array($def['type'] ?? '', Structural::TYPES, true) && self::canonical($def, $raw)[0] ? self::canonical($def, $raw)[1] : $raw;
+
+                return $shown === null || $shown === '' || $shown === [];
+            }
             $value = self::canonical($def, $raw)[1];
             $operand = fn ($v) => in_array($def['type'] ?? '', ['decimal', 'currency', 'rate'], true) && is_string($v) ? (self::canonical($def, $v)[1] ?? $v) : $v;
             if ($op === 'in') {

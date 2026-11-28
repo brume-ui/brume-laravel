@@ -2,6 +2,7 @@
 
 namespace Brume\Form;
 
+use Brume\Form\Fields\ListField;
 use Brume\Form\Fields\RelationPicker;
 use Brume\Form\Fields\Repeater;
 use Illuminate\Database\Eloquent\Model;
@@ -89,8 +90,13 @@ final class DeclarationRegistry
             $edges[$path] = $entry['parents'];
             foreach (['showWhen', 'enableWhen'] as $key) {
                 if (isset($field->settings()[$key])) {
-                    foreach (Conditions::fromArray($field->settings()[$key])->paths() as $dependency) {
-                        $edges[$path][] = $this->resolve($dependency, $entry);
+                    foreach (Conditions::fromArray($field->settings()[$key])->leaves() as [$operator, $dependency]) {
+                        $target = $this->resolve($dependency, $entry);
+                        $edges[$path][] = $target;
+                        // These values only have an "is empty" test; there is nothing to compare with.
+                        if ($operator !== 'empty' && in_array($this->entries[$target]['field']->type(), ['keyValue', 'list', 'tree'], true)) {
+                            throw new InvalidArgumentException('Only an empty condition can test a '.$this->entries[$target]['field']->type().' field: '.$target);
+                        }
                     }
                 }
             }
@@ -102,7 +108,11 @@ final class DeclarationRegistry
                     $this->resolve($dependency, $entry);
                 }
             }
+            if ($field instanceof ListField && isset($field->settings()['min'], $field->settings()['max']) && $field->settings()['min'] > $field->settings()['max']) {
+                throw new InvalidArgumentException('List minimum exceeds maximum.');
+            }
             if ($field instanceof Repeater) {
+                $field->assertTableColumns();
                 if (isset($field->settings()['min'], $field->settings()['max']) && $field->settings()['min'] > $field->settings()['max']) {
                     throw new InvalidArgumentException('Repeater minimum exceeds maximum.');
                 }

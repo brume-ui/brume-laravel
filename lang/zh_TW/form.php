@@ -36,4 +36,17 @@ return [
         11 => '十一月',
         12 => '十二月',
     ],
+    'key_value' => [
+        'key_required' => '請輸入鍵',
+        'key_duplicate' => '鍵不可重複',
+        'key_length' => '鍵不可超過 :max 個字',
+        'key_invalid' => '這個鍵無法儲存',
+        'value_length' => '值不可超過 :max 個字',
+        'max' => '最多 :max 組',
+    ],
+    'list' => [
+        'min' => '至少需要 :min 項',
+        'max' => '最多 :max 項',
+        'item_length' => '每項不可超過 :max 個字',
+    ],
 ];

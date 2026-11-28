@@ -36,4 +36,17 @@ return [
         11 => 'November',
         12 => 'December',
     ],
+    'key_value' => [
+        'key_required' => 'Enter a key',
+        'key_duplicate' => 'Keys must be unique',
+        'key_length' => 'A key must not exceed :max characters',
+        'key_invalid' => 'This key cannot be stored',
+        'value_length' => 'A value must not exceed :max characters',
+        'max' => 'At most :max pairs',
+    ],
+    'list' => [
+        'min' => 'At least :min items are required',
+        'max' => 'At most :max items',
+        'item_length' => 'Each item must not exceed :max characters',
+    ],
 ];

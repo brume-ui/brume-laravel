@@ -172,8 +172,21 @@ class FormValidator
         $validator = Validator::make(JsonValues::validationView($values), $rules, $messages, $labels);
         $validator->after(function ($validator) use ($fields, $values, $definitions) {
             foreach ($fields as $path => $field) {
-                if (in_array($field->type(), ['repeater', 'relation', 'multipleSelect', 'checkbox', 'tags'], true) && ! Conditions::canonical($definitions[$path], Arr::get($values, $path))[0]) {
+                if (in_array($field->type(), ['repeater', 'relation', 'multipleSelect', 'checkbox', 'tags', ...Structural::TYPES], true) && ! Conditions::canonical($definitions[$path], Arr::get($values, $path))[0]) {
                     $validator->addFailure($path, 'Array');
+                }
+            }
+        });
+        $validator->after(function ($validator) use ($fields, $values) {
+            // `required` has already failed on an empty value, and a wrong shape has no rows to
+            // check: either way the field keeps that single error.
+            foreach ($fields as $path => $field) {
+                $rows = Arr::get($values, $path);
+                if (! in_array($field->type(), Structural::TYPES, true) || ! is_array($rows) || $validator->errors()->has($path)) {
+                    continue;
+                }
+                foreach (Structural::errors($field->type(), $field->settings(), $rows, $field->validationLabel()) as $suffix => $message) {
+                    $validator->errors()->add($suffix === '' ? $path : $path.'.'.$suffix, $message);
                 }
             }
         });
@@ -323,7 +336,7 @@ class FormValidator
         $values = JsonValues::validationView($values);
         $missing = new \stdClass;
         foreach ($fields as $path => $field) {
-            if (in_array($field->type(), ['custom', 'repeater', 'relation', 'multipleSelect', 'checkbox', 'tags'], true)) {
+            if (in_array($field->type(), ['custom', 'repeater', 'relation', 'multipleSelect', 'checkbox', 'tags', ...Structural::TYPES], true)) {
                 $value = data_get($semantic, $path, $missing);
                 if ($value !== $missing) {
                     Arr::set($values, $path, $value);

@@ -82,6 +82,29 @@ class Repeater extends Field
         return $this;
     }
 
+    /** Show rows as a table (stacked cards on narrow screens). Columns must be plain fields. */
+    public function table(): static
+    {
+        $this->schema['layout'] = 'table';
+        $this->assertTableColumns();
+
+        return $this;
+    }
+
+    /** A table row holds only direct, simple field nodes; checked again when the schema is built. */
+    public function assertTableColumns(): void
+    {
+        if (($this->schema['layout'] ?? null) !== 'table') {
+            return;
+        }
+        foreach ($this->rowForm->directNodes() as $node) {
+            if (! $node instanceof Field || in_array($node->type(), ['repeater', 'relation', 'upload', 'richText', 'keyValue', 'list', 'tree', 'custom'], true)
+                || ($node->type() === 'multipleSelect' && ($node->settings()['appearance'] ?? null) === 'listbox')) {
+                throw new InvalidArgumentException('A table repeater accepts only plain fields as columns.');
+            }
+        }
+    }
+
     public function min(int $min): static
     {
         if ($min < 0) {
@@ -122,6 +145,7 @@ class Repeater extends Field
 
     public function schemaFor(?Model $record, ?Model $root): array
     {
+        $this->assertTableColumns();
         $nodes = $this->rowForm->nodesSchema($this->relationName !== null ? null : $root, $root);
         if ($this->relationName === null) {
             // A new JSON row reads missing mapped attributes, not a new model's scalar default.
