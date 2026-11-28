@@ -247,12 +247,14 @@ it('stores an object whatever the keys look like, and an empty object when empty
     expect(stRaw($record->id))->toBe(jsonNorm('{"1":"a","0":"","__proto__":"p","a.b":"dot","padded":" keep ","2":"\\u65e5\\u672c"}'));
     $form = stForm($record->fresh());
     $form->keyValue('settings', 'S');
-    // Reloading shows the same pairs in the same order (keys trimmed, values untouched).
+    // Reloading shows the same pairs (keys trimmed, values untouched). The column is native JSON,
+    // so the order is the driver's; the text-column test below covers order.
     $shown = $form->toSchema(Request::create('/'))['values']['settings'];
-    expect($shown)->toBe([
+    $byKey = fn (array $pairs) => collect($pairs)->sortBy('key', SORT_STRING)->values()->all();
+    expect($byKey($shown))->toBe($byKey([
         ['key' => '1', 'value' => 'a'], ['key' => '0', 'value' => ''], ['key' => '__proto__', 'value' => 'p'],
         ['key' => 'a.b', 'value' => 'dot'], ['key' => 'padded', 'value' => ' keep '], ['key' => '2', 'value' => '日本'],
-    ]);
+    ]));
     stSave($form, $record, ['settings' => []]);
     expect(stRaw($record->id))->toBe(jsonNorm('{}'));
     stSave($form, $record, ['settings' => [['key' => ' ', 'value' => ''], ['key' => '', 'value' => '']]]);
