@@ -5,6 +5,7 @@ namespace Brume\Form\Fields;
 use BackedEnum;
 use Brume\Form\ClientRules;
 use Brume\Form\Conditions;
+use Brume\Form\FormNode;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,14 @@ class Field
     public function showWhen(Conditions $condition): static
     {
         $this->schema['showWhen'] = $condition->jsonSerialize();
+
+        return $this;
+    }
+
+    /** AND a when() branch condition in front of the field's own showWhen. */
+    public function composeShowWhen(Conditions $branch): static
+    {
+        $this->schema['showWhen'] = FormNode::composed($branch, $this->schema['showWhen'] ?? null);
 
         return $this;
     }

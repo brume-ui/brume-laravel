@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Select extends Field
 {
+    use CascadesFields;
     use HasRemoteOptions;
 
     public function toSchema(?Model $record = null): array

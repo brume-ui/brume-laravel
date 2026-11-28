@@ -16,7 +16,57 @@ class FormNode
 
     public function mapFields(Closure $map): self
     {
-        return new self($this->type, $this->attributes, array_map(fn ($node) => $node instanceof Field ? $map($node) : $node->mapFields($map), $this->children));
+        $copy = clone $this;
+        $copy->children = array_map(fn ($node) => $node instanceof Field ? $map($node) : $node->mapFields($map), $this->children);
+
+        return $copy;
+    }
+
+    /** @return list<Field|FormNode> */
+    public function children(): array
+    {
+        return $this->children;
+    }
+
+    /**
+     * Apply a when() branch condition to every field below this node, however deep (never into a
+     * repeater's rows), and to the condition of every group node below it, so a group always names
+     * the same condition as its fields.
+     */
+    public function cascade(Conditions $condition): void
+    {
+        if ($this->type === 'group') {
+            $this->attributes['showWhen'] = self::composed($condition, $this->attributes['showWhen'] ?? null);
+        }
+        foreach ($this->children as $child) {
+            $child instanceof Field ? $child->composeShowWhen($condition) : $child->cascade($condition);
+        }
+    }
+
+    public static function composed(Conditions $branch, ?array $own): array
+    {
+        return ($own === null ? $branch : Conditions::all($branch, Conditions::fromArray($own)))->jsonSerialize();
+    }
+
+    /**
+     * Replace group nodes by their children. A group only repeats what each field already carries,
+     * so a table row (plain field columns only) can drop it without changing what is shown.
+     *
+     * @param  list<Field|FormNode>  $nodes
+     * @return list<Field|FormNode>
+     */
+    public static function withoutGroups(array $nodes): array
+    {
+        $flat = [];
+        foreach ($nodes as $node) {
+            if ($node instanceof self && $node->type === 'group') {
+                array_push($flat, ...self::withoutGroups($node->children));
+            } else {
+                $flat[] = $node;
+            }
+        }
+
+        return $flat;
     }
 
     /** Null when the node chooses to leave itself out of the page (a button whose closure URL is unusable). */

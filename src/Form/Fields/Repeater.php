@@ -97,6 +97,7 @@ class Repeater extends Field
         if (($this->schema['layout'] ?? null) !== 'table') {
             return;
         }
+        $this->rowForm->flattenGroups();
         foreach ($this->rowForm->directNodes() as $node) {
             if (! $node instanceof Field || in_array($node->type(), ['repeater', 'relation', 'upload', 'richText', 'keyValue', 'list', 'tree', 'custom'], true)
                 || ($node->type() === 'multipleSelect' && ($node->settings()['appearance'] ?? null) === 'listbox')) {

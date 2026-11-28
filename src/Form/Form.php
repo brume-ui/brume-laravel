@@ -111,6 +111,11 @@ class Form implements Renderable, Responsable
 
     protected int $sectionSequence = 0;
 
+    protected int $fieldsetSequence = 0;
+
+    /** Greater than zero while a when() branch is being declared. */
+    protected int $branchDepth = 0;
+
     protected array $embeds = [];
 
     protected array $hooks = [];
@@ -125,12 +130,12 @@ class Form implements Renderable, Responsable
         $fields = array_map(fn ($field) => clone $field, $this->fields);
         $nodes = array_map(fn ($node) => $node instanceof Field ? $fields[$node->path()] : $node->mapFields(fn ($field) => $fields[$field->path()]), $this->nodes);
 
-        return [$fields, $nodes, $this->embeds, $this->sectionSequence];
+        return [$fields, $nodes, $this->embeds, $this->sectionSequence, $this->fieldsetSequence];
     }
 
     public function __clone()
     {
-        [$this->fields, $this->nodes, $this->embeds, $this->sectionSequence] = $this->declarationCopy();
+        [$this->fields, $this->nodes, $this->embeds, $this->sectionSequence, $this->fieldsetSequence] = $this->declarationCopy();
     }
 
     protected ?Closure $urlResolver = null;
@@ -266,7 +271,7 @@ class Form implements Renderable, Responsable
             return;
         }
         if ($this->initialDeclarations !== null) {
-            [$this->fields, $this->nodes, $this->embeds, $this->sectionSequence] = $this->initialDeclarations;
+            [$this->fields, $this->nodes, $this->embeds, $this->sectionSequence, $this->fieldsetSequence] = $this->initialDeclarations;
         }
         if (isset($this->hooks[$this->record === null ? 'creating' : 'editing'])) {
             $this->initialDeclarations = $this->declarationCopy();
@@ -441,12 +446,18 @@ class Form implements Renderable, Responsable
             }
         }
         foreach ($root->fields as $path => $existing) {
+            if ($root->branchDepth > 0 && $path === $field->path()) {
+                throw new InvalidArgumentException('Field "'.$field->path().'" is already declared. A when() branch cannot declare a name that exists elsewhere in the form; declare the field once and share it between branches with showWhen(Conditions::in(...)).');
+            }
             if ($path === $field->path() || str_starts_with($path, $field->path().'.') || str_starts_with($field->path(), $path.'.')) {
                 throw new InvalidArgumentException('Duplicate or conflicting form field path: '.$field->path());
             }
         }
         $root->fields[$field->path()] = $field;
         $this->nodes[] = $field;
+        if (method_exists($field, 'bindCascade')) {
+            $field->bindCascade($this);
+        }
 
         return $field;
     }
@@ -784,6 +795,57 @@ class Form implements Renderable, Responsable
         $this->nodes[] = new FormNode('section', ['key' => 'section-'.++$root->sectionSequence, 'title' => $title] + ($description !== null ? ['description' => $description] : []), $children);
 
         return $this;
+    }
+
+    /** A collapsible group of fields; layout only, so field paths stay as declared. */
+    public function fieldset(string $title, Closure $fields): FieldsetNode
+    {
+        $children = $this->capture($fields, 'fieldset');
+        $root = $this->root ?? $this;
+
+        return $this->nodes[] = new FieldsetNode('fieldset-'.++$root->fieldsetSequence, $title, $children);
+    }
+
+    /** A repeater or relation row, where a when() condition is judged against the row. */
+    public function isRowScope(): bool
+    {
+        return ($this->root ?? $this)->nested;
+    }
+
+    /**
+     * Declare a when() branch in this scope: every field gets the condition, and the nodes are
+     * wrapped in one group (except directly in a row, which only holds fields).
+     *
+     * @internal Called by the field's when().
+     */
+    public function cascade(Conditions $condition, Closure $fields): void
+    {
+        $root = $this->root ?? $this;
+        $before = count($this->nodes);
+        $saved = [$root->fields, $root->embeds, $root->sectionSequence, $root->fieldsetSequence];
+        $root->branchDepth++;
+        try {
+            $fields($this);
+        } catch (\Throwable $e) {
+            [$root->fields, $root->embeds, $root->sectionSequence, $root->fieldsetSequence] = $saved;
+            $this->nodes = array_slice($this->nodes, 0, $before);
+            throw $e;
+        } finally {
+            $root->branchDepth--;
+        }
+        $added = array_slice($this->nodes, $before);
+        foreach ($added as $node) {
+            $node instanceof Field ? $node->composeShowWhen($condition) : $node->cascade($condition);
+        }
+        if ($added !== [] && $this->context !== 'row') {
+            $this->nodes = [...array_slice($this->nodes, 0, $before), new FormNode('group', ['showWhen' => $condition->jsonSerialize()], $added)];
+        }
+    }
+
+    /** Table rows hold plain field columns only; the groups of a when() branch are dropped there. */
+    public function flattenGroups(): void
+    {
+        $this->nodes = FormNode::withoutGroups($this->nodes);
     }
 
     public function row(Closure $fields): static

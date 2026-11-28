@@ -4,6 +4,8 @@ namespace Brume\Form\Fields;
 
 class SwitchField extends Field
 {
+    use CascadesFields;
+
     public function type(): string
     {
         return 'switch';
