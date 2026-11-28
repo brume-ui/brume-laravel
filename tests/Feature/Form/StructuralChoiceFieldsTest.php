@@ -122,7 +122,7 @@ function chErrors(Form $form, array $values): array
 
 function chRaw(int $id, string $column = 'perms'): ?string
 {
-    return DB::table('structural_choice_records')->where('id', $id)->value($column);
+    return jsonNorm(DB::table('structural_choice_records')->where('id', $id)->value($column));
 }
 
 function chNodes(Form $form): array
@@ -303,26 +303,26 @@ it('hands the client only the required rule for a tree', function () {
 it('stores only leaf ids in leaves mode, expanding a parent', function () {
     $record = ChRecord::create();
     chSave(chTreeForm('leaves'), $record, ['perms' => ['4', '1']]);
-    expect(chRaw($record->id))->toBe('["2","3","5"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["2","3","5"]'));
     chSave(chTreeForm('leaves'), $record, ['perms' => ['5', '3']]);
-    expect(chRaw($record->id))->toBe('["3","5"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["3","5"]'));
 });
 
 it('stores every fully checked node in all mode', function () {
     $record = ChRecord::create();
     chSave(chTreeForm('all'), $record, ['perms' => ['2', '3', '5']]);
     // B's only leaf is checked, so B is in too; the root A is in because both its leaves are.
-    expect(chRaw($record->id))->toBe('["1","2","3","4","5"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["1","2","3","4","5"]'));
     chSave(chTreeForm('all'), $record, ['perms' => ['4']]);
-    expect(chRaw($record->id))->toBe('["4","5"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["4","5"]'));
     chSave(chTreeForm('all'), $record, ['perms' => ['2', '3']]);
-    expect(chRaw($record->id))->toBe('["1","2","3"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["1","2","3"]'));
 });
 
 it('stores exactly the checked nodes in independent mode, in tree order', function () {
     $record = ChRecord::create();
     chSave(chTreeForm('independent'), $record, ['perms' => ['5', '1', '5']]);
-    expect(chRaw($record->id))->toBe('["1","5"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["1","5"]'));
 });
 
 it('rejects an unknown id on write, before required is considered', function (string $mode) {
@@ -334,7 +334,7 @@ it('rejects an unknown id on write, before required is considered', function (st
     expect($errors['perms'])->toHaveCount(1)->and($errors['perms'][0])->not->toBe(chErrors($required, ['perms' => []])['perms'][0]);
     $record = ChRecord::create(['perms' => ['2']]);
     expect(fn () => chSave(chTreeForm($mode, $record), $record, ['perms' => ['ghost']]))->toThrow(ValidationException::class)
-        ->and(chRaw($record->id))->toBe('["2"]');
+        ->and(chRaw($record->id))->toBe(jsonNorm('["2"]'));
 })->with(['leaves', 'all', 'independent']);
 
 it('rejects wrong shapes and non-string ids with a generic error', function (mixed $value) {
@@ -354,7 +354,7 @@ it('accepts null and an empty list, and requires at least one valid id when aske
 it('saves an empty tree as an empty list', function () {
     $record = ChRecord::create(['perms' => ['2']]);
     chSave(chTreeForm(), $record, ['perms' => []]);
-    expect(chRaw($record->id))->toBe('[]');
+    expect(chRaw($record->id))->toBe(jsonNorm('[]'));
 });
 
 it('lets a writer see the canonical ids', function () {
@@ -407,7 +407,7 @@ it('treats a node whose children were all removed as a leaf', function () {
     $form->tree('perms', 'P')->nodes([['id' => 1, 'name' => 'A', 'parent_id' => 0]]);
     expect($form->toSchema(Request::create('/'))['values']['perms'])->toBe(['1']);
     chSave($form, $record, ['perms' => ['1']]);
-    expect(chRaw($record->id))->toBe('["1"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["1"]'));
 });
 
 // ---- tree: over HTTP ------------------------------------------------------------------------
@@ -415,16 +415,16 @@ it('treats a node whose children were all removed as a leaf', function () {
 it('stores, reloads and rejects over the resource routes', function () {
     $stored = $this->postJson('/admin/choices', ['values' => ['title' => 'T', 'perms' => ['1', '5']]])->assertOk();
     $id = $stored->json('id');
-    expect(chRaw($id))->toBe('["2","3","5"]');
+    expect(chRaw($id))->toBe(jsonNorm('["2","3","5"]'));
     $this->putJson("/admin/choices/$id", ['values' => ['perms' => ['2', 'ghost']]])->assertUnprocessable()->assertJsonValidationErrors(['perms']);
-    expect(chRaw($id))->toBe('["2","3","5"]');
+    expect(chRaw($id))->toBe(jsonNorm('["2","3","5"]'));
     $this->putJson("/admin/choices/$id", ['values' => ['perms' => 'x']])->assertUnprocessable()->assertJsonValidationErrors(['perms']);
     // Reading drops an id that has gone since, without crashing.
     DB::table('structural_choice_records')->where('id', $id)->update(['perms' => '["3","gone","1"]']);
     $edit = $this->get("/admin/choices/$id/edit", ['X-Brume-Form' => '1'])->assertOk();
     expect($edit->json('page.values.perms'))->toBe(['2', '3'])->and(JsonSchema::errors($edit->json(), 'PageEnvelope'))->toBe([]);
     $this->putJson("/admin/choices/$id", ['values' => ['perms' => $edit->json('page.values.perms')]])->assertOk();
-    expect(chRaw($id))->toBe('["2","3"]');
+    expect(chRaw($id))->toBe(jsonNorm('["2","3"]'));
 });
 
 it('ignores a tree a condition hides, and leaves its stored value alone', function () {
@@ -434,7 +434,7 @@ it('ignores a tree a condition hides, and leaves its stored value alone', functi
     $form->tree('perms', 'P')->nodes(chRows())->required()->showWhen(Conditions::eq(Conditions::root('title'), 'on'));
     chSave($form, $record, ['title' => 'off', 'perms' => ['ghost']]);
     chSave($form, $record, ['title' => 'off', 'perms' => ['5']]);
-    expect(chRaw($record->id))->toBe('["2"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["2"]'));
     expect(array_keys(chErrors($form, ['title' => 'on', 'perms' => []])))->toBe(['perms']);
 });
 
@@ -453,10 +453,10 @@ it('saves trees inside json repeater rows with row error paths', function () {
         ['_brume' => ['key' => 'a'], 'name' => 'one', 'perms' => ['1'], 'all' => ['2', '3']],
         ['_brume' => ['key' => 'b'], 'name' => 'two', 'perms' => [], 'all' => []],
     ]]);
-    expect(json_decode(chRaw($record->id, 'blocks'), true))->toBe([
+    expect(jsonKeysSorted(json_decode(chRaw($record->id, 'blocks'), true)))->toBe(jsonKeysSorted([
         ['_brume' => ['key' => 'a'], 'name' => 'one', 'perms' => ['2', '3'], 'all' => ['1', '2', '3']],
         ['_brume' => ['key' => 'b'], 'name' => 'two', 'perms' => [], 'all' => []],
-    ]);
+    ]));
     $form = chForm($record->fresh());
     $declare($form);
     expect(array_keys(chErrors($form, ['blocks' => [['_brume' => ['key' => 'a'], 'name' => 'one', 'perms' => ['ghost'], 'all' => []]]])))->toBe(['blocks.0.perms']);
@@ -558,9 +558,9 @@ it('validates every listbox value against the options and the max', function () 
         ->and(array_keys(chErrors($form, ['picks' => 'a'])))->toBe(['picks'])
         ->and(chErrors($form, ['picks' => ['c', 'a']]))->toBe([]);
     chSave($form, $record, ['picks' => ['c', 'a']]);
-    expect(chRaw($record->id, 'picks'))->toBe('["c","a"]');
+    expect(chRaw($record->id, 'picks'))->toBe(jsonNorm('["c","a"]'));
     $this->putJson("/admin/choices/{$record->id}", ['values' => ['picks' => ['a', 'nope']]])->assertUnprocessable()->assertJsonValidationErrors(['picks.1']);
-    expect(chRaw($record->id, 'picks'))->toBe('["c","a"]');
+    expect(chRaw($record->id, 'picks'))->toBe(jsonNorm('["c","a"]'));
 });
 
 it('requires a listbox selection when asked', function () {
@@ -753,7 +753,7 @@ it('keeps an id with surrounding spaces exact in a JSON list, and trims only leg
     $form->tree('perms', 'P')->nodes($options);
     expect($form->toSchema(Request::create('/'))['values']['perms'])->toBe([' a']);
     chSave($form, $record, ['perms' => [' a']]);
-    expect(chRaw($record->id))->toBe('[" a"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('[" a"]'));
     // The legacy comma-joined string is trimmed with jsTrim, piece by piece.
     $legacy = ChLegacyRecord::create(['legacy' => " b ,\u{A0}\u{FEFF}b\u{3000}"]);
     $form = Form::make(ChLegacyRecord::class)->id('ch')->forRecord($legacy)->submitTo('put', '/ch')->urls(fn ($r) => ['edit' => '/ch/'.$r->id]);
@@ -769,7 +769,8 @@ it('reads a generator once and does not care about setter order', function () {
         yield ['code' => 'y', 'label' => 'Y', 'up' => 'x'];
     })();
     $form = chForm();
-    // Defaults (`id`) would be a duplicate-less empty tree here; setters come after nodes() and before use.
+    // The default column names (`id`, `name`, `parent_id`) match none of these rows, so the tree only
+    // builds if the column setters called after nodes() are applied before the first read.
     $tree = $form->tree('t', 'T')->nodes($generator)->rootParentId(null)->parentColumn('up')->titleColumn('label')->idColumn('code');
     expect(array_column(chNodes($form)[0]['options'], 'value'))->toBe(['x', 'y'])->and($reads)->toBe(1);
     expect(array_column($tree->settings()['options'], 'value'))->toBe(['x', 'y']);
@@ -791,7 +792,7 @@ it('requires a tree whose value canonicalises to empty', function () {
         ->and(chErrors($form, ['perms' => ['k']]))->toBe([]);
 });
 
-it('handles a disabled node as the canonical rules say, over HTTP', function () {
+it('handles a disabled node as the canonical rules say, through the saver', function () {
     $rows = [['id' => 'd', 'name' => 'D', 'parent_id' => 0, 'off' => 1], ['id' => 'd1', 'name' => 'D1', 'parent_id' => 'd'], ['id' => 'k', 'name' => 'K', 'parent_id' => 0], ['id' => 'k1', 'name' => 'K1', 'parent_id' => 'k', 'off' => 1], ['id' => 'k2', 'name' => 'K2', 'parent_id' => 'k']];
     $record = ChRecord::create(['perms' => ['d1']]);
     $make = function (string $mode) use ($rows, $record) {
@@ -806,9 +807,20 @@ it('handles a disabled node as the canonical rules say, over HTTP', function () 
     // A locked leaf already stored stays; a parent never newly selects a locked leaf.
     $form = $make('leaves');
     chSave($form, $record, ['perms' => ['d1', 'k']]);
-    expect(chRaw($record->id))->toBe('["d1","k2"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["d1","k2"]'));
     expect($make('leaves')->toSchema(Request::create('/'))['values']['perms'])->toBe(['d1', 'k2']);
     // In all mode K lacks its locked leaf, so it is not kept; D's leaf is present and locked.
     chSave($make('all'), $record, ['perms' => ['d1', 'k2']]);
-    expect(chRaw($record->id))->toBe('["d","d1","k2"]');
+    expect(chRaw($record->id))->toBe(jsonNorm('["d","d1","k2"]'));
+});
+
+it('rejects a text length on a listbox and a tree', function () {
+    $form = chForm();
+    $listbox = $form->listbox('l', 'L')->options(['a' => 'A']);
+    $tree = $form->tree('t', 'T');
+    foreach ([$listbox, $tree] as $field) {
+        expect(fn () => $field->minLength(1))->toThrow(LogicException::class)
+            ->and(fn () => $field->maxLength(5))->toThrow(LogicException::class);
+    }
+    expect(chNodes($form)[0])->not->toHaveKey('maxLength')->not->toHaveKey('minLength');
 });

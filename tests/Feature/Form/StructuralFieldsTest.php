@@ -35,6 +35,18 @@ class StRecord extends Model
     }
 }
 
+/** The same table, but `plain` (a text column) holds the pairs, so the written bytes and order survive. */
+class StTextRecord extends Model
+{
+    protected $table = 'structural_records';
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+
+    protected $casts = ['plain' => 'array'];
+}
+
 class StRow extends Model
 {
     protected $table = 'structural_rows';
@@ -75,9 +87,9 @@ class StResource extends Resource
     }
 }
 
-function stForm(?StRecord $record = null): Form
+function stForm(?Model $record = null, string $model = StRecord::class): Form
 {
-    return Form::make(StRecord::class)->id('st')->forRecord($record)->submitTo('put', '/st')->urls(fn ($r) => ['edit' => '/st/'.$r->id]);
+    return Form::make($model)->id('st')->forRecord($record)->submitTo('put', '/st')->urls(fn ($r) => ['edit' => '/st/'.$r->id]);
 }
 
 function stSave(Form $form, ?Model $record, array $values): array
@@ -98,7 +110,7 @@ function stErrors(Form $form, array $values): array
 
 function stRaw(int $id, string $column = 'settings'): ?string
 {
-    return DB::table('structural_records')->where('id', $id)->value($column);
+    return jsonNorm(DB::table('structural_records')->where('id', $id)->value($column));
 }
 
 function stPairs(array $map): array
@@ -232,7 +244,7 @@ it('stores an object whatever the keys look like, and an empty object when empty
     $form = stForm($record);
     $form->keyValue('settings', 'S');
     stSave($form, $record, ['settings' => $pairs]);
-    expect(stRaw($record->id))->toBe('{"1":"a","0":"","__proto__":"p","a.b":"dot","padded":" keep ","2":"\\u65e5\\u672c"}');
+    expect(stRaw($record->id))->toBe(jsonNorm('{"1":"a","0":"","__proto__":"p","a.b":"dot","padded":" keep ","2":"\\u65e5\\u672c"}'));
     $form = stForm($record->fresh());
     $form->keyValue('settings', 'S');
     // Reloading shows the same pairs in the same order (keys trimmed, values untouched).
@@ -242,13 +254,13 @@ it('stores an object whatever the keys look like, and an empty object when empty
         ['key' => 'a.b', 'value' => 'dot'], ['key' => 'padded', 'value' => ' keep '], ['key' => '2', 'value' => '日本'],
     ]);
     stSave($form, $record, ['settings' => []]);
-    expect(stRaw($record->id))->toBe('{}');
+    expect(stRaw($record->id))->toBe(jsonNorm('{}'));
     stSave($form, $record, ['settings' => [['key' => ' ', 'value' => ''], ['key' => '', 'value' => '']]]);
-    expect(stRaw($record->id))->toBe('{}');
+    expect(stRaw($record->id))->toBe(jsonNorm('{}'));
     stSave($form, $record, ['settings' => [['key' => '1', 'value' => 'only']]]);
-    expect(stRaw($record->id))->toBe('{"1":"only"}');
+    expect(stRaw($record->id))->toBe(jsonNorm('{"1":"only"}'));
     stSave($form, $record, ['settings' => null]);
-    expect(stRaw($record->id))->toBe('{}');
+    expect(stRaw($record->id))->toBe(jsonNorm('{}'));
 });
 
 it('rejects a duplicate key on its second row and never merges silently', function (array $rows, array $expected) {
@@ -259,7 +271,7 @@ it('rejects a duplicate key on its second row and never merges silently', functi
     expect(array_keys($errors))->toBe($expected);
     if ($expected !== []) {
         expect(fn () => stSave($form, $record, ['settings' => $rows]))->toThrow(ValidationException::class)
-            ->and(stRaw($record->id))->toBe('{"keep":"me"}');
+            ->and(stRaw($record->id))->toBe(jsonNorm('{"keep":"me"}'));
     }
 })->with([
     'plain duplicate' => [[['key' => 'a', 'value' => '1'], ['key' => 'b', 'value' => '2'], ['key' => 'a', 'value' => '3']], ['settings.2.key']],
@@ -327,7 +339,7 @@ it('reads null as an empty string, as ConvertEmptyStringsToNull leaves it', func
     $form->keyValue('settings', 'S');
     $form->list('labels', 'L');
     stSave($form, $record, ['settings' => [['key' => 'a', 'value' => null], ['key' => null, 'value' => null], ['key' => 'b', 'value' => 'x']], 'labels' => [null, 'one', '']]);
-    expect(stRaw($record->id))->toBe('{"a":"","b":"x"}')->and(stRaw($record->id, 'labels'))->toBe('["one"]');
+    expect(stRaw($record->id))->toBe(jsonNorm('{"a":"","b":"x"}'))->and(stRaw($record->id, 'labels'))->toBe(jsonNorm('["one"]'));
     expect(array_keys(stErrors($form, ['settings' => [['key' => null, 'value' => 'v']]])))->toBe(['settings.0.key']);
 });
 
@@ -335,7 +347,15 @@ it('loads every accepted legacy shape in the same order', function (?string $sto
     $id = DB::table('structural_records')->insertGetId(['settings' => $stored]);
     $form = stForm(StRecord::find($id));
     $form->keyValue('settings', 'S');
-    expect($form->toSchema(Request::create('/'))['values']['settings'])->toBe($expected);
+    $pairs = $form->toSchema(Request::create('/'))['values']['settings'];
+    // Pair order is the database's on a native JSON column (MySQL sorts keys), so compare an
+    // object by key. Order itself is covered with a text column in the order test below.
+    if (is_string($stored) && str_starts_with($stored, '{')) {
+        $by = fn (array $a, array $b) => strcmp($a['key'], $b['key']);
+        usort($pairs, $by);
+        usort($expected, $by);
+    }
+    expect($pairs)->toBe($expected);
 })->with([
     'object' => ['{"b":"2","a":"1"}', [['key' => 'b', 'value' => '2'], ['key' => 'a', 'value' => '1']]],
     'numeric keys' => ['{"1":"a","0":"b"}', [['key' => '1', 'value' => 'a'], ['key' => '0', 'value' => 'b']]],
@@ -379,11 +399,11 @@ it('drops whitespace-only items, keeps the rest untouched and in order, stores a
     $form = stForm($record);
     $form->list('labels', 'L');
     stSave($form, $record, ['labels' => ['', '  ', ' a ', "\u{FEFF}", 'b', ' a ', "\u{3000}"]]);
-    expect(stRaw($record->id, 'labels'))->toBe('[" a ","b"," a "]');
+    expect(stRaw($record->id, 'labels'))->toBe(jsonNorm('[" a ","b"," a "]'));
     stSave($form, $record, ['labels' => ['', ' ']]);
-    expect(stRaw($record->id, 'labels'))->toBe('[]');
+    expect(stRaw($record->id, 'labels'))->toBe(jsonNorm('[]'));
     stSave($form, $record, ['labels' => null]);
-    expect(stRaw($record->id, 'labels'))->toBe('[]');
+    expect(stRaw($record->id, 'labels'))->toBe(jsonNorm('[]'));
 });
 
 it('checks list counts after dropping, and item length in code points', function () {
@@ -451,10 +471,10 @@ it('says the list is sortable by default and lets it be switched off', function 
 it('stores and updates through the resource routes, and answers 422 with cell paths', function () {
     $stored = $this->postJson('/admin/structural', ['values' => ['title' => 'T', 'settings' => [['key' => '1', 'value' => 'a'], ['key' => ' x ', 'value' => 'b']], 'labels' => ['', 'one', ' ']]])->assertOk();
     $id = $stored->json('id');
-    expect(stRaw($id))->toBe('{"1":"a","x":"b"}')->and(stRaw($id, 'labels'))->toBe('["one"]');
+    expect(stRaw($id))->toBe(jsonNorm('{"1":"a","x":"b"}'))->and(stRaw($id, 'labels'))->toBe(jsonNorm('["one"]'));
     $this->putJson("/admin/structural/$id", ['values' => ['settings' => [['key' => 'a', 'value' => ''], ['key' => 'a ', 'value' => '']]]])
         ->assertUnprocessable()->assertJsonValidationErrors(['settings.1.key'])->assertJsonMissingValidationErrors(['settings.0.key']);
-    expect(stRaw($id))->toBe('{"1":"a","x":"b"}');
+    expect(stRaw($id))->toBe(jsonNorm('{"1":"a","x":"b"}'));
     $this->putJson("/admin/structural/$id", ['values' => ['settings' => [['key' => 'a', 'value' => '']], 'labels' => array_fill(0, 5, 'x')]])
         ->assertUnprocessable()->assertJsonValidationErrors(['labels']);
     $this->putJson("/admin/structural/$id", ['values' => ['labels' => [str_repeat('y', 11)]]])
@@ -465,9 +485,9 @@ it('stores and updates through the resource routes, and answers 422 with cell pa
         ->assertUnprocessable()->assertJsonValidationErrors(['settings', 'labels']);
     $this->putJson("/admin/structural/$id", ['values' => ['settings' => stPairs(array_fill_keys(range(1, 6), 'v'))]])
         ->assertUnprocessable()->assertJsonValidationErrors(['settings']);
-    expect(stRaw($id))->toBe('{"1":"a","x":"b"}');
+    expect(stRaw($id))->toBe(jsonNorm('{"1":"a","x":"b"}'));
     $this->putJson("/admin/structural/$id", ['values' => ['settings' => [], 'labels' => []]])->assertOk();
-    expect(stRaw($id))->toBe('{}')->and(stRaw($id, 'labels'))->toBe('[]');
+    expect(stRaw($id))->toBe(jsonNorm('{}'))->and(stRaw($id, 'labels'))->toBe(jsonNorm('[]'));
     $edit = $this->get("/admin/structural/$id/edit", ['X-Brume-Form' => '1'])->assertOk();
     expect($edit->json('page.values.settings'))->toBe([])->and($edit->json('page.values.labels'))->toBe([])
         ->and(JsonSchema::errors($edit->json(), 'PageEnvelope'))->toBe([]);
@@ -477,7 +497,7 @@ it('keeps a numeric-keyed object an object through a form-encoded save', functio
     $record = StRecord::create();
     $this->post('/admin/structural', ['values' => ['settings' => [['key' => '0', 'value' => 'a'], ['key' => '1', 'value' => 'b']]]], ['Accept' => 'application/json'])->assertOk();
     $id = StRecord::query()->latest('id')->value('id');
-    expect(stRaw($id))->toBe('{"0":"a","1":"b"}');
+    expect(stRaw($id))->toBe(jsonNorm('{"0":"a","1":"b"}'));
     unset($record);
 });
 
@@ -498,7 +518,7 @@ it('saves both fields inside json repeater rows, row by row, with row error path
         ['_brume' => ['key' => 'a'], 'name' => 'one', 'meta' => [['key' => '1', 'value' => 'x'], ['key' => '', 'value' => '']], 'notes' => ['', 'n']],
         ['_brume' => ['key' => 'b'], 'name' => 'two', 'meta' => [['key' => ' k ', 'value' => '']], 'notes' => []],
     ]]);
-    expect(stRaw($record->id, 'blocks'))->toBe('[{"_brume":{"key":"a"},"name":"one","meta":{"1":"x"},"notes":["n"]},{"_brume":{"key":"b"},"name":"two","meta":{"k":""},"notes":[]}]');
+    expect(stRaw($record->id, 'blocks'))->toBe(jsonNorm('[{"_brume":{"key":"a"},"name":"one","meta":{"1":"x"},"notes":["n"]},{"_brume":{"key":"b"},"name":"two","meta":{"k":""},"notes":[]}]'));
     $form = stForm($record->fresh());
     $declare($form);
     $shown = $form->toSchema(Request::create('/'))['values']['blocks'];
@@ -519,7 +539,7 @@ it('saves both fields inside json repeater rows, row by row, with row error path
         $row->list('notes', 'Notes');
     });
     stSave($form, $record, ['blocks' => [['_brume' => ['key' => 'a'], 'name' => 'x', 'meta' => [], 'notes' => []]]]);
-    expect(stRaw($record->id, 'blocks'))->toBe('[{"_brume":{"key":"a"},"name":"x","meta":{},"notes":[]}]');
+    expect(stRaw($record->id, 'blocks'))->toBe(jsonNorm('[{"_brume":{"key":"a"},"name":"x","meta":{},"notes":[]}]'));
 });
 
 it('saves both fields inside relation rows and reports the row path', function () {
@@ -563,9 +583,9 @@ it('ignores a required keyValue or list a condition hides, and leaves its stored
     $form->list('labels', 'L')->required()->min(2)->showWhen(Conditions::eq(Conditions::root('title'), 'on'));
     // The client sends the hidden drafts; the server ignores them whatever they hold.
     stSave($form, $record, ['title' => 'off', 'settings' => 'forged', 'labels' => 'forged']);
-    expect(stRaw($record->id))->toBe('{"keep":"me"}')->and(stRaw($record->id, 'labels'))->toBe('["kept"]');
+    expect(stRaw($record->id))->toBe(jsonNorm('{"keep":"me"}'))->and(stRaw($record->id, 'labels'))->toBe(jsonNorm('["kept"]'));
     stSave($form, $record, ['title' => 'off', 'settings' => [['key' => 'x', 'value' => 'y']], 'labels' => ['a', 'b']]);
-    expect(stRaw($record->id))->toBe('{"keep":"me"}')->and(stRaw($record->id, 'labels'))->toBe('["kept"]');
+    expect(stRaw($record->id))->toBe(jsonNorm('{"keep":"me"}'))->and(stRaw($record->id, 'labels'))->toBe(jsonNorm('["kept"]'));
     expect(array_keys(stErrors($form, ['title' => 'on', 'settings' => [], 'labels' => ['a']])))->toBe(['settings', 'labels']);
 });
 
@@ -674,13 +694,13 @@ it('stores an object over a legacy list, whatever Eloquent thinks is dirty', fun
     $form = stForm($record);
     $form->keyValue('settings', 'S');
     stSave($form, $record, ['settings' => []]);
-    expect(stRaw($id))->toBe('{}');
+    expect(stRaw($id))->toBe(jsonNorm('{}'));
     DB::table('structural_records')->where('id', $id)->update(['settings' => '["a"]']);
     $record = StRecord::find($id);
     $form = stForm($record);
     $form->keyValue('settings', 'S');
     stSave($form, $record, ['settings' => [['key' => '0', 'value' => 'a']]]);
-    expect(stRaw($id))->toBe('{"0":"a"}');
+    expect(stRaw($id))->toBe(jsonNorm('{"0":"a"}'));
 });
 
 it('answers 422, not 500, for invalid UTF-8', function (string $field, mixed $value) {
@@ -692,3 +712,51 @@ it('answers 422, not 500, for invalid UTF-8', function (string $field, mixed $va
     'value' => ['settings', [['key' => 'a', 'value' => "v\xC3"]]],
     'item' => ['labels', ['ok', "b\x80"]],
 ]);
+
+it('keeps pair order in a text column with an array cast', function () {
+    $id = DB::table('structural_records')->insertGetId(['plain' => '{"b":"2","a":"1"}']);
+    $form = stForm(StTextRecord::find($id), StTextRecord::class);
+    $form->keyValue('plain', 'P');
+    expect($form->toSchema(Request::create('/'))['values']['plain'])->toBe([['key' => 'b', 'value' => '2'], ['key' => 'a', 'value' => '1']]);
+    $record = StTextRecord::find($id);
+    stSave($form, $record, ['plain' => [['key' => 'z', 'value' => '1'], ['key' => 'a', 'value' => '2']]]);
+    expect(DB::table('structural_records')->where('id', $id)->value('plain'))->toBe('{"z":"1","a":"2"}');
+});
+
+it('does not touch a record whose stored value only differs in bytes', function (string $stored, array $pairs) {
+    $id = DB::table('structural_records')->insertGetId(['settings' => $stored]);
+    $record = StRecord::find($id);
+    $form = stForm($record);
+    $form->keyValue('settings', 'S');
+    $updates = 0;
+    DB::listen(function ($query) use (&$updates) {
+        $updates += str_starts_with(strtolower($query->sql), 'update') ? 1 : 0;
+    });
+    stSave($form, $record, ['settings' => $pairs]);
+    expect($updates)->toBe(0)->and($record->isDirty('settings'))->toBeFalse()->and($record->wasChanged('settings'))->toBeFalse();
+})->with([
+    'spaces after the colon' => ['{"a": "b"}', [['key' => 'a', 'value' => 'b']]],
+    'unescaped CJK' => ['{"鍵":"值"}', [['key' => '鍵', 'value' => '值']]],
+    'escaped CJK' => ['{"\\u9375":"\\u503c"}', [['key' => '鍵', 'value' => '值']]],
+    'empty object with a space' => ['{ }', []],
+]);
+
+it('still converts a stored list to an object when the decoded value is equal', function (string $stored, array $pairs, string $expected) {
+    $id = DB::table('structural_records')->insertGetId(['settings' => $stored]);
+    $record = StRecord::find($id);
+    $form = stForm($record);
+    $form->keyValue('settings', 'S');
+    stSave($form, $record, ['settings' => $pairs]);
+    expect(stRaw($id))->toBe(jsonNorm($expected));
+})->with([
+    'empty list' => ['[]', [], '{}'],
+    'spaced empty list' => ['[ ]', [], '{}'],
+    'list' => ['["a"]', [['key' => '0', 'value' => 'a']], '{"0":"a"}'],
+]);
+
+it('rejects a text length on a keyValue', function () {
+    $field = stForm()->keyValue('settings', 'S');
+    expect(fn () => $field->minLength(1))->toThrow(LogicException::class)
+        ->and(fn () => $field->maxLength(5))->toThrow(LogicException::class)
+        ->and($field->settings())->not->toHaveKey('maxLength')->not->toHaveKey('minLength');
+});

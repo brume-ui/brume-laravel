@@ -190,6 +190,28 @@ it('composes nested branches with all and keeps the group conditions in step', f
     casAssertValid($form);
 });
 
+it('gates a branch on the branch conditions the source sits in too', function () {
+    $form = casForm();
+    $b = null;
+    $form->select('a')->options(['x' => 'X'])->when('x', function (Form $f) use (&$b) {
+        $b = $f->select('b')->options(['y' => 'Y']);
+    });
+    $c = null;
+    $b->when('y', function (Form $f) use (&$c) {
+        $c = $f->select('c')->options(['z' => 'Z']);
+    });
+    $c->when('z', fn (Form $f) => $f->text('deep'));
+    $nodes = casNodes($form);
+    $a = casEq('a', 'x');
+    $flat = fn (array ...$terms) => ['op' => 'all', 'conditions' => $terms];
+    expect(casShowWhen($nodes))->toMatchArray([
+        'b' => $a,
+        'c' => $flat($a, casEq('b', 'y')),
+        'deep' => $flat($a, casEq('b', 'y'), casEq('c', 'z')),
+    ]);
+    casAssertValid($form);
+});
+
 it('puts a condition on a fieldset inside a branch and keeps a branch inside a fieldset', function () {
     $form = casForm();
     $form->select('kind')->options(['a' => 'A', 'b' => 'B'])->when('a', function (Form $f) {

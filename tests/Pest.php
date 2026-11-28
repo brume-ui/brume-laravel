@@ -33,3 +33,31 @@ function jsonKeysSorted(mixed $value): mixed
 
     return $value;
 }
+
+/**
+ * JSON text with every object's keys sorted, so a column compares the same on drivers that keep
+ * the written bytes (SQLite) and on those that re-serialise native JSON (MySQL, Postgres).
+ * Objects stay objects and lists stay lists. Non-JSON text is returned unchanged.
+ */
+function jsonNorm(?string $json): ?string
+{
+    if ($json === null) {
+        return null;
+    }
+    $decoded = json_decode($json);
+    if ($decoded === null && strtolower(trim($json)) !== 'null') {
+        return $json;
+    }
+    $sort = function (mixed $value) use (&$sort): mixed {
+        if ($value instanceof stdClass) {
+            $vars = array_map($sort, get_object_vars($value));
+            ksort($vars, SORT_STRING);
+
+            return (object) $vars;
+        }
+
+        return is_array($value) ? array_map($sort, $value) : $value;
+    };
+
+    return json_encode($sort($decoded));
+}
