@@ -18,13 +18,13 @@ class Tree extends Field
 {
     protected array $schema = ['mode' => 'leaves', 'expanded' => true];
 
-    protected iterable|Closure $rows = [];
+    protected array|Closure $rows = [];
 
     protected array $columns = ['id' => 'id', 'title' => 'name', 'parent' => 'parent_id', 'disabled' => null];
 
     protected string|int|null $rootParentId = 0;
 
-    /** Built once, when first needed: at once for rows, on first use for a closure. */
+    /** Built and validated once, on first use, so the order of the setters does not matter. */
     protected ?array $options = null;
 
     public function type(): string
@@ -35,11 +35,9 @@ class Tree extends Field
     /** Rows with an id, a title and a parent: arrays or models; a closure is resolved once, lazily. */
     public function nodes(iterable|Closure $rows): static
     {
-        $this->rows = $rows;
+        // Materialised once: a generator is read a single time, a lazy collection queried once.
+        $this->rows = $rows instanceof Closure ? $rows : iterator_to_array($rows, false);
         $this->options = null;
-        if (! $rows instanceof Closure) {
-            $this->options();
-        }
 
         return $this;
     }
@@ -70,9 +68,6 @@ class Tree extends Field
     {
         $this->rootParentId = $id;
         $this->options = null;
-        if (! $this->rows instanceof Closure) {
-            $this->options();
-        }
 
         return $this;
     }
@@ -107,9 +102,6 @@ class Tree extends Field
         }
         $this->columns[$key] = $column;
         $this->options = null;
-        if (! $this->rows instanceof Closure) {
-            $this->options();
-        }
 
         return $this;
     }
@@ -164,7 +156,8 @@ class Tree extends Field
     {
         if (is_string($value)) {
             $decoded = json_decode($value);
-            $value = is_array($decoded) ? $decoded : explode(',', $value);
+            // Only Dcat's comma-joined pieces are trimmed; entries of a list stay exact.
+            $value = is_array($decoded) ? $decoded : array_map(self::jsTrim(...), explode(',', $value));
         }
         if ($value instanceof Collection) {
             $value = $value->all();
@@ -175,7 +168,7 @@ class Tree extends Field
         $ids = [];
         foreach (is_array($value) ? $value : [] as $id) {
             if (is_string($id) || is_int($id)) {
-                $ids[] = trim((string) $id);
+                $ids[] = (string) $id;
             }
         }
 

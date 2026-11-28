@@ -11,6 +11,7 @@ use Brume\Form\TreeModel;
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Grid;
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Options\OptionContext;
 use Brume\Options\OptionSource;
 use Brume\Resource\Resource;
 use Brume\Tests\Support\JsonSchema;
@@ -222,9 +223,9 @@ it('turns orphans into roots, with their own children below them', function () {
     expect(array_map(fn ($o) => [$o['value'], $o['depth']], chNodes($form)[0]['options']))->toBe([['1', 0], ['2', 0], ['3', 1]]);
 });
 
-it('throws at declaration for a cycle and names the ids in it', function (array $rows, array $named) {
+it('throws when the schema is built for a cycle and names the ids in it', function (array $rows, array $named) {
     try {
-        chForm()->tree('t', 'T')->nodes($rows);
+        chForm()->tree('t', 'T')->nodes($rows)->settings();
         $this->fail('expected a cycle error');
     } catch (InvalidArgumentException $e) {
         foreach ($named as $id) {
@@ -238,7 +239,7 @@ it('throws at declaration for a cycle and names the ids in it', function (array 
 ]);
 
 it('refuses more than 2000 nodes, a depth beyond 20 and duplicate ids', function (Closure $rows) {
-    expect(fn () => chForm()->tree('t', 'T')->nodes($rows()))->toThrow(InvalidArgumentException::class);
+    expect(fn () => chForm()->tree('t', 'T')->nodes($rows())->settings())->toThrow(InvalidArgumentException::class);
 })->with([
     '2001 nodes' => [fn () => array_map(fn ($i) => ['id' => $i, 'name' => 'n'.$i, 'parent_id' => 0], range(1, 2001))],
     'depth 21' => [fn () => array_map(fn ($i) => ['id' => $i, 'name' => 'n'.$i, 'parent_id' => $i - 1], range(1, 22))],
@@ -503,7 +504,7 @@ it('evaluates empty on a tree as canonical, and refuses other operators', functi
     $bad = chForm()->submitTo('post', '/ch');
     $bad->tree('perms', 'P')->nodes(chRows());
     $bad->text('plain')->showWhen(Conditions::eq(Conditions::root('perms'), 'x'));
-    expect(fn () => $bad->toSchema(Request::create('/')))->toThrow(InvalidArgumentException::class);
+    expect(fn () => $bad->toSchema(Request::create('/')))->toThrow(InvalidArgumentException::class, 'Only an empty condition can test a tree field');
 });
 
 it('keeps listbox, tree and remote autocomplete out of plain forms, and lets static autocomplete in', function () {
@@ -519,7 +520,9 @@ it('keeps listbox, tree and remote autocomplete out of plain forms, and lets sta
     expect(Action::make('ok', 'Ok')->form($static))->toBeInstanceOf(Action::class);
     // A plain multipleSelect stays plain.
     expect(Action::make('ok', 'Ok')->form(fn (Form $form) => $form->multipleSelect('a', 'A')->options(['x' => 'X'])))->toBeInstanceOf(Action::class);
-    // Appended at the END of the plain list: the existing entries keep their indexes.
+    // Appended at the END of the plain list: the existing entries keep their indexes. The list is a
+    // literal inside Form::plainFields() with no accessor, so the source text is the only place to
+    // pin its order (the client's `plainFields` entries are referenced by index).
     $source = file_get_contents(__DIR__.'/../../../src/Form/Form.php');
     expect($source)->toContain("'range', 'timeRange', 'autocomplete']");
 });
@@ -595,6 +598,7 @@ it('refuses impossible autocomplete declarations', function (Closure $declare) {
 })->with([
     '501 suggestions' => [fn () => Form::make(ChRecord::class)->autocomplete('a', 'A')->options(array_map(fn ($i) => 's'.$i, range(1, 501)))],
     'a non-string suggestion' => [fn () => Form::make(ChRecord::class)->autocomplete('a', 'A')->options(['x', 5])],
+    'remote after options' => [fn () => Form::make(ChRecord::class)->autocomplete('a', 'A')->options(['x'])->remote(OptionSource::make(CellItem::class)->label('customer'))],
     'options after remote' => [fn () => Form::make(ChRecord::class)->autocomplete('a', 'A')->remote(OptionSource::make(CellItem::class)->label('customer'))->options(['x'])],
 ]);
 
@@ -677,6 +681,10 @@ class ChRemoteResource extends Resource
     {
         $form->text('title');
         $form->autocomplete('city', 'City')->attribute('nick')->remote(OptionSource::make(CellItem::class)->label('customer'));
+        $form->autocomplete('town', 'Town')->attribute('legacy')->remote(
+            OptionSource::make(fn (OptionContext $c) => CellItem::where('customer', $c->dependencies['name']))->label('customer'),
+            ['name' => ConditionPath::root('title')],
+        );
     }
 }
 
@@ -705,3 +713,102 @@ it('localises the unknown-id message in every language', function (string $local
     $errors = chErrors(chTreeForm(), ['perms' => ['ghost']]);
     expect($errors['perms'][0])->toBe($expected)->and($errors['perms'][0])->not->toContain('brume::');
 })->with([['en', 'Choose only items from the tree'], ['zh_TW', '只能選擇樹中的項目'], ['zh_CN', '只能选择树中的项目']]);
+
+it('answers the options endpoint for a remote autocomplete with its dependsOn value', function () {
+    $record = ChRecord::create();
+    CellItem::create(['shop_id' => 1, 'customer' => 'Alder']);
+    CellItem::create(['shop_id' => 1, 'customer' => 'Birch']);
+    Route::prefix('admin')->name('brume.')->middleware(['web', 'brume.auth', HandleBrumeRequests::class])->group(fn () => Route::brumeResource('remote-choices', ChRemoteResource::class));
+    Route::getRoutes()->refreshNameLookups();
+    $page = $this->get("/admin/remote-choices/{$record->id}/edit", ['X-Brume-Form' => '1'])->assertOk();
+    $field = collect($page->json('page.form.nodes'))->pluck('field')->firstWhere('name', 'town');
+    expect($field['remote']['dependsOn'])->toBe(['name' => ['scope' => 'root', 'path' => 'title']]);
+    $answer = $this->getJson($field['remote']['url'].'&'.http_build_query(['depends' => json_encode(['name' => 'Birch'])]))->assertOk()->json('data');
+    expect(array_column($answer, 'label'))->toBe(['Birch']);
+    $this->getJson($field['remote']['url'].'&depends=[]')->assertUnprocessable();
+});
+
+it('saves free text that is no source key from a remote autocomplete in json and relation rows', function () {
+    CellItem::create(['shop_id' => 1, 'customer' => 'Alder']);
+    $source = fn () => OptionSource::make(CellItem::class)->label('customer');
+    $record = ChRecord::create();
+    $form = chForm($record);
+    $form->repeater('blocks', 'Blocks', fn (Form $row) => $row->autocomplete('city', 'City')->remote($source()));
+    chSave($form, $record, ['blocks' => [['_brume' => ['key' => 'a'], 'city' => 'Nowhere']]]);
+    expect(json_decode(chRaw($record->id, 'blocks'), true)[0]['city'])->toBe('Nowhere');
+    $row = $record->rows()->create(['name' => 'old']);
+    $form = chForm($record->fresh());
+    $form->repeater('rows', 'Rows', fn (Form $r) => $r->autocomplete('name', 'Name')->remote($source()))->relation('rows');
+    chSave($form, $record, ['rows' => [
+        ['_brume' => ['key' => 'record:'.$row->id, 'id' => (string) $row->id], 'name' => 'Nowhere'],
+        ['_brume' => ['key' => 'new'], 'name' => 'Elsewhere 注音'],
+    ]]);
+    expect(DB::table('structural_rows')->orderBy('id')->pluck('name')->all())->toBe(['Nowhere', 'Elsewhere 注音']);
+});
+
+it('keeps an id with surrounding spaces exact in a JSON list, and trims only legacy comma pieces', function () {
+    $options = [['id' => ' a', 'name' => 'Spaced', 'parent_id' => 0], ['id' => 'b', 'name' => 'B', 'parent_id' => 0]];
+    $record = ChRecord::create(['perms' => [' a']]);
+    $form = chForm($record);
+    $form->tree('perms', 'P')->nodes($options);
+    expect($form->toSchema(Request::create('/'))['values']['perms'])->toBe([' a']);
+    chSave($form, $record, ['perms' => [' a']]);
+    expect(chRaw($record->id))->toBe('[" a"]');
+    // The legacy comma-joined string is trimmed with jsTrim, piece by piece.
+    $legacy = ChLegacyRecord::create(['legacy' => " b ,\u{A0}\u{FEFF}b\u{3000}"]);
+    $form = Form::make(ChLegacyRecord::class)->id('ch')->forRecord($legacy)->submitTo('put', '/ch')->urls(fn ($r) => ['edit' => '/ch/'.$r->id]);
+    $form->tree('legacy', 'L')->nodes($options);
+    expect($form->toSchema(Request::create('/'))['values']['legacy'])->toBe(['b']);
+});
+
+it('reads a generator once and does not care about setter order', function () {
+    $reads = 0;
+    $generator = (function () use (&$reads) {
+        $reads++;
+        yield ['code' => 'x', 'label' => 'X', 'up' => null];
+        yield ['code' => 'y', 'label' => 'Y', 'up' => 'x'];
+    })();
+    $form = chForm();
+    // Defaults (`id`) would be a duplicate-less empty tree here; setters come after nodes() and before use.
+    $tree = $form->tree('t', 'T')->nodes($generator)->rootParentId(null)->parentColumn('up')->titleColumn('label')->idColumn('code');
+    expect(array_column(chNodes($form)[0]['options'], 'value'))->toBe(['x', 'y'])->and($reads)->toBe(1);
+    expect(array_column($tree->settings()['options'], 'value'))->toBe(['x', 'y']);
+    // Setters before nodes() work too, and a half-configured declaration does not throw.
+    $form = chForm();
+    $form->tree('u', 'U')->idColumn('code')->titleColumn('label')->parentColumn('up')->rootParentId(null)->nodes([['code' => 'p', 'label' => 'P', 'up' => null]]);
+    expect(array_column(chNodes($form)[0]['options'], 'value'))->toBe(['p']);
+    $form = chForm();
+    $form->tree('v', 'V')->nodes([['code' => 'p', 'label' => 'P', 'up' => null], ['code' => 'q', 'label' => 'Q', 'up' => null]])->idColumn('code');
+    expect(array_column(chNodes($form)[0]['options'], 'value'))->toBe(['p', 'q']);
+});
+
+it('requires a tree whose value canonicalises to empty', function () {
+    // Every leaf of D is locked (D is disabled), so its id expands to nothing.
+    $rows = [['id' => 'd', 'name' => 'D', 'parent_id' => 0, 'off' => 1], ['id' => 'd1', 'name' => 'D1', 'parent_id' => 'd'], ['id' => 'k', 'name' => 'K', 'parent_id' => 0]];
+    $form = chForm();
+    $form->tree('perms', 'P')->nodes($rows)->disabledColumn('off')->required();
+    expect(array_keys(chErrors($form, ['perms' => ['d']])))->toBe(['perms'])
+        ->and(chErrors($form, ['perms' => ['k']]))->toBe([]);
+});
+
+it('handles a disabled node as the canonical rules say, over HTTP', function () {
+    $rows = [['id' => 'd', 'name' => 'D', 'parent_id' => 0, 'off' => 1], ['id' => 'd1', 'name' => 'D1', 'parent_id' => 'd'], ['id' => 'k', 'name' => 'K', 'parent_id' => 0], ['id' => 'k1', 'name' => 'K1', 'parent_id' => 'k', 'off' => 1], ['id' => 'k2', 'name' => 'K2', 'parent_id' => 'k']];
+    $record = ChRecord::create(['perms' => ['d1']]);
+    $make = function (string $mode) use ($rows, $record) {
+        $form = chForm($record->fresh());
+        $tree = $form->tree('perms', 'P')->nodes($rows)->disabledColumn('off');
+        $mode === 'all' ? $tree->withParents() : null;
+
+        return $form;
+    };
+    $nodes = chNodes($make('leaves'))[0]['options'];
+    expect(array_values(array_filter($nodes, fn ($o) => $o['disabled'] ?? false)))->toHaveCount(2)->and($nodes[0])->toBe(['value' => 'd', 'label' => 'D', 'depth' => 0, 'disabled' => true]);
+    // A locked leaf already stored stays; a parent never newly selects a locked leaf.
+    $form = $make('leaves');
+    chSave($form, $record, ['perms' => ['d1', 'k']]);
+    expect(chRaw($record->id))->toBe('["d1","k2"]');
+    expect($make('leaves')->toSchema(Request::create('/'))['values']['perms'])->toBe(['d1', 'k2']);
+    // In all mode K lacks its locked leaf, so it is not kept; D's leaf is present and locked.
+    chSave($make('all'), $record, ['perms' => ['d1', 'k2']]);
+    expect(chRaw($record->id))->toBe('["d","d1","k2"]');
+});

@@ -2,6 +2,7 @@
 
 namespace Brume\Form\Fields;
 
+use Brume\Options\OptionSource;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
@@ -9,7 +10,9 @@ use InvalidArgumentException;
 /** Free text with suggestions: static strings or a remote source. Suggestions never restrict the value. */
 class Autocomplete extends Text
 {
-    use HasRemoteOptions;
+    use HasRemoteOptions {
+        remote as private declareRemote;
+    }
 
     public const MAX_OPTIONS = 500;
 
@@ -17,6 +20,15 @@ class Autocomplete extends Text
 
     /** Resolved once, when the schema is first built. */
     protected ?array $resolved = null;
+
+    public function remote(OptionSource $source, array $dependsOn = []): static
+    {
+        if ($this->suggestions !== null) {
+            throw new InvalidArgumentException('Static suggestions cannot also declare a remote source.');
+        }
+
+        return $this->declareRemote($source, $dependsOn);
+    }
 
     public function type(): string
     {
