@@ -1,25 +1,28 @@
 # Vendored schema provenance
 
 The committed `v0.json` is copied byte-for-byte from the actual npm package
-`@brume-ui/brume-schema@0.1.0-alpha.28`, path `schema/v0.json`, installed using the
+`@brume-ui/brume-schema@0.1.0-alpha.29`, path `schema/v0.json`, installed using the
 frozen `frontend/pnpm-lock.yaml`. Its registry tarball is
-`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.28.tgz`.
+`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.29.tgz`.
 Registry integrity:
-`sha512-ePNM4m6XLEDpOootcHJjr+iHskGk6dFlefh00C1ZSpnqRWqe1jumf/gKhAQbBgQCdyNCBjbAShYEheNls52eDg==`.
-Schema SHA-256: `c2fe3268438a7f0ac48cd5a40a59c0c8e23eddf4b0888c009beabc36cde93ade`.
+`sha512-sPUCKu6noOSz2Q3+Ob6yhGn9mGhAjQm+V5P68qqQO41m/trkbTWuHLXTpz5r/7fnCDI1bu95al5Ygst3Qq0f5A==`.
+Schema SHA-256: `b9d4525b2a9dbe4a0173fcb31ab8bec30c5b97c9678733831d5153115da05e34`.
 
 This is schema `0.4.0` (`BrumeManager::SCHEMA_VERSION`), published from UI commit
-`aaa39c68a1ab27856e795c7c4bddfe036cb9f68d` by the `v0.1.0-alpha.28` release (the same
+`907f240e6683a7bd97d16062b562445779b0a33a` by the `v0.1.0-alpha.29` release (the same
 commit `.ci/ui-integration.json` pins). Since alpha.14 it has gained, among others, the
 `richText` form field (`height`, `contentCss`, `images { accept, maxSize }`; value
 `string | null`), which is not a plain field: it is rejected in Action forms, quick-create
 forms and upload `extra` fields. Alpha.26 adds the plain `color` and `tel` form fields and the
 static `html` block (no value, not a field). Alpha.27 adds the plain `ip`, `rate`, `slider` and `icon`
 and `time` form fields, the two-column `range` and `timeRange` fields, and the `button` node.
+Alpha.29 adds the `keyValue`, `list`, `tree` and `autocomplete` fields, the `listbox` appearance of
+`multipleSelect`, the `table` layout of `repeater`, and the `fieldset` and `group` nodes; `keyValue`,
+`list`, `tree` and the listbox are not plain fields.
 
-`tests/fixtures/conditions/evaluation.json` is the unchanged 23-case shared UI fixture,
+`tests/fixtures/conditions/evaluation.json` is the shared UI fixture (47 cases),
 byte-identical to `packages/schema/fixtures/conditions/evaluation.json` at that commit.
-SHA-256: `bb61fb21bd1f0764c481678cdb780a55d1122570713d0e8bda2bd58c93637d35`.
+SHA-256: `b766bac9453804c3d50c33002006b8ff4f9fe3168c17dec7581709e980f94266`.
 
 After a frozen frontend install, `composer sync-schema` copies this published schema.
 Verify its byte equality and provenance whenever updating the UI package version.
