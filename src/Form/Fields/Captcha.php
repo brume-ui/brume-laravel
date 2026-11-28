@@ -123,6 +123,11 @@ class Captcha extends Field
         throw new LogicException('A captcha is always shown.');
     }
 
+    public function addCascade(Field $source, Conditions $condition): static
+    {
+        throw new LogicException('A captcha is always shown and cannot be declared inside a when() branch.');
+    }
+
     public function enableWhen(Conditions $condition): static
     {
         throw new LogicException('A captcha is always enabled.');

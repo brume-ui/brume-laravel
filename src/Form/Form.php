@@ -129,6 +129,13 @@ class Form implements Renderable, Responsable
     {
         $fields = array_map(fn ($field) => clone $field, $this->fields);
         $nodes = array_map(fn ($node) => $node instanceof Field ? $fields[$node->path()] : $node->mapFields(fn ($field) => $fields[$field->path()]), $this->nodes);
+        $remap = fn ($source) => $fields[$source->path()];
+        foreach ($fields as $field) {
+            $field->remapCascades($remap);
+        }
+        foreach ($nodes as $node) {
+            $node instanceof FormNode && $node->remapCascades($remap);
+        }
 
         return [$fields, $nodes, $this->embeds, $this->sectionSequence, $this->fieldsetSequence];
     }
@@ -818,7 +825,7 @@ class Form implements Renderable, Responsable
      *
      * @internal Called by the field's when().
      */
-    public function cascade(Conditions $condition, Closure $fields): void
+    public function cascade(Field $source, Conditions $condition, Closure $fields): void
     {
         $root = $this->root ?? $this;
         $before = count($this->nodes);
@@ -826,19 +833,23 @@ class Form implements Renderable, Responsable
         $root->branchDepth++;
         try {
             $fields($this);
+            $added = array_slice($this->nodes, $before);
+            if ($added !== [] && $this->context !== 'row') {
+                $group = new FormNode('group', [], $added);
+                $group->cascade($source, $condition);
+                $added = [$group];
+            } else {
+                foreach ($added as $node) {
+                    $node instanceof Field ? $node->addCascade($source, $condition) : $node->cascade($source, $condition);
+                }
+            }
+            $this->nodes = [...array_slice($this->nodes, 0, $before), ...$added];
         } catch (\Throwable $e) {
             [$root->fields, $root->embeds, $root->sectionSequence, $root->fieldsetSequence] = $saved;
             $this->nodes = array_slice($this->nodes, 0, $before);
             throw $e;
         } finally {
             $root->branchDepth--;
-        }
-        $added = array_slice($this->nodes, $before);
-        foreach ($added as $node) {
-            $node instanceof Field ? $node->composeShowWhen($condition) : $node->cascade($condition);
-        }
-        if ($added !== [] && $this->context !== 'row') {
-            $this->nodes = [...array_slice($this->nodes, 0, $before), new FormNode('group', ['showWhen' => $condition->jsonSerialize()], $added)];
         }
     }
 

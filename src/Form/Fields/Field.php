@@ -26,12 +26,50 @@ class Field
         return $this;
     }
 
-    /** AND a when() branch condition in front of the field's own showWhen. */
-    public function composeShowWhen(Conditions $branch): static
+    /** @var list<array{source: Field, condition: Conditions}> when() branches this field sits in, outermost first. */
+    protected array $cascades = [];
+
+    /** Declare that this field only exists inside a when() branch of $source. */
+    public function addCascade(self $source, Conditions $condition): static
     {
-        $this->schema['showWhen'] = FormNode::composed($branch, $this->schema['showWhen'] ?? null);
+        array_unshift($this->cascades, ['source' => $source, 'condition' => $condition]);
 
         return $this;
+    }
+
+    /** Point the branch sources at the copies of a copied declaration. */
+    public function remapCascades(Closure $map): void
+    {
+        $this->cascades = array_map(fn ($c) => ['source' => $map($c['source'])] + $c, $this->cascades);
+    }
+
+    /** @return list<array{source: Field, condition: Conditions}> */
+    public function cascades(): array
+    {
+        return $this->cascades;
+    }
+
+    /** The showWhen the declaration itself set, without any when() branch. */
+    public function ownShowWhen(): ?array
+    {
+        return $this->schema['showWhen'] ?? null;
+    }
+
+    /** The condition the client and the server judge: each branch's source showWhen and condition, then the field's own. */
+    protected function effectiveShowWhen(): ?array
+    {
+        return FormNode::combined($this->cascades, $this->schema['showWhen'] ?? null);
+    }
+
+    /** The declared settings with the effective showWhen: this is what validation reads. */
+    protected function effectiveSchema(): array
+    {
+        $schema = $this->schema;
+        if (($effective = $this->effectiveShowWhen()) !== null) {
+            $schema['showWhen'] = $effective;
+        }
+
+        return $schema;
     }
 
     public function enableWhen(Conditions $condition): static
@@ -112,7 +150,7 @@ class Field
 
     public function settings(): array
     {
-        return $this->schema;
+        return $this->effectiveSchema();
     }
 
     public function validationLabel(): string
@@ -517,7 +555,7 @@ class Field
         $default = $this instanceof Repeater || $this instanceof RelationPicker ? null : $this->valueFor(null);
         self::assertJsonDefault($default);
 
-        return ($default !== null ? ['defaultValue' => $default] : []) + ($rules !== [] ? ['rules' => $rules] : []) + ['type' => $this->type(), 'name' => $this->name, 'label' => $this->label] + $this->schema + ($this->isReadOnly($record) ? ['readOnly' => true] : []);
+        return ($default !== null ? ['defaultValue' => $default] : []) + ($rules !== [] ? ['rules' => $rules] : []) + ['type' => $this->type(), 'name' => $this->name, 'label' => $this->label] + $this->effectiveSchema() + ($this->isReadOnly($record) ? ['readOnly' => true] : []);
     }
 
     private static function assertJsonDefault(mixed $value): void

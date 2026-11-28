@@ -28,24 +28,57 @@ class FormNode
         return $this->children;
     }
 
+    /** Group nodes only: the when() branches this group stands for, outermost first. */
+    protected array $cascades = [];
+
     /**
-     * Apply a when() branch condition to every field below this node, however deep (never into a
-     * repeater's rows), and to the condition of every group node below it, so a group always names
-     * the same condition as its fields.
+     * Register a when() branch on every field below this node, however deep (never into a
+     * repeater's rows), and on every group node below it, so a group always names the same
+     * condition as its fields.
      */
-    public function cascade(Conditions $condition): void
+    public function cascade(Field $source, Conditions $condition): void
     {
         if ($this->type === 'group') {
-            $this->attributes['showWhen'] = self::composed($condition, $this->attributes['showWhen'] ?? null);
+            array_unshift($this->cascades, ['source' => $source, 'condition' => $condition]);
         }
         foreach ($this->children as $child) {
-            $child instanceof Field ? $child->composeShowWhen($condition) : $child->cascade($condition);
+            $child instanceof Field ? $child->addCascade($source, $condition) : $child->cascade($source, $condition);
         }
     }
 
-    public static function composed(Conditions $branch, ?array $own): array
+    /** Point the branch sources at the copies of a copied declaration. */
+    public function remapCascades(Closure $map): void
     {
-        return ($own === null ? $branch : Conditions::all($branch, Conditions::fromArray($own)))->jsonSerialize();
+        $this->cascades = array_map(fn ($c) => ['source' => $map($c['source'])] + $c, $this->cascades);
+        foreach ($this->children as $child) {
+            $child instanceof self && $child->remapCascades($map);
+        }
+    }
+
+    /**
+     * The one condition for a list of branches plus an optional own condition: for each branch the
+     * source's own showWhen (a hidden source hides its branches) and the branch condition.
+     *
+     * @param  list<array{source: Field, condition: Conditions}>  $cascades
+     */
+    public static function combined(array $cascades, ?array $own): ?array
+    {
+        $parts = [];
+        foreach ($cascades as $cascade) {
+            if (($gate = $cascade['source']->ownShowWhen()) !== null) {
+                $parts[] = Conditions::fromArray($gate);
+            }
+            $parts[] = $cascade['condition'];
+        }
+        if ($own !== null) {
+            $parts[] = Conditions::fromArray($own);
+        }
+
+        return match (count($parts)) {
+            0 => null,
+            1 => $parts[0]->jsonSerialize(),
+            default => Conditions::all(...$parts)->jsonSerialize(),
+        };
     }
 
     /**
@@ -85,6 +118,9 @@ class FormNode
             return ['type' => 'html', 'html' => $html instanceof Htmlable ? $html->toHtml() : (string) $html] + array_diff_key($this->attributes, ['html' => 1]);
         }
         $children = self::schemas($this->children, $record, $root);
+        if ($this->type === 'group') {
+            return ['type' => 'group', 'showWhen' => self::combined($this->cascades, null), 'children' => $children];
+        }
         if ($this->type === 'column') {
             return $this->attributes + ['children' => $children];
         }

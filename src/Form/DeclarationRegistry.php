@@ -88,6 +88,9 @@ final class DeclarationRegistry
         foreach ($this->entries as $path => $entry) {
             $field = $entry['field'];
             $edges[$path] = $entry['parents'];
+            if (method_exists($field, 'assertCascadeOperands')) {
+                $field->assertCascadeOperands();
+            }
             foreach (['showWhen', 'enableWhen'] as $key) {
                 if (isset($field->settings()[$key])) {
                     foreach (Conditions::fromArray($field->settings()[$key])->leaves() as [$operator, $dependency]) {

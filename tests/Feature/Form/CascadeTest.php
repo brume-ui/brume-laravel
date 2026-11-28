@@ -2,6 +2,7 @@
 
 use Brume\Form\Conditions;
 use Brume\Form\Form;
+use Brume\Form\FormValidator;
 use Brume\Grid\Grid;
 use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Resource\Resource;
@@ -512,3 +513,160 @@ it('ignores the hidden branch inside relation rows', function () {
     ]]])->assertOk();
     expect($one->fresh()->only(['kind', 'a_text', 'b_text']))->toBe(['kind' => 'b', 'a_text' => 'A1x', 'b_text' => 'B1']);
 });
+
+// ---- fix round 1 ----------------------------------------------------------------------------
+
+it('refuses a captcha inside a branch', function () {
+    $form = casForm();
+    $select = $form->select('kind')->options(['a' => 'A']);
+    expect(fn () => $select->when('a', fn (Form $f) => $f->captcha()))->toThrow(LogicException::class, 'captcha');
+    expect(array_keys($form->fields()))->toBe(['kind']);
+});
+
+it('puts the source showWhen in front of every branch condition, whichever is declared first', function (bool $showWhenFirst) {
+    $form = casForm();
+    $form->switch('flag');
+    $source = $form->select('kind')->options(['a' => 'A', 'b' => 'B']);
+    $own = Conditions::eq(Conditions::root('flag'), true);
+    if ($showWhenFirst) {
+        $source->showWhen($own);
+    }
+    $source->when('a', function (Form $f) {
+        $f->text('a_text');
+        $f->text('extra');
+    });
+    if (! $showWhenFirst) {
+        $source->showWhen($own);
+    }
+    $nodes = casNodes($form);
+    $gate = casEq('flag', true);
+    $both = ['op' => 'all', 'conditions' => [$gate, casEq('kind', 'a')]];
+    expect(casShowWhen($nodes)['kind'])->toBe($gate)
+        ->and(casShowWhen($nodes)['a_text'])->toBe($both)
+        ->and($nodes[2]['showWhen'])->toBe($both);
+    casAssertValid($form);
+})->with([true, false]);
+
+it('keeps the source showWhen through nested branches and in a row scope', function () {
+    $form = casForm();
+    $form->switch('flag');
+    $form->select('kind')->options(['a' => 'A'])->showWhen(Conditions::eq(Conditions::root('flag'), true))->when('a', function (Form $f) {
+        $f->switch('extra')->showWhen(Conditions::eq(Conditions::root('a_text'), 'x'))->when(true, fn (Form $g) => $g->text('b_text'));
+    });
+    $form->text('a_text');
+    $show = casShowWhen(casNodes($form));
+    $flag = casEq('flag', true);
+    $kind = casEq('kind', 'a');
+    $extra = casEq('extra', true);
+    expect($show['extra'])->toBe(['op' => 'all', 'conditions' => [$flag, $kind, casEq('a_text', 'x')]])
+        ->and($show['b_text'])->toBe(['op' => 'all', 'conditions' => [$flag, $kind, casEq('a_text', 'x'), $extra]]);
+
+    $form = casForm();
+    $form->repeater('blocks', 'Blocks', function (Form $row) {
+        $row->switch('flag');
+        $row->select('kind')->options(['a' => 'A'])->showWhen(Conditions::eq(Conditions::row('flag'), true))->when('a', fn (Form $f) => $f->text('a_text'));
+    });
+    expect(casShowWhen(casNodes($form)[0]['field']['nodes'])['a_text'])->toBe(['op' => 'all', 'conditions' => [casEq('flag', true, 'row'), casEq('kind', 'a', 'row')]]);
+    casAssertValid($form);
+});
+
+it('keeps the source showWhen when the declaration is copied', function () {
+    $form = casForm();
+    $form->switch('flag');
+    $source = $form->select('kind')->options(['a' => 'A']);
+    $source->when('a', fn (Form $f) => $f->text('a_text'));
+    $copy = clone $form;
+    $copy->fields()['kind']->showWhen(Conditions::eq(Conditions::root('flag'), true));
+    expect(casShowWhen(casNodes($copy))['a_text']['op'])->toBe('all')
+        ->and(casShowWhen(casNodes($form))['a_text']['op'])->toBe('eq');
+});
+
+function casDeclareGated(Form $f): void
+{
+    $f->switch('flag');
+    $f->select('kind')->options(['a' => 'A', 'b' => 'B'])->when('a', fn (Form $g) => $g->text('a_text')->required());
+    $f->fields()['kind']->showWhen(Conditions::eq(Conditions::root('flag'), true));
+}
+
+it('keeps a branch inactive while its source is hidden, however stale the source value', function () {
+    casResource(casDeclareGated(...));
+    $record = CasRecord::create(['flag' => false, 'kind' => 'a', 'a_text' => 'old']);
+    $url = "/admin/cascade/{$record->id}";
+    $this->putJson($url, ['values' => ['flag' => false, 'kind' => 'a', 'a_text' => 'forged']])->assertOk();
+    expect(casRaw($record->id, 'a_text'))->toBe('old')->and(casRaw($record->id, 'kind'))->toBe('a');
+    $this->putJson($url, ['values' => ['flag' => false, 'kind' => 'a', 'a_text' => '']])->assertOk();
+    // Visible source: the branch behaves as usual.
+    $this->putJson($url, ['values' => ['flag' => true, 'kind' => 'a', 'a_text' => '']])->assertUnprocessable()->assertJsonValidationErrors(['a_text']);
+    $this->putJson($url, ['values' => ['flag' => true, 'kind' => 'a', 'a_text' => 'new']])->assertOk();
+    expect(casRaw($record->id, 'a_text'))->toBe('new');
+});
+
+it('keeps a branch inactive while a JSON row source is hidden', function () {
+    casResource(function (Form $f) {
+        $f->repeater('blocks', 'Blocks', function (Form $row) {
+            $row->switch('flag');
+            $row->select('kind')->options(['a' => 'A'])->showWhen(Conditions::eq(Conditions::row('flag'), true))->when('a', fn (Form $g) => $g->text('a_text')->required());
+        });
+    });
+    $record = CasRecord::create(['blocks' => [['_brume' => ['key' => 'r1'], 'flag' => false, 'kind' => 'a', 'a_text' => 'old']]]);
+    $url = "/admin/cascade/{$record->id}";
+    $row = fn (array $v) => ['values' => ['blocks' => [['_brume' => ['key' => 'r1']] + $v]]];
+    $this->putJson($url, $row(['flag' => false, 'kind' => 'a', 'a_text' => '']))->assertOk();
+    expect(casRaw($record->id, 'blocks')[0]['a_text'])->toBe('old');
+    $this->putJson($url, $row(['flag' => true, 'kind' => 'a', 'a_text' => '']))->assertUnprocessable()->assertJsonValidationErrors(['blocks.0.a_text']);
+    $this->putJson($url, $row(['flag' => true, 'kind' => 'a', 'a_text' => 'new']))->assertOk();
+    expect(casRaw($record->id, 'blocks')[0]['a_text'])->toBe('new');
+});
+
+it('keeps a branch inactive while a relation row source is hidden', function () {
+    casResource(function (Form $f) {
+        $f->repeater('rows', 'Rows', function (Form $row) {
+            $row->switch('flag');
+            $row->select('kind')->options(['a' => 'A'])->showWhen(Conditions::eq(Conditions::row('flag'), true))->when('a', fn (Form $g) => $g->text('a_text')->required());
+        })->relation('rows');
+    });
+    $record = CasRecord::create();
+    $one = $record->rows()->create(['flag' => false, 'kind' => 'a', 'a_text' => 'old']);
+    $url = "/admin/cascade/{$record->id}";
+    $row = fn (array $v) => ['values' => ['rows' => [['_brume' => ['key' => 'record:'.$one->id, 'id' => (string) $one->id]] + $v]]];
+    $this->putJson($url, $row(['flag' => false, 'kind' => 'a', 'a_text' => '']))->assertOk();
+    expect($one->fresh()->a_text)->toBe('old');
+    $this->putJson($url, $row(['flag' => true, 'kind' => 'a', 'a_text' => '']))->assertUnprocessable()->assertJsonValidationErrors(['rows.0.a_text']);
+    $this->putJson($url, $row(['flag' => true, 'kind' => 'a', 'a_text' => 'new']))->assertOk();
+    expect($one->fresh()->a_text)->toBe('new');
+});
+
+it('does not let a forged source draft open a branch', function (mixed $forged) {
+    casResource(casDeclareRoot(...));
+    $record = CasRecord::create(['kind' => 'c', 'a_text' => 'old', 'settings' => ['keep' => 'me']]);
+    $this->putJson("/admin/cascade/{$record->id}", ['values' => ['kind' => $forged, 'a_text' => 'forged', 'settings' => [['key' => 'x', 'value' => 'y']]]])
+        ->assertUnprocessable()->assertJsonValidationErrors(['kind']);
+    expect(casRaw($record->id, 'kind'))->toBe('c')
+        ->and(casRaw($record->id, 'a_text'))->toBe('old')
+        ->and(casRaw($record->id, 'settings'))->toBe(['keep' => 'me']);
+})->with(['int zero' => [0], 'array' => [['a']], 'unknown option' => ['zzz']]);
+
+it('checks each operand against the static options of a select or radio', function () {
+    $select = casForm()->select('kind')->options(['a' => 'A', 'b' => 'B']);
+    expect(fn () => $select->when('x', fn (Form $f) => $f->text('a_text')))->toThrow(InvalidArgumentException::class, '"x"')
+        ->and(fn () => $select->when('in', ['a', 'nope'], fn (Form $f) => $f->text('a_text')))->toThrow(InvalidArgumentException::class, '"nope"')
+        ->and(fn () => $select->when('notIn', ['q'], fn (Form $f) => $f->text('a_text')))->toThrow(InvalidArgumentException::class, 'kind')
+        ->and(fn () => $select->when(null, fn (Form $f) => $f->text('a_text')))->toThrow(InvalidArgumentException::class);
+    $select->when('in', ['a', 'b'], fn (Form $f) => $f->text('a_text'));
+    // Options declared after when() are checked when the schema is built.
+    $form = casForm();
+    $form->select('kind')->when('x', fn (Form $f) => $f->text('a_text'))->options(['a' => 'A']);
+    expect(fn () => casNodes($form))->toThrow(InvalidArgumentException::class, '"x"');
+    $form = casForm();
+    $form->radio('kind')->when('a', fn (Form $f) => $f->text('a_text'))->options(['a' => 'A']);
+    casAssertValid($form);
+    // The HTTP save path checks too.
+    $form = casForm();
+    $form->select('kind')->when('x', fn (Form $f) => $f->text('a_text'))->options(['a' => 'A']);
+    expect(fn () => FormValidator::validate($form, ['kind' => 'a']))->toThrow(InvalidArgumentException::class, '"x"');
+});
+
+it('refuses a section or a fieldset in a branch of a table row', function (string $kind) {
+    expect(fn () => casForm()->table('t', 'T', fn (Form $row) => $row->select('kind')->options(['a' => 'A'])->when('a', fn (Form $f) => $kind === 'section' ? $f->section('S', fn (Form $g) => $g->text('a_text')) : $f->fieldset('F', fn (Form $g) => $g->text('a_text')))))
+        ->toThrow(InvalidArgumentException::class);
+})->with(['section', 'fieldset']);

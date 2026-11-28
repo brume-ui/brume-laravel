@@ -23,6 +23,7 @@ return new class extends Migration
         Schema::create('cascade_rows', function ($t) {
             $t->id();
             $t->unsignedBigInteger('record_id');
+            $t->boolean('flag')->default(false);
             $t->string('kind')->nullable();
             $t->string('a_text')->nullable();
             $t->string('b_text')->nullable();

@@ -20,6 +20,9 @@ trait CascadesFields
 {
     private ?Form $cascadeForm = null;
 
+    /** @var list<string|bool|null> */
+    private array $cascadeChecked = [];
+
     /** Set by Form when the field is declared. */
     public function bindCascade(Form $form): static
     {
@@ -60,9 +63,32 @@ trait CascadesFields
             'in' => Conditions::in($path, $this->cascadeOperands($value)),
             'notIn' => Conditions::not(Conditions::in($path, $this->cascadeOperands($value))),
         };
-        $this->cascadeForm->cascade($condition, $fields);
+        $operands = $operator === 'in' || $operator === 'notIn' ? $this->cascadeOperands($value) : [$this->cascadeOperand($value)];
+        $this->checkCascadeOperands($operands);
+        $this->cascadeForm->cascade($this, $condition, $fields);
+        array_push($this->cascadeChecked, ...$operands);
 
         return $this;
+    }
+
+    /** Options may be declared after when(), so the declaration check runs again with the registry. */
+    public function assertCascadeOperands(): void
+    {
+        $this->checkCascadeOperands($this->cascadeChecked);
+    }
+
+    private function checkCascadeOperands(array $operands): void
+    {
+        $options = $this->schema['options'] ?? [];
+        if ($this->type() === 'switch' || $options === [] || (method_exists($this, 'optionSource') && $this->optionSource() !== null)) {
+            return;
+        }
+        $values = array_column($options, 'value');
+        foreach ($operands as $operand) {
+            if (! in_array($operand, $values, true)) {
+                throw new InvalidArgumentException('when() operand '.json_encode($operand).' is not an option of field "'.$this->name().'"'.($operand === null ? '; use showWhen(Conditions::empty(...)) to test for no value.' : '.'));
+            }
+        }
     }
 
     private function cascadeOperands(mixed $values): array
