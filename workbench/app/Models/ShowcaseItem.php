@@ -33,6 +33,30 @@ class ShowcaseItem extends Model
 
     public const TAGS = ['gift' => '禮品', 'eco' => '環保', 'limited' => '限量', 'handmade' => '手作'];
 
+    public const SHIPPING_METHODS = ['home' => '宅配到府', 'store' => '超商取貨', 'pickup' => '門市自取'];
+
+    public const DELIVERY_SLOTS = ['morning' => '上午（9–12 時）', 'afternoon' => '下午（12–17 時）', 'evening' => '晚上（17–20 時）'];
+
+    public const STORE_CHAINS = ['seven' => '7-ELEVEN', 'family' => '全家', 'hilife' => '萊爾富', 'ok' => 'OK mart'];
+
+    public const BADGES = ['new' => '新品', 'hot' => '熱銷', 'limited' => '限量', 'eco' => '環保標章', 'handmade' => '職人手作', 'gift' => '送禮首選'];
+
+    public const BRANDS = ['霧島生活', '森野工房', '白川器物', '港町雜貨', '山居日常', '半畝設計', '澄光燈飾', '織田布行'];
+
+    /** Related-category tree rows: id, name, parent_id (0 = top level). */
+    public const CATEGORY_TREE = [
+        ['id' => 1, 'name' => '廚房用品', 'parent_id' => 0],
+        ['id' => 2, 'name' => '餐具', 'parent_id' => 1],
+        ['id' => 3, 'name' => '杯盤', 'parent_id' => 2],
+        ['id' => 4, 'name' => '刀叉匙', 'parent_id' => 2],
+        ['id' => 5, 'name' => '烹調器具', 'parent_id' => 1],
+        ['id' => 6, 'name' => '居家布品', 'parent_id' => 0],
+        ['id' => 7, 'name' => '桌巾與餐墊', 'parent_id' => 6],
+        ['id' => 8, 'name' => '抱枕與毯子', 'parent_id' => 6],
+        ['id' => 9, 'name' => '文具', 'parent_id' => 0],
+        ['id' => 10, 'name' => '燈具', 'parent_id' => 0],
+    ];
+
     public const CHANNELS = ['web' => '官網', 'store' => '門市', 'app' => 'App'];
 
     /** meta->color values and the swatch color the image route draws. */
@@ -80,6 +104,12 @@ class ShowcaseItem extends Model
             'volume' => 'integer',
             'birth_month' => 'integer',
             'founded_year' => 'integer',
+            'specs' => 'array',
+            'selling_points' => 'array',
+            'size_chart' => 'array',
+            'related_categories' => 'array',
+            'badges' => 'array',
+            'warranty_months' => 'integer',
         ];
     }
 

@@ -69,9 +69,9 @@ it('offers cancellation in the reloaded quick-created row and persists its valid
         ->and($cancelled['_meta']['actions'])->not->toContain('cancel');
 });
 
-it('serves the five showcase sections and protects featured names and hidden passwords', function () {
+it('serves the six showcase sections and protects featured names and hidden passwords', function () {
     $create = $this->getJson('/admin/grid-showcase/create', ['X-Brume-Form' => '1'])->assertOk()->assertJsonPath('page.presentation', 'page');
-    expect(array_column($create->json('page.form.nodes'), 'title'))->toBe(['基本資料', '銷售', '媒體', '其他欄位', '其他']);
+    expect(array_column($create->json('page.form.nodes'), 'title'))->toBe(['基本資料', '銷售', '媒體', '其他欄位', '結構型欄位', '其他']);
     $item = ShowcaseItem::factory()->create(['is_featured' => true, 'secret_note' => 'hidden secret']);
     $edit = $this->getJson("/admin/grid-showcase/{$item->id}/edit", ['X-Brume-Form' => '1'])->assertOk()->assertJsonPath('page.values.secret_note', '');
     expect($edit->getContent())->not->toContain('hidden secret');

@@ -110,6 +110,38 @@ class DatabaseSeeder extends Seeder
         foreach ($small as $index => $values) {
             ShowcaseItem::query()->whereKey($ids[$index])->update($values);
         }
+
+        // Fixed values for the structural fields on the same three items (all three shipping branches).
+        $structural = [
+            [
+                'specs' => ['材質' => '陶瓷', '容量' => '350 毫升', '產地' => '台灣'],
+                'selling_points' => ['霧面釉不留指紋', '可微波、可洗碗機', '附贈木質杯墊'],
+                'size_chart' => [
+                    ['size' => 'S', 'chest' => 92, 'length' => 64, 'shoulder' => 40, 'fit' => 'regular'],
+                    ['size' => 'M', 'chest' => 98, 'length' => 67, 'shoulder' => 42, 'fit' => 'loose', 'ease' => '下擺略寬'],
+                ],
+                'shipping_method' => 'home', 'delivery_slot' => 'afternoon',
+                'related_categories' => ['3', '4'], 'badges' => ['hot', 'gift'], 'brand' => '霧島生活',
+                'internal_code' => 'K-0301', 'warranty_months' => 12,
+            ],
+            [
+                'specs' => ['材質' => '亞麻', '尺寸' => '45 × 30 公分'],
+                'selling_points' => ['天然纖維', '耐洗不縮水'],
+                'size_chart' => [['size' => 'F', 'chest' => 0, 'length' => 45, 'shoulder' => 0, 'fit' => 'regular']],
+                'shipping_method' => 'store', 'store_chain' => 'family',
+                'related_categories' => ['7'], 'badges' => ['eco'], 'brand' => '織田布行',
+            ],
+            [
+                'specs' => [],
+                'selling_points' => [],
+                'size_chart' => [],
+                'shipping_method' => 'pickup', 'pickup_note' => '週末下午到店',
+                'related_categories' => [], 'badges' => [], 'brand' => null,
+            ],
+        ];
+        foreach ($structural as $index => $values) {
+            ShowcaseItem::query()->findOrFail($ids[$index])->forceFill($values)->save(); // through the model: the JSON casts
+        }
     }
 
     /**

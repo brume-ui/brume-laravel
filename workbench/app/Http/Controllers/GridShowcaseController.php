@@ -160,6 +160,29 @@ class GridShowcaseController extends Resource
             $form->timezone('timezone', '時區');
             $form->button('查看商品列表', fn (?ShowcaseItem $item) => route('brume.grid-showcase.index', $item ? ['q' => $item->sku] : [], false));
         });
+        $form->section('結構型欄位', function (Form $form) {
+            $form->keyValue('specs', '商品規格')->keyLabel('項目')->valueLabel('內容')->max(20)->help('例如材質、尺寸、產地；項目不可重複。');
+            $form->list('selling_points', '賣點')->max(6)->maxLength(40)->help('每行一個賣點，空白行會被略過。');
+            $form->table('size_chart', '尺寸表', function (Form $form) {
+                $form->text('size', '尺寸')->required()->maxLength(10);
+                $form->number('chest', '胸圍')->min(0);
+                $form->number('length', '衣長')->min(0);
+                $form->number('shoulder', '肩寬')->min(0);
+                $form->select('fit', '版型')->options(['regular' => '標準', 'loose' => '寬鬆'])->default('regular')
+                    ->when('loose', fn (Form $form) => $form->text('ease', '寬鬆說明')->maxLength(30));
+            })->max(8);
+            $form->select('shipping_method', '運送方式')->options(ShowcaseItem::SHIPPING_METHODS)
+                ->when('home', fn (Form $form) => $form->select('delivery_slot', '配送時段')->options(ShowcaseItem::DELIVERY_SLOTS)->required())
+                ->when('store', fn (Form $form) => $form->select('store_chain', '取貨超商')->options(ShowcaseItem::STORE_CHAINS)->required())
+                ->when('pickup', fn (Form $form) => $form->text('pickup_note', '自取備註')->maxLength(30));
+            $form->tree('related_categories', '相關分類')->nodes(ShowcaseItem::CATEGORY_TREE)->expand(false);
+            $form->listbox('badges', '商品標章')->options(ShowcaseItem::BADGES);
+            $form->autocomplete('brand', '品牌')->options(ShowcaseItem::BRANDS)->maxLength(100);
+            $form->fieldset('進階設定', function (Form $form) {
+                $form->text('internal_code', '內部代碼')->maxLength(8);
+                $form->number('warranty_months', '保固月數')->min(0)->max(60);
+            })->collapsed();
+        });
         $form->section('其他', function (Form $form) {
             $form->email('contact_email', '聯絡信箱');
             $form->mobile('contact_mobile', '聯絡手機');
