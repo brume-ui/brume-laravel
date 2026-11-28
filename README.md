@@ -942,7 +942,7 @@ The Grid 示範 form in the workbench has a 結構型欄位 section with one of 
 
 | Declaration | Wire value | Stored as |
 | --- | --- | --- |
-| `$form->keyValue('specs', 'Specs')` | `[{key, value}]` (ordered pairs of strings) | a JSON **object** `{"k": "v"}`; empty stores `{}` |
+| `$form->keyValue('specs', 'Specs')` | `[{key, value}]` (pairs of strings) | a JSON **object** `{"k": "v"}`; empty stores `{}`. Pair order survives only in a `text` column with an `array` / `json` cast; a native JSON column (MySQL `json`, Postgres `jsonb`) returns keys in the database's order, as in Dcat |
 | `$form->list('points', 'Selling points')` | `string[]` | a JSON list; duplicates and order kept |
 | `$form->array('rows', 'Rows', fn ($f) => ...)` | the JSON repeater rows | the JSON repeater column (rows carry `_brume.key`) |
 | `$form->table('sizes', 'Sizes', fn ($f) => ...)` | the same | the same, shown as a table |
@@ -979,7 +979,7 @@ suggestions through the options endpoint. Static `autocomplete` is a plain field
 create and upload extras); a remote one is not. During an IME composition Enter neither picks a suggestion nor submits.
 
 **tree.** `nodes()` takes rows (arrays or models, or a closure resolved lazily once) with `idColumn()`,
-`titleColumn()`, `parentColumn()`, `rootParentId()`, optional `disabledColumn()`, and `expand(false)` to start collapsed.
+`titleColumn()`, `parentColumn()`, `rootParentId()`, optional `disabledColumn()`, and `expand(false)` to start collapsed. `disabledColumn()`, like disabled static select options, locks the node in the browser only: a direct request may still add or remove it.
 Rows with an empty id are skipped; rows whose parent is empty, the root id or unknown are roots; a cycle, a
 duplicate id, more than 2,000 nodes or a depth above 20 throws. Options are built once on first use, so the setters can
 be called in any order and a declaration error surfaces when the schema is first built (or validated), not inside
@@ -1012,7 +1012,7 @@ declaration error); a switch compares with `true` / `false`. `when()` on `multip
 `listbox` throws. The closure runs in the same form scope right after the source; every field it declares (at any
 depth, including nested fieldsets, rows and sections, but not the fields of a repeater's rows) gets the branch
 condition ANDed into its own `showWhen` and the nodes are wrapped in one `group` node. A branch also inherits the
-source's own `showWhen`, so a hidden source hides its branches. Inside a repeater row the condition is relative to
+source's effective `showWhen` (its own condition plus the branches it sits in), so a hidden source hides its branches. Inside a repeater row the condition is relative to
 the row. A captcha inside a branch throws, and so do a section or fieldset in a branch inside `table()`.
 
 The server enforces the branches, not just the browser: in a hidden branch a `required` rule is not applied, a
@@ -1022,14 +1022,14 @@ active on the server.
 
 **Conditions on the new fields.** `showWhen` / `enableWhen` may target `autocomplete` like `text`. `keyValue`,
 `list` and `tree` support only `empty` (evaluated on the normalised value: blank rows or items dropped, tree
-canonical); any other operator is a declaration error. A wrong-shaped value counts as "conservatively active".
+canonical); any other operator is a declaration error. A value that is not an array makes the conditions that depend on it conservatively active (and the field itself a 422); an array with a wrongly shaped item is evaluated on the raw value and the field is a 422.
 
 **Validation and wrong shapes.** Wrong-shape values (a string for a list, an object for pairs, a non-string item,
 invalid UTF-8) are a generic 422 on the field. Over the limits (501 list items, 201 pairs, an item over
 `maxLength`) is a 422 on that field or item (`points.3`, `specs.5.key`). Because Laravel's
 `ConvertEmptyStringsToNull` middleware turns `""` into `null` before Brume sees it, a `null` key or value counts as
 `""` and a `null` list item as a blank item. A host `TrimStrings` middleware would trim list items and pair values
-before Brume sees them (unchanged behaviour for every text field).
+before Brume sees them (unchanged behaviour for every text field). Laravel's `TrimStrings` strips more than JS `trim()` does (for example U+200B and U+0085), so in a default app such keys and items are already trimmed before Brume sees them.
 
 None of `keyValue`, `list`, `tree` or `listbox` is a plain field (they are refused in Action forms, quick create and
 upload extras). All of them work inside JSON repeater rows and relation rows, except as a `table` column.
