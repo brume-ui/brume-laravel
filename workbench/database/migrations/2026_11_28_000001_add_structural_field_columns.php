@@ -10,7 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('showcase_items', function (Blueprint $table) {
-            $table->json('specs')->nullable();
+            // text, not json: a native JSON column re-orders object keys, and the demo shows pair order.
+            $table->text('specs')->nullable();
             $table->json('selling_points')->nullable();
             $table->json('size_chart')->nullable();
             $table->string('shipping_method', 16)->nullable();
