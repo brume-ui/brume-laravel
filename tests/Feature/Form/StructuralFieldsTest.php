@@ -229,7 +229,6 @@ it('stores an object whatever the keys look like, and an empty object when empty
         ['key' => '1', 'value' => 'a'], ['key' => '0', 'value' => ''], ['key' => '__proto__', 'value' => 'p'],
         ['key' => 'a.b', 'value' => 'dot'], ['key' => '  padded  ', 'value' => ' keep '], ['key' => '2', 'value' => '日本'],
     ];
-    stSave(stForm($record)->keyValue('settings', 'S')->required() ? stForm($record) : stForm($record), $record, []);
     $form = stForm($record);
     $form->keyValue('settings', 'S');
     stSave($form, $record, ['settings' => $pairs]);
@@ -272,7 +271,7 @@ it('rejects a duplicate key on its second row and never merges silently', functi
     'every later duplicate' => [[['key' => 'a', 'value' => ''], ['key' => 'a', 'value' => ''], ['key' => 'a', 'value' => '']], ['settings.1.key', 'settings.2.key']],
 ]);
 
-it('counts a too long key as seen, and measures lengths in code points', function () {
+it('reports a second identical too long key as too long, not as a duplicate, and measures lengths in code points', function () {
     $form = stForm();
     $form->keyValue('settings', 'S');
     $long = str_repeat('鍵', 256);
@@ -642,8 +641,54 @@ it('localises the messages in every language', function (string $locale, string 
     $form = stForm();
     $form->list('labels', 'L')->min(2);
     expect(stErrors($form, ['labels' => ['a']])['labels'][0])->not->toContain('brume::');
-})->with([['en', 'Enter a key', 'At most 1 pairs'], ['zh_TW', '請輸入鍵', '最多 1 組'], ['zh_CN', '请输入键', '最多 1 组']]);
+})->with([['en', 'Enter a key', 'Too many pairs (limit 1).'], ['zh_TW', '請輸入鍵', '最多 1 組'], ['zh_CN', '请输入键', '最多 1 组']]);
 
 it('keeps Field::jsTrim as the only trim', function () {
     expect(Field::jsTrim("\u{FEFF}\u{A0} a \u{3000}"))->toBe('a');
 });
+
+it('keeps U+0085 and U+200B as characters, since JavaScript trim() does not strip them', function () {
+    $record = StRecord::create();
+    $form = stForm($record);
+    $form->keyValue('settings', 'S');
+    $form->list('labels', 'L');
+    stSave($form, $record, ['settings' => [['key' => "\u{85}", 'value' => ''], ['key' => "\u{200B}", 'value' => '']], 'labels' => ["\u{85}", "\u{200B}"]]);
+    expect(json_decode(stRaw($record->id), true))->toBe(["\u{85}" => '', "\u{200B}" => ''])
+        ->and(json_decode(stRaw($record->id, 'labels'), true))->toBe(["\u{85}", "\u{200B}"]);
+});
+
+it('counts astral code points once, at exactly 255 and 256', function () {
+    $form = stForm();
+    $form->keyValue('settings', 'S');
+    $form->list('labels', 'L');
+    $ok = str_repeat('😀', 255);
+    $long = str_repeat('😀', 256);
+    expect(stErrors($form, ['settings' => [['key' => $ok, 'value' => '']], 'labels' => [$ok]]))->toBe([])
+        ->and(array_keys(stErrors($form, ['settings' => [['key' => $long, 'value' => '']]])))->toBe(['settings.0.key'])
+        ->and(array_keys(stErrors($form, ['labels' => [$long]])))->toBe(['labels.0']);
+});
+
+it('stores an object over a legacy list, whatever Eloquent thinks is dirty', function () {
+    $id = DB::table('structural_records')->insertGetId(['settings' => '[]']);
+    $record = StRecord::find($id);
+    $form = stForm($record);
+    $form->keyValue('settings', 'S');
+    stSave($form, $record, ['settings' => []]);
+    expect(stRaw($id))->toBe('{}');
+    DB::table('structural_records')->where('id', $id)->update(['settings' => '["a"]']);
+    $record = StRecord::find($id);
+    $form = stForm($record);
+    $form->keyValue('settings', 'S');
+    stSave($form, $record, ['settings' => [['key' => '0', 'value' => 'a']]]);
+    expect(stRaw($id))->toBe('{"0":"a"}');
+});
+
+it('answers 422, not 500, for invalid UTF-8', function (string $field, mixed $value) {
+    $id = StRecord::create()->id;
+    $this->put("/admin/structural/$id", ['values' => [$field => $value]], ['Accept' => 'application/json'])
+        ->assertUnprocessable()->assertJsonValidationErrors([$field]);
+})->with([
+    'key' => ['settings', [['key' => "a\xFF", 'value' => 'v']]],
+    'value' => ['settings', [['key' => 'a', 'value' => "v\xC3"]]],
+    'item' => ['labels', ['ok', "b\x80"]],
+]);

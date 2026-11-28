@@ -42,11 +42,11 @@ return [
         'key_length' => 'A key must not exceed :max characters',
         'key_invalid' => 'This key cannot be stored',
         'value_length' => 'A value must not exceed :max characters',
-        'max' => 'At most :max pairs',
+        'max' => 'Too many pairs (limit :max).',
     ],
     'list' => [
-        'min' => 'At least :min items are required',
-        'max' => 'At most :max items',
+        'min' => 'Minimum number of items: :min.',
+        'max' => 'Too many items (limit :max).',
         'item_length' => 'Each item must not exceed :max characters',
     ],
     'tree' => [

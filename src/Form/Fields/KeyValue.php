@@ -72,6 +72,14 @@ class KeyValue extends Field
         foreach ($pairs as $pair) {
             $object->{$pair['key']} = $pair['value'];
         }
+        $attribute = $this->attributeName();
+        $raw = str_contains($attribute, '.') ? null : $record->getRawOriginal($attribute);
+        if (is_string($raw) && $raw !== json_encode($object) && json_decode($raw, true) === json_decode(json_encode($object), true)) {
+            // Eloquent compares JSON casts by decoded value, so `{}` over a legacy `[]` (or
+            // `{"0":"a"}` over `["a"]`) would count as unchanged and keep the list on disk.
+            $record->setRawAttributes([...$record->getAttributes(), $attribute => '"stale"'], false);
+            $record->syncOriginalAttribute($attribute);
+        }
         parent::fill($record, $object);
     }
 

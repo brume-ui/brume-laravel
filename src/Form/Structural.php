@@ -28,6 +28,12 @@ final class Structural
         return mb_strlen($text, 'UTF-8');
     }
 
+    /** A string in valid UTF-8, or null (an empty cell); anything else cannot be stored as JSON. */
+    private static function text8(mixed $text): bool
+    {
+        return $text === null || (is_string($text) && mb_check_encoding($text, 'UTF-8'));
+    }
+
     private static function pair(mixed $row): ?array
     {
         if ($row instanceof stdClass) {
@@ -39,7 +45,7 @@ final class Structural
             return null;
         }
         [$key, $value] = [$row['key'], $row['value']];
-        if (! (is_string($key) || $key === null) || ! (is_string($value) || $value === null)) {
+        if (! self::text8($key) || ! self::text8($value)) {
             return null;
         }
 
@@ -68,7 +74,7 @@ final class Structural
             if (match ($type) {
                 'keyValue' => self::pair($item) === null,
                 'tree' => ! is_string($item),
-                default => ! (is_string($item) || $item === null),
+                default => ! self::text8($item),
             }) {
                 return false;
             }
