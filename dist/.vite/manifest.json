@@ -176,7 +176,7 @@
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/fonts/jf-openhuninn-41.woff2"
   },
   "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js": {
-    "file": "assets/jodit-editor-IFXWPJGI-NpFAIs1f.js",
+    "file": "assets/jodit-editor-IFXWPJGI-C4IN7ydY.js",
     "name": "jodit-editor-IFXWPJGI",
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js",
     "isDynamicEntry": true,
@@ -188,7 +188,7 @@
     ]
   },
   "stubs/frontend/app.tsx": {
-    "file": "assets/app-DZsQh3sD.js",
+    "file": "assets/app-D7AHXN_L.js",
     "name": "app",
     "src": "stubs/frontend/app.tsx",
     "isEntry": true,
@@ -196,7 +196,7 @@
       "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js"
     ],
     "css": [
-      "assets/app-DehkKbwA.css"
+      "assets/app-CD9n1gRa.css"
     ],
     "assets": [
       "assets/jf-openhuninn-00-U4jDIsYY.woff2",
