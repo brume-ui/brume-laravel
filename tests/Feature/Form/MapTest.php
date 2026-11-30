@@ -366,9 +366,11 @@ it('reads an empty point as null, in edit values and JSON rows', function () {
 });
 
 it('reads a stored non-finite number as an empty bound and still refuses it on submit', function () {
+    // A decimal column cannot hold such a value (MySQL refuses it), but a text or float column can:
+    // set the raw attributes instead of writing them through the database.
     $place = MapPlace::create();
-    DB::table('map_places')->where('id', $place->id)->update(['lat' => '1e999', 'lng' => '2.5']);
-    $form = mapFieldTestPoint(mapFieldTestForm($place->fresh()));
+    $place->setRawAttributes(['lat' => '1e999', 'lng' => '2.5'] + $place->getAttributes(), true);
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
     expect($form->toSchema(Request::create('/'))['values']['spot'])->toBe(['lat' => null, 'lng' => '2.5']);
     foreach (['1e999', '-1e999', 'INF', 'NAN'] as $bad) {
         expect(array_keys(mapFieldTestErrors($form, ['spot' => ['lat' => $bad, 'lng' => '1']])))->toBe(['spot.lat']);
