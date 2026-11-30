@@ -201,9 +201,9 @@ it('saves the showcase Markdown text and map point, and an untouched save leaves
     $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => $values])->assertOk();
     expect($dirty)->not->toContain('store_lat')->not->toContain('store_lng')->not->toContain('description_md');
 
-    $changed = array_replace($values, ['description_md' => "第一行\r\n第二行  ", 'store' => ['lat' => '+25.060', 'lng' => '121.50']]);
+    $changed = array_replace($values, ['description_md' => "第一行  \r\n第二行", 'store' => ['lat' => '+25.060', 'lng' => '121.50']]);
     $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => $changed])->assertOk();
-    expect($item->fresh()->description_md)->toBe("第一行\n第二行  ")
+    expect($item->fresh()->description_md)->toBe("第一行  \n第二行")
         ->and((float) $item->fresh()->store_lat)->toBe(25.06)->and((float) $item->fresh()->store_lng)->toBe(121.5);
 
     $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => array_replace($values, ['description_md' => " \n ", 'store' => ['lat' => '', 'lng' => '']])])->assertOk();
