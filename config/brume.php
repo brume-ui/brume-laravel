@@ -43,6 +43,34 @@ return [
         'safe_extensions' => ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf', 'txt', 'csv', 'zip', 'gz', 'tar', '7z', 'rar', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'mp3', 'mp4', 'wav', 'ogg', 'webm'],
     ],
 
+    // The `map` form field. Leaflet (default) loads tiles from `tiles.url` in the admin's browser and searches
+    // addresses through the geocode route; Google needs a Maps JavaScript API key (it is sent to the browser).
+    'map' => [
+        'provider' => 'leaflet', // 'leaflet' | 'google'
+        'tiles' => [
+            'url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            'attribution' => '© OpenStreetMap contributors',
+            'max_zoom' => 19,
+        ],
+        'google' => [
+            'key' => env('BRUME_GOOGLE_MAPS_KEY'),
+            'map_id' => env('BRUME_GOOGLE_MAPS_MAP_ID'),
+        ],
+        // Shown while the field is empty (Taipei).
+        'center' => ['lat' => 25.0339, 'lng' => 121.5645],
+        'zoom' => 15,
+        // Address search for Leaflet maps, run on the server (never by the browser). Nominatim's usage policy
+        // applies: an identifying user_agent, at most one request per second (enforced), no autocomplete.
+        'geocoder' => [
+            'url' => 'https://nominatim.openstreetmap.org/search',
+            'user_agent' => env('BRUME_GEOCODER_USER_AGENT', 'Brume admin panel ('.env('APP_URL', 'set BRUME_GEOCODER_USER_AGENT').')'),
+            // e.g. ['tw'] to prefer results in those countries; null = everywhere.
+            'country_codes' => null,
+            'timeout' => 5,
+            'cache_ttl' => 86400,
+        ],
+    ],
+
     // Rich text whitelist (HTMLPurifier). Applied when a rich text value is saved and before it is sent to the browser.
     'html' => [
         // true keeps style="position:fixed" (blocks pinned over the whole page).

@@ -753,6 +753,11 @@ class Form implements Renderable, Responsable
         return $this->add(new Fields\Range($name, $label, $startColumn, $endColumn));
     }
 
+    public function map(string $name, string $label, string $latColumn, string $lngColumn): Fields\Map
+    {
+        return $this->add(new Fields\Map($name, $label, $latColumn, $lngColumn));
+    }
+
     public function timeRange(string $name, string $label, string $startColumn, string $endColumn): Fields\TimeRange
     {
         return $this->add(new Fields\TimeRange($name, $label, $startColumn, $endColumn));

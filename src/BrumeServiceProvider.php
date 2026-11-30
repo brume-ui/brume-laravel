@@ -13,6 +13,8 @@ use Brume\Http\Middleware\Authenticate;
 use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Http\Middleware\HandleGridEndpoint;
 use Brume\Http\Middleware\RedirectIfAuthenticated;
+use Brume\Map\Geocoder;
+use Brume\Map\NominatimGeocoder;
 use Brume\Resource\ResourceRouteRegistrar;
 use Brume\Support\Assets;
 use Brume\Support\Color;
@@ -39,6 +41,8 @@ class BrumeServiceProvider extends ServiceProvider
 
         $this->app->singleton(BrumeManager::class);
         $this->app->singleton(UploadTransactions::class);
+        // bindIf: a host that binds its own Geocoder, before or after this provider, keeps it.
+        $this->app->bindIf(Geocoder::class, NominatimGeocoder::class);
         $this->app->singleton(HtmlSanitizer::class, fn ($app) => new HtmlSanitizer($app['config']->get('brume.html', [])));
 
         // Brume cannot work without Inertia; register it even when package discovery is off.

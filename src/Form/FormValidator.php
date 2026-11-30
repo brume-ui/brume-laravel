@@ -5,6 +5,7 @@ namespace Brume\Form;
 use Brume\Form\Fields\CustomField;
 use Brume\Form\Fields\DateRange;
 use Brume\Form\Fields\Field;
+use Brume\Form\Fields\Map;
 use Brume\Form\Fields\RelationPicker;
 use Brume\Form\Fields\Repeater;
 use Brume\Form\Fields\RichText;
@@ -118,7 +119,7 @@ class FormValidator
         foreach ($fields as $path => $field) {
             if (Arr::has($values, $path)) {
                 $input = Arr::get($values, $path);
-                Arr::set($filtered, $path, in_array($field->type(), ['dateRange', 'datetimeRange', 'range', 'timeRange', 'upload'], true) ? JsonValues::validationView($input) : $input);
+                Arr::set($filtered, $path, in_array($field->type(), ['dateRange', 'datetimeRange', 'range', 'timeRange', 'map', 'upload'], true) ? JsonValues::validationView($input) : $input);
             }
         }
         $values = $filtered;
@@ -174,6 +175,17 @@ class FormValidator
             foreach ($fields as $path => $field) {
                 if (in_array($field->type(), ['repeater', 'relation', 'multipleSelect', 'checkbox', 'tags', ...Structural::TYPES], true) && ! Conditions::canonical($definitions[$path], Arr::get($values, $path))[0]) {
                     $validator->addFailure($path, 'Array');
+                }
+            }
+        });
+        $validator->after(function ($validator) use ($fields, $values) {
+            // A point is judged bound by bound; `required` and a wrong shape keep the one field error.
+            foreach ($fields as $path => $field) {
+                if (! $field instanceof Map || ! Arr::has($values, $path) || $validator->errors()->has($path)) {
+                    continue;
+                }
+                foreach ($field->valueErrors(Arr::get($values, $path)) as $suffix => $message) {
+                    $validator->errors()->add($suffix === '' ? $path : $path.'.'.$suffix, $message);
                 }
             }
         });
