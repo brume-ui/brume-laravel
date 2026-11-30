@@ -101,6 +101,9 @@ test('precompiled dist: the Markdown renderer and the map chunk (with its CSS) l
 
   // Markdown: the preview is rendered by the lazy parser chunk.
   const preview = page.locator('[data-field-path="description_md"] .br-markdown');
+  // A narrow editor shows 編輯 and 預覽 as tabs.
+  const previewTab = page.locator('[data-field-path="description_md"]').getByRole('tab', { name: '預覽', exact: true });
+  if ((await previewTab.count()) > 0) await previewTab.click();
   await expect(preview.locator('table')).toHaveCount(1, { timeout: 20_000 });
   await expect(preview.locator('input[type="checkbox"]')).toHaveCount(3);
 
