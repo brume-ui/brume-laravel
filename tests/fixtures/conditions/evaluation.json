@@ -1086,5 +1086,282 @@
       }
     ],
     "expected": true
+  },
+  {
+    "name": "map with both bounds blank is empty",
+    "condition": {
+      "op": "empty",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      }
+    },
+    "values": {
+      "v": {
+        "lat": "",
+        "lng": ""
+      }
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "map without bounds is empty",
+    "condition": {
+      "op": "empty",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      }
+    },
+    "values": {
+      "v": {}
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "map null is empty",
+    "condition": {
+      "op": "empty",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      }
+    },
+    "values": {
+      "v": null
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "map with both bounds filled is not empty",
+    "condition": {
+      "op": "empty",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      }
+    },
+    "values": {
+      "v": {
+        "lat": "25.0339",
+        "lng": "121.5645"
+      }
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": false
+  },
+  {
+    "name": "map with one bound filled is not empty",
+    "condition": {
+      "op": "empty",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      }
+    },
+    "values": {
+      "v": {
+        "lat": "25.0339",
+        "lng": ""
+      }
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": false
+  },
+  {
+    "name": "not(empty map) with a wrong-shape map stays active",
+    "condition": {
+      "op": "not",
+      "condition": {
+        "op": "empty",
+        "field": {
+          "scope": "root",
+          "path": "v"
+        }
+      }
+    },
+    "values": {
+      "v": "x"
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "not(empty map) with an array stays active",
+    "condition": {
+      "op": "not",
+      "condition": {
+        "op": "empty",
+        "field": {
+          "scope": "root",
+          "path": "v"
+        }
+      }
+    },
+    "values": {
+      "v": []
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "markdown eq compares the text like a textarea",
+    "condition": {
+      "op": "eq",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      },
+      "value": "# Title"
+    },
+    "values": {
+      "v": "# Title"
+    },
+    "fields": [
+      {
+        "type": "markdown",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "markdown eq differs on other text",
+    "condition": {
+      "op": "eq",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      },
+      "value": "# Title"
+    },
+    "values": {
+      "v": "# Other"
+    },
+    "fields": [
+      {
+        "type": "markdown",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": false
+  },
+  {
+    "name": "markdown empty string is empty",
+    "condition": {
+      "op": "empty",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      }
+    },
+    "values": {
+      "v": ""
+    },
+    "fields": [
+      {
+        "type": "markdown",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "markdown with a non-string value stays active",
+    "condition": {
+      "op": "eq",
+      "field": {
+        "scope": "root",
+        "path": "v"
+      },
+      "value": "x"
+    },
+    "values": {
+      "v": 5
+    },
+    "fields": [
+      {
+        "type": "markdown",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
+  },
+  {
+    "name": "not(empty map) with an extra key stays active",
+    "condition": {
+      "op": "not",
+      "condition": {
+        "op": "empty",
+        "field": {
+          "scope": "root",
+          "path": "v"
+        }
+      }
+    },
+    "values": {
+      "v": {
+        "lat": "",
+        "lng": "",
+        "extra": "x"
+      }
+    },
+    "fields": [
+      {
+        "type": "map",
+        "name": "v",
+        "label": "V"
+      }
+    ],
+    "expected": true
   }
 ]

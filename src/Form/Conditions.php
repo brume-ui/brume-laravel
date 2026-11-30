@@ -3,6 +3,7 @@
 namespace Brume\Form;
 
 use Brume\Form\Fields\Decimal;
+use Brume\Form\Fields\Field;
 use InvalidArgumentException;
 use JsonSerializable;
 
@@ -177,9 +178,11 @@ final readonly class Conditions implements JsonSerializable
         if ($type === 'number' || $type === 'slider') {
             return [is_numeric($value) && ! is_bool($value) && is_finite((float) $value), is_numeric($value) ? $value + 0 : $value];
         }
-        if (in_array($type, ['range', 'timeRange'], true)) {
+        if (in_array($type, ['range', 'timeRange', 'map'], true)) {
             $bounds = $value instanceof \stdClass ? get_object_vars($value) : $value;
-            $valid = is_array($bounds) && ! array_is_list($bounds) && count(array_filter($bounds, fn ($bound) => $bound === null || is_string($bound))) === count($bounds);
+            $valid = is_array($bounds) && ! array_is_list($bounds) && count(array_filter($bounds, fn ($bound) => $bound === null || is_string($bound))) === count($bounds)
+                // A point carries only `lat` and `lng`; any other key is a wrong shape.
+                && ($type !== 'map' || array_diff(array_keys($bounds), ['lat', 'lng']) === []);
 
             return [$valid, $value];
         }
@@ -201,7 +204,7 @@ final readonly class Conditions implements JsonSerializable
         if (in_array($type, ['multipleSelect', 'checkbox', 'tags'], true)) {
             return [is_array($value) && array_is_list($value) && count(array_filter($value, 'is_string')) === count($value), $value];
         }
-        if (in_array($type, ['text', 'textarea', 'richText', 'email', 'url', 'mobile', 'tel', 'color', 'ip', 'icon', 'time', 'captcha', 'password', 'select', 'radio', 'date', 'datetime', 'autocomplete'], true)) {
+        if (in_array($type, ['text', 'textarea', 'markdown', 'richText', 'email', 'url', 'mobile', 'tel', 'color', 'ip', 'icon', 'time', 'captcha', 'password', 'select', 'radio', 'date', 'datetime', 'autocomplete'], true)) {
             return [is_string($value), $value];
         }
 
@@ -248,6 +251,13 @@ final readonly class Conditions implements JsonSerializable
             $raw = data_get($values, $path);
             $def = $defs[$path] ?? [];
             if ($op === 'empty') {
+                // A map is empty when both coordinates are blank (a wrong shape never gets here).
+                if (($def['type'] ?? '') === 'map' && (is_array($raw) || $raw instanceof \stdClass)) {
+                    $blank = fn ($bound) => $bound === null || (is_string($bound) && Field::jsTrim($bound) === '');
+                    $point = $raw instanceof \stdClass ? get_object_vars($raw) : $raw;
+
+                    return $blank($point['lat'] ?? null) && $blank($point['lng'] ?? null);
+                }
                 $shown = in_array($def['type'] ?? '', Structural::TYPES, true) && self::canonical($def, $raw)[0] ? self::canonical($def, $raw)[1] : $raw;
 
                 return $shown === null || $shown === '' || $shown === [];
