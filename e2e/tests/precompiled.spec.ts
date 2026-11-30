@@ -72,3 +72,48 @@ test('precompiled dist: the lazy editor chunk and its CSS load, the editor is th
 
   expect(failed).toEqual([]);
 });
+
+test('precompiled dist: the Markdown renderer and the map chunk (with its CSS) load and work', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const failed: string[] = [];
+  const files: string[] = [];
+  // Map tiles never come from the real OpenStreetMap.
+  await page.route('**/tile.openstreetmap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
+    }),
+  );
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).origin === origin) failed.push(`failed ${r.url()}`);
+  });
+  page.on('response', (r) => {
+    const url = new URL(r.url());
+    if (url.origin !== origin) return;
+    if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`);
+    if (/\/(markdown-render|leaflet-canvas)-/.test(url.pathname)) files.push(`${r.status()} ${url.pathname} ${r.headers()['content-type'] ?? ''}`);
+  });
+
+  await login(page);
+  await page.goto('/admin/grid-showcase/1/edit');
+  await expect(page.getByRole('heading', { name: '編輯商品', exact: true })).toBeVisible();
+
+  // Markdown: the preview is rendered by the lazy parser chunk.
+  const preview = page.locator('[data-field-path="description_md"] .br-markdown');
+  await expect(preview.locator('table')).toHaveCount(1, { timeout: 20_000 });
+  await expect(preview.locator('input[type="checkbox"]')).toHaveCount(3);
+
+  // Map: the Leaflet chunk and its stylesheet load, tiles are laid out and the marker sits at the seeded point.
+  const group = page.getByRole('group', { name: '門市位置', exact: true });
+  await expect(group.getByRole('textbox', { name: '緯度', exact: true })).toHaveValue('25.0339');
+  const map = group.getByRole('region', { name: '地圖：門市位置' });
+  await expect(map.locator('.leaflet-tile-loaded').first()).toBeAttached({ timeout: 20_000 });
+  await expect(map.locator('.leaflet-marker-icon')).toHaveCount(1);
+  expect(await map.evaluate((el) => getComputedStyle(el).position)).toBe('relative');
+
+  expect(files.some((f) => /^200 \/vendor\/brume\/assets\/markdown-render-[\w-]+\.js (text|application)\/javascript/.test(f))).toBe(true);
+  expect(files.some((f) => /^200 \/vendor\/brume\/assets\/leaflet-canvas-[\w-]+\.js (text|application)\/javascript/.test(f))).toBe(true);
+  expect(files.some((f) => /^200 \/vendor\/brume\/assets\/leaflet-canvas-[\w-]+\.css text\/css/.test(f))).toBe(true);
+  expect(failed).toEqual([]);
+});
