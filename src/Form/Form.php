@@ -575,6 +575,12 @@ class Form implements Renderable, Responsable
         return $this->add(new Fields\RichText($name, $label));
     }
 
+    /** Markdown source editor; the text is stored as is (line endings normalised), never rendered by the server. */
+    public function markdown(string $name, ?string $label = null): Fields\Markdown
+    {
+        return $this->add(new Fields\Markdown($name, $label));
+    }
+
     public function email(string $name, ?string $label = null): Fields\Email
     {
         return $this->add(new Fields\Email($name, $label));
@@ -1012,11 +1018,11 @@ class Form implements Renderable, Responsable
         return $this->presentation === 'auto' ? ($sections >= 3 || count($this->fields) > 16 ? 'page' : 'modal') : $this->presentation;
     }
 
-    /** Root uploads and any rich text editor that uploads images (at any depth) need Form::id(). */
+    /** Root uploads and any rich text or Markdown editor that uploads images (at any depth) need Form::id(). */
     private function needsStableId(array $fields, bool $root): bool
     {
         foreach ($fields as $field) {
-            if (($root && $field instanceof Upload) || ($field instanceof Fields\RichText && $field->imagesEnabled())) {
+            if (($root && $field instanceof Upload) || ($field instanceof Fields\AcceptsImages && $field->imagesEnabled())) {
                 return true;
             }
             if (($field instanceof Fields\Repeater || $field instanceof Fields\RelationPicker) && $this->needsStableId($field->rowForm()->fields(), false)) {

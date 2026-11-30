@@ -99,7 +99,7 @@ class Repeater extends Field
         }
         $this->rowForm->flattenGroups();
         foreach ($this->rowForm->directNodes() as $node) {
-            if (! $node instanceof Field || in_array($node->type(), ['repeater', 'relation', 'upload', 'richText', 'keyValue', 'list', 'tree', 'custom'], true)
+            if (! $node instanceof Field || in_array($node->type(), ['repeater', 'relation', 'upload', 'richText', 'markdown', 'map', 'keyValue', 'list', 'tree', 'custom'], true)
                 || ($node->type() === 'multipleSelect' && ($node->settings()['appearance'] ?? null) === 'listbox')) {
                 throw new InvalidArgumentException('A table repeater accepts only plain fields as columns.');
             }

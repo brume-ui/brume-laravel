@@ -41,6 +41,7 @@ it('serializes every field variant exactly', function (string $method, array $ex
     ['multipleImage', ['kind' => 'image', 'multiple' => true, 'accept' => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 'maxSize' => 10485760]],
     ['file', ['kind' => 'file', 'multiple' => false, 'accept' => [], 'maxSize' => 10485760]],
     ['multipleFile', ['kind' => 'file', 'multiple' => true, 'accept' => [], 'maxSize' => 10485760]],
+    ['markdown', []],
     ['editor', ['images' => ['accept' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], 'maxSize' => 10485760]]],
 ]);
 

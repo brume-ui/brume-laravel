@@ -2,7 +2,7 @@
 
 namespace Brume\Uploads;
 
-use Brume\Form\Fields\RichText;
+use Brume\Form\Fields\AcceptsImages;
 use Brume\Form\Form;
 use Brume\Support\Href;
 use Illuminate\Http\UploadedFile;
@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Images pasted or dropped into a rich text field. Unlike an Upload field they are stored
+ * Images pasted or dropped into a rich text or Markdown field. Unlike an Upload field they are stored
  * permanently at once: the HTML holds the final URL, so there is no temporary token.
  *
  * The upload disk must be publicly readable with a stable URL (never signed or temporary URLs,
@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
 class RichTextImages
 {
     /** @return array{url: string, name: string} */
-    public function store(UploadedFile $file, Form $form, RichText $field): array
+    public function store(UploadedFile $file, Form $form, AcceptsImages $field): array
     {
         $formId = $form->formId();
         if (! $field->imagesEnabled()) {

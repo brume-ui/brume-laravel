@@ -4,7 +4,6 @@ namespace Brume\Form\Fields;
 
 use Brume\Html\HtmlSanitizer;
 use Brume\Support\Href;
-use Brume\Uploads\UploadArchiver;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
@@ -25,19 +24,15 @@ use WeakMap;
  * A stored value over the limits is never parsed: it reads as null (with a log warning) and is
  * only replaced when a non-empty new value is saved.
  */
-class RichText extends Field
+class RichText extends Field implements AcceptsImages
 {
     public const DEFAULT_ACCEPT = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-    protected ?string $diskName = null;
-
-    protected ?string $directoryName = null;
-
-    protected array $accept = self::DEFAULT_ACCEPT;
-
-    protected ?int $maxBytes = null;
+    use HasEditorImages;
 
     protected bool $images = true;
+
+    protected string $imageDirectory = 'editor';
 
     public function type(): string
     {
@@ -75,56 +70,6 @@ class RichText extends Field
         return $this;
     }
 
-    public function disk(string $disk): static
-    {
-        $this->diskName = $disk;
-
-        return $this;
-    }
-
-    public function directory(string $directory): static
-    {
-        if (! UploadArchiver::isSafePath($directory)) {
-            throw new InvalidArgumentException('Editor image directory must be a relative path without "." or ".." segments.');
-        }
-        $this->directoryName = $directory;
-
-        return $this;
-    }
-
-    /**
-     * Raster image types accepted for pasted or dropped images: a subset of image/jpeg, image/png,
-     * image/gif and image/webp. SVG is never accepted; other formats (AVIF, ...) can be added later
-     * deliberately, once they are verified to be decodable by the upload checks.
-     */
-    public function accept(array $mimes): static
-    {
-        if ($mimes === []) {
-            throw new InvalidArgumentException('Editor image types cannot be empty; use withoutImages() to disable images.');
-        }
-        $accept = [];
-        foreach ($mimes as $mime) {
-            $normalized = is_string($mime) ? strtolower(trim($mime)) : '';
-            if (! in_array($normalized, self::DEFAULT_ACCEPT, true)) {
-                throw new InvalidArgumentException('Editor images must be image/jpeg, image/png, image/gif or image/webp; SVG is never accepted.');
-            }
-            $accept[] = $normalized;
-        }
-        $this->accept = array_values(array_unique($accept));
-
-        return $this;
-    }
-
-    public function maxSize(int $kilobytes): static
-    {
-        if ($kilobytes < 1) {
-            throw new InvalidArgumentException('Max upload size must be positive.');
-        }
-        $this->maxBytes = $kilobytes * 1024;
-
-        return $this;
-    }
-
     /** Disables pasted and dropped image uploads; inserting an image by URL stays possible. */
     public function withoutImages(): static
     {
@@ -138,34 +83,9 @@ class RichText extends Field
         throw new InvalidArgumentException('Rich text fields store one HTML string and cannot map attributes.');
     }
 
-    public function diskName(): string
-    {
-        return $this->diskName ?? config('brume.uploads.disk', 'public');
-    }
-
-    public function directoryFor(string $formId): string
-    {
-        return $this->directoryName ?? 'brume/'.$formId.'/editor';
-    }
-
-    public function acceptedMimes(): array
-    {
-        return $this->accept;
-    }
-
-    public function maxBytes(): int
-    {
-        return $this->maxBytes ?? (int) config('brume.uploads.max_size', 10240) * 1024;
-    }
-
-    public function imagesEnabled(): bool
-    {
-        return $this->images;
-    }
-
     public function toSchema(?Model $record = null): array
     {
-        return parent::toSchema($record) + ($this->images ? ['images' => ['accept' => $this->acceptedMimes(), 'maxSize' => $this->maxBytes()]] : []);
+        return parent::toSchema($record) + $this->imagesSchema();
     }
 
     public function impliedRules(): array
