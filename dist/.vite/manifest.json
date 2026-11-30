@@ -180,7 +180,7 @@
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/fonts/jf-openhuninn-41.woff2"
   },
   "frontend/node_modules/@brume-ui/brume-react/dist/google-canvas-NA6F72B4.js": {
-    "file": "assets/google-canvas-NA6F72B4-BIPWPeKr.js",
+    "file": "assets/google-canvas-NA6F72B4-nxJTl8JQ.js",
     "name": "google-canvas-NA6F72B4",
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/google-canvas-NA6F72B4.js",
     "isDynamicEntry": true,
@@ -190,7 +190,7 @@
     ]
   },
   "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js": {
-    "file": "assets/jodit-editor-IFXWPJGI-Db3irCFE.js",
+    "file": "assets/jodit-editor-IFXWPJGI-ZlBZpll8.js",
     "name": "jodit-editor-IFXWPJGI",
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js",
     "isDynamicEntry": true,
@@ -202,30 +202,30 @@
       "assets/jodit-editor-IFXWPJGI-DKTewm5W.css"
     ]
   },
-  "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-WFXEKMRV.js": {
-    "file": "assets/leaflet-canvas-WFXEKMRV-DlHNV7kk.js",
-    "name": "leaflet-canvas-WFXEKMRV",
-    "src": "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-WFXEKMRV.js",
+  "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-YOXS6YWY.js": {
+    "file": "assets/leaflet-canvas-YOXS6YWY-Bh3BycPY.js",
+    "name": "leaflet-canvas-YOXS6YWY",
+    "src": "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-YOXS6YWY.js",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "stubs/frontend/app.tsx"
     ],
     "css": [
-      "assets/leaflet-canvas-WFXEKMRV-vh-t_kPv.css"
+      "assets/leaflet-canvas-YOXS6YWY-vh-t_kPv.css"
     ]
   },
-  "frontend/node_modules/@brume-ui/brume-react/dist/markdown-render-JFXBSJY4.js": {
-    "file": "assets/markdown-render-JFXBSJY4-ChHdBsEI.js",
-    "name": "markdown-render-JFXBSJY4",
-    "src": "frontend/node_modules/@brume-ui/brume-react/dist/markdown-render-JFXBSJY4.js",
+  "frontend/node_modules/@brume-ui/brume-react/dist/markdown-render-F4FMGFDX.js": {
+    "file": "assets/markdown-render-F4FMGFDX-DNk9_lOU.js",
+    "name": "markdown-render-F4FMGFDX",
+    "src": "frontend/node_modules/@brume-ui/brume-react/dist/markdown-render-F4FMGFDX.js",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js"
     ]
   },
   "stubs/frontend/app.tsx": {
-    "file": "assets/app-C-S8n5wl.js",
+    "file": "assets/app-BTPXq20V.js",
     "name": "app",
     "src": "stubs/frontend/app.tsx",
     "isEntry": true,
@@ -234,9 +234,9 @@
     ],
     "dynamicImports": [
       "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js",
-      "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-WFXEKMRV.js",
+      "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-YOXS6YWY.js",
       "frontend/node_modules/@brume-ui/brume-react/dist/google-canvas-NA6F72B4.js",
-      "frontend/node_modules/@brume-ui/brume-react/dist/markdown-render-JFXBSJY4.js"
+      "frontend/node_modules/@brume-ui/brume-react/dist/markdown-render-F4FMGFDX.js"
     ],
     "css": [
       "assets/app-pmus9GUy.css"
