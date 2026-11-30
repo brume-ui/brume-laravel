@@ -529,11 +529,14 @@ What's in it:
   JSON path (`meta->color`), `group`, a remote select, `whereBetween`, `newline()` and
   `columns(2)`, plus a `hidden` filter (`?filter[owner_id]=2`). 負責人 is a relation column
   (`owner.name`), eager loaded with `with('owner')`. Its images and downloads come from
-  `/admin/_demo/swatch/{color}.svg`, so it needs no network. Its real product form uses four sections
-  (基本資料, 銷售, 媒體, 其他), so auto presentation opens a page with a contents navigation. It includes
+  `/admin/_demo/swatch/{color}.svg`, so it needs no network. Its real product form uses seven sections
+  (基本資料, 銷售, 媒體, 其他欄位, 結構型欄位, Markdown 與地圖, 其他), so auto presentation opens a page with a contents navigation. It includes
   sortable gallery uploads with per-image links, a cover and documents, date range, nested meta,
   contacts and a hidden password. Featured name/SKU fields are readonly. Price uses two decimal
-  places; date, currency and tags are also inline editors. Uploaded demo files use `brume_demo`
+  places; date, currency and tags are also inline editors. Its 「Markdown 與地圖」 section demos `markdown` (with image
+  upload) and `map` (Leaflet; the Google provider is not demoed, it needs a key); the e2e server answers the map
+  search from a fixed fake geocoder (`BRUME_FAKE_GEOCODER=1`, set by `e2e/serve.sh`, not by `composer serve`, which
+  would use the real Nominatim). Uploaded demo files use `brume_demo`
   (`public/uploads`, URL `/uploads`) and need no `storage:link`.
 - **元件展示**: every public brume-react component (buttons, inputs, Field, Card, EmptyState,
   Skeleton, DataTable + Pagination, Dialog, confirm, toasts, PageHeader, the charts; breadcrumbs
@@ -1056,8 +1059,8 @@ upload extras). All of them work inside JSON repeater rows and relation rows, ex
    declared in two branches; the condition is also enforced by the server (Dcat is browser-only).
 8. `fieldset`: stable ids, starts collapsed without a flash, opens itself when it contains an error.
 
-Not available yet: `markdown` and `map` (a later batch), numeric comparison operators in conditions, `when()` on
-multi-value sources, remote or lazy tree nodes and tree search.
+Not available yet: numeric comparison operators in conditions, `when()` on multi-value sources, remote or lazy
+tree nodes and tree search. (`markdown` and `map` are described under "Markdown and map fields".)
 
 #### Migrating from Dcat: `when()`
 
@@ -1073,6 +1076,147 @@ multi-value sources, remote or lazy tree nodes and tree search.
   `true` / `false`.
 - **Server side.** Hidden branches are now ignored by the server, so a field that was always posted in Dcat (hidden by
   CSS only) is no longer saved while hidden.
+
+### Markdown and map fields
+
+`markdown` and `map`. The Grid 示範 form in the workbench has a 「Markdown 與地圖」 section with one of each
+(items 1 and 2 carry seeded content, item 3 is empty).
+
+| Declaration | Wire value | Stored as |
+| --- | --- | --- |
+| `$form->markdown('body', 'Body')` | `string \| null` | one text column, the Markdown source |
+| `$form->map('store', 'Store', 'store_lat', 'store_lng')` | `{lat?: string, lng?: string}` | two columns named only in PHP, like `range` |
+
+Neither is a plain field: both are refused in Action forms, quick create, upload extras and as a `table`-layout
+repeater column. Both work in a stacked JSON repeater row and in a relation row. They are
+condition operands too: `markdown` behaves like `textarea`, `map` supports only `empty`.
+
+#### markdown
+
+Options: `height(120..2000)` (px), `maxLength(1..65535)`, `images()` (see below), plus the usual `required()`,
+`help()` and so on. `minLength()` and `pattern()` throw a `LogicException`.
+
+- **Stored form.** The raw Markdown text. `\r\n` and lone `\r` become `\n` on write. A value that is empty
+  after the browser's `trim()` (the JavaScript definition of whitespace) is stored as `null`; any other value is stored
+  as it is, never trimmed or rewritten. Raw HTML in the text is kept as text, neither sanitised nor refused.
+  Laravel's `TrimStrings` middleware still trims the request before Brume sees it (see the note under
+  "Color, telephone and HTML blocks").
+- **Length.** `maxLength` counts code points (`mb_strlen`) of the normalised text, so an emoji counts as one and the
+  browser and the server agree. The default and the ceiling are 65,535 (a `text` column); 65,536 is a 422 on the
+  field. A non-string value and invalid UTF-8 are 422s too.
+- **Rendering.** The editor has a preview, and the browser renders CommonMark plus GFM (tables, strikethrough,
+  task lists, autolinks). Raw HTML in the source is shown as text, never rendered. Links and images keep
+  only `http:`, `https:`, `mailto:` and relative URLs; links open with `rel="noopener noreferrer" target="_blank"`.
+  The server stores text and never renders it. To show a stored value on your own pages:
+
+  ```php
+  {!! Str::markdown($post->body, ['html_input' => 'escape', 'allow_unsafe_links' => false]) !!}
+  ```
+
+  (`html_input => 'escape'` shows HTML as text and `allow_unsafe_links => false` drops `javascript:` and similar URLs.)
+  Do not use `Str::markdown($text)` with its defaults on admin-entered text.
+- **Images.** Off unless the field declares `images()`. Then the toolbar button, paste and drop upload to the
+  resource's upload route (the same page-level `uploadUrl`, request and response as `richText`) and insert
+  `![name](url)` at the caret. `disk()`, `directory()` (default `brume/{form id}/markdown`), `accept()` and `maxSize()`
+  work as for `richText`; only JPEG, PNG, GIF and WebP are accepted, never SVG. As with `richText`, images are stored
+  permanently at upload time and never cleaned up, the disk must serve stable public URLs, and the form needs
+  `Form::id()` (resource forms have one).
+
+#### map
+
+Options: `provider('leaflet' | 'google')`, `height(160..800)` (px, default 320), `zoom(1..20)` (default 15),
+`center($lat, $lng)` (shown while the field is empty; default Taipei), `withoutSearch()` (hides the Leaflet address
+search; the map and both inputs remain).
+
+- **Columns.** Use `decimal(10, 7)` (about 1 cm; `decimal(10, 7)` holds latitude and longitude alike). Values with more
+  than 7 fractional digits that are already stored (a `float` column, or data written elsewhere) are rounded to 7 on
+  read, and a submitted value with more than 7 digits is refused.
+- **Value.** Plain decimal strings: an optional sign, digits and at most 7 fractional digits, no exponent and no
+  spaces. Both blank is an empty point and both columns become `null`. `lat` is within ±90 and `lng` within ±180
+  (inclusive). Each bound is judged on its own, with the errors on `store.lat` and `store.lng`; a blank bound next to
+  a non-blank one is an error on the blank one, and a wrong shape (a string, a list, extra keys) is an error on `store`.
+  `required` with both blank is one error on `store`.
+- **Read form.** On read the trailing fractional zeros and a `+` sign are dropped (`25.0339000` is shown as
+  `25.0339`). Saving an unchanged point does not touch the model: the stored and submitted numbers are compared
+  numerically, so `updated_at` stays as it was (checked on SQLite; the same code path serves MySQL `decimal(10,7)`).
+- **Marker and inputs.** The map, the marker (draggable), a click, a search result and the two coordinate inputs
+  all end in the same value format. The inputs always work: when the map code, the tiles or Google fail to load,
+  the field shows a short notice and the inputs still accept, validate and save a point.
+
+`config('brume.map')` (defaults):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `provider` | `'leaflet'` | `'leaflet'` or `'google'`; `google` without a key is an error when the schema is built |
+| `tiles.url` / `attribution` / `max_zoom` | OpenStreetMap, `© OpenStreetMap contributors`, 19 | Leaflet tile layer |
+| `google.key` / `google.map_id` | `BRUME_GOOGLE_MAPS_KEY` / `BRUME_GOOGLE_MAPS_MAP_ID` | Google only; the key is sent to the browser |
+| `center` / `zoom` | Taipei `25.0339, 121.5645` / `15` | shown while the field is empty |
+| `geocoder.url` | `https://nominatim.openstreetmap.org/search` | the default `NominatimGeocoder` |
+| `geocoder.user_agent` | `Brume admin panel (APP_URL)`, or `BRUME_GEOCODER_USER_AGENT` | identifies your application to Nominatim |
+| `geocoder.country_codes` | `null` | e.g. `['tw']` to prefer those countries |
+| `geocoder.timeout` / `cache_ttl` | `5` s / `86400` s | request timeout; cache lifetime per normalised query and locale |
+
+A host config that defines its own `map` key replaces this array as a whole (Laravel merges package config
+one level deep), so copy the keys you do not change.
+
+**Address search (Leaflet).** The browser never calls Nominatim: it calls `GET {prefix}/_brume/geocode?q=` on your
+server (route `brume.geocode`, behind the admin login and `throttle:30,1`), only when the visitor presses
+Enter or the search button, never on each keystroke. The answer is `{ results: [{ label, lat, lng }] }` with at most
+five places; a `q` that is not 2 to 200 characters is a 422, a throttled geocoder a 429 and an upstream failure a 502
+(each shows a notice and leaves the inputs working). Results are cached, and at most one outbound request per second
+is made for the whole application (a cache lock), so use a shared cache store (not `array`) on more than one server.
+Nominatim's usage policy requires an identifying `User-Agent`, at most one request per second and no autocomplete,
+and allows heavy use only on your own instance; read it at https://operations.osmfoundation.org/policies/nominatim/ and
+point `geocoder.url` at your own Nominatim (or another compatible service) for more than light admin use.
+
+To use another service, implement `Brume\Map\Geocoder` and bind it; it is bound with `bindIf`, so your binding wins:
+
+```php
+use Brume\Map\GeocodeFailed;
+use Brume\Map\GeocodeThrottled;
+use Brume\Map\Geocoder;
+
+final class MyGeocoder implements Geocoder
+{
+    /** @return list<array{label: string, lat: string, lng: string}> at most five, lat within ±90 and lng within ±180 */
+    public function search(string $query, string $locale): array
+    {
+        // throw new GeocodeThrottled; when you must not call out yet (answered with 429),
+        // throw new GeocodeFailed;    when the service cannot answer (answered with 502).
+        return [['label' => 'Taipei Main Station', 'lat' => '25.0478', 'lng' => '121.517']];
+    }
+}
+
+// in a service provider's register():
+$this->app->bind(Geocoder::class, MyGeocoder::class);
+```
+
+**Tiles and the tile policy.** `tile.openstreetmap.org` is meant for light use; OpenStreetMap's tile usage policy
+forbids heavy use and requires attribution, which the field shows. For production traffic set `tiles.url` to a tile
+provider you have an agreement with (or your own).
+
+**Google.** `provider('google')` (or `brume.map.provider = 'google'`) shows a Google map with Google's own place
+search and no `search` route. Create a key in Google Cloud with **Maps JavaScript API** enabled, **Places API (New)** for
+the search box, and, if you want advanced markers or a styled map, a Map ID (`BRUME_GOOGLE_MAPS_MAP_ID`).
+The key is sent to every admin's browser, so restrict it by HTTP referrer to your admin origin and to those APIs
+and set a quota. **The Google provider is not covered by the automated tests** (they use a stub, and the workbench
+does not demo it, because it needs a key); verify it against your own key before relying on it.
+
+**External requests and CSP.** The admin's browser contacts these hosts (they see the admin's IP address, and the tiles
+and Google also learn the area being looked at); nothing is sent to them unless a map is on the page. If your
+application sends a `Content-Security-Policy`, allow:
+
+| Provider | What is loaded | Hosts | CSP directives |
+|---|---|---|---|
+| Leaflet | map tiles | the host of `tiles.url` (`https://tile.openstreetmap.org` by default) | `img-src` |
+| Leaflet | address search | none from the browser: your server calls the geocoder | (your server's outbound access to `geocoder.url`) |
+| Google | the loader and API | `https://maps.googleapis.com` | `script-src`, `connect-src` |
+| Google | tiles, icons, fonts and Places | `https://maps.gstatic.com`, `https://*.googleapis.com`, `https://*.gstatic.com`, `https://*.google.com` | `img-src`, `connect-src`, `style-src`, `font-src` as Google's CSP guide lists |
+
+For Google see https://developers.google.com/maps/documentation/javascript/content-security-policy for the current,
+authoritative list. The map and the Markdown renderer are lazy chunks of the same origin as the app
+(`dist/assets/leaflet-canvas-*` with its CSS, `dist/assets/markdown-render-*`, and `google-canvas-*` for Google), with their
+licences in `dist/licenses/leaflet.txt` and `dist/licenses/micromark.txt`; in `--frontend` mode your bundler splits them the same way.
 
 ### Rich text
 
