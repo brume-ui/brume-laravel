@@ -26,8 +26,14 @@ function fontLicenses(): Plugin {
     createRequire(resolve(brumeReact, 'package.json')).resolve('@fontsource-variable/nunito/package.json'),
   );
   const jodit = dirname(createRequire(resolve(brumeReact, 'package.json')).resolve('jodit/package.json'));
+  // Leaflet (BSD-2-Clause) and the Markdown parser micromark (MIT) are lazy chunks of the map and markdown fields.
+  // (Their package.json is not exported; pnpm puts them next to brume-react's own folder.)
+  const leaflet = resolve(brumeReact, '../../leaflet');
+  const micromark = resolve(brumeReact, '../../micromark');
   const licenses = {
     'licenses/jodit.txt': resolve(jodit, 'LICENSE.txt'),
+    'licenses/leaflet.txt': resolve(leaflet, 'LICENSE'),
+    'licenses/micromark.txt': resolve(micromark, 'license'),
     'licenses/jf-openhuninn.txt': resolve(brumeReact, 'dist/fonts/LICENSE-jf-openhuninn.txt'),
     'licenses/nunito.txt': resolve(nunito, 'LICENSE'),
   };
