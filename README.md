@@ -772,6 +772,13 @@ hourly `brume:uploads:clean` can execute. Resource forms set their stable identi
 
 `color()` does not accept `->pattern()` (its format is fixed; use `alpha()` for transparency).
 
+Markdown text: Brume itself stores the leading and trailing whitespace of a non-blank `markdown` value as received.
+With Laravel's default `TrimStrings` middleware, however, the edges of the text are trimmed before Brume receives
+it (a trailing two-space hard break or the indentation of a first-line code block is lost). To keep them, exclude
+the input key from trimming, for example `TrimStrings::except(['values.body'])` in a service provider, or
+`$middleware->trimStrings(except: ['values.body'])` in `bootstrap/app.php`; use the key that matches your field
+(rows inside a repeater are `values.blocks.*.body`).
+
 The `submitted` and `saving` hooks see the raw input (`#ABC`, an untrimmed tel); the canonical value is
 what gets written. Migrating: stored colour values that are not hex (`rgba(...)`, named colours) load as
 typed and block saving that record until they are corrected.

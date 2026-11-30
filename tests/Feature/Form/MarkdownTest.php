@@ -12,6 +12,7 @@ use Brume\Resource\Resource;
 use Brume\Tests\Support\JsonSchema;
 use Brume\Tests\Support\Models\CellItem;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
@@ -278,4 +279,41 @@ it('behaves like a textarea as a condition operand', function () {
     expect(mdErrors($form, ['body' => "a\r\nb"]))->toHaveKey('extra')
         ->and(mdErrors($form, ['body' => "a\nb"]))->toHaveKey('extra')
         ->and(mdErrors($form, ['body' => 'other']))->toBe([]);
+});
+
+// Review round 1
+
+it('stores leading and trailing whitespace untouched over http when nothing upstream trims (Brume own behaviour)', function () {
+    $this->actingAs(brumeUser(), 'brume');
+    Route::prefix('admin')->middleware(['web', 'brume.auth', HandleBrumeRequests::class])->group(fn () => Route::brumeResource('md-trim', MdResource::class));
+    Route::getRoutes()->refreshNameLookups();
+    // The testbench app must not trim here; Brume's own storage is what is pinned.
+    TrimStrings::except(['values.body']);
+    $this->postJson('/admin/md-trim', ['values' => ['body' => "    code\r\n\r\ntext  "]])->assertOk();
+    expect(MdPost::query()->latest('id')->first()->body)->toBe("    code\n\ntext  ");
+});
+
+it('emits the default and the declared maxLength client rule', function () {
+    $default = Form::make(MdPost::class)->markdown('body')->toSchema(null)['rules'];
+    expect(collect($default)->firstWhere('rule', 'maxLength')['value'])->toBe(65535);
+    $declared = Form::make(MdPost::class)->markdown('body')->maxLength(100)->toSchema(null);
+    expect(collect($declared['rules'])->where('rule', 'maxLength')->all())->toHaveCount(1)
+        ->and(collect($declared['rules'])->firstWhere('rule', 'maxLength')['value'])->toBe(100)
+        ->and($declared['maxLength'])->toBe(100);
+});
+
+it('refuses the inherited minLength and pattern options', function () {
+    $field = new Markdown('body');
+    expect(fn () => $field->minLength(1))->toThrow(LogicException::class, 'minimum length')
+        ->and(fn () => $field->pattern('^a$'))->toThrow(LogicException::class, 'pattern');
+});
+
+it('keys invalid utf-8 inside a json repeater row to the row path', function () {
+    $post = MdPost::create();
+    $form = mdForm($post);
+    $form->repeater('blocks', 'Blocks', fn (Form $row) => $row->markdown('body'));
+    $errors = mdErrors($form, ['blocks' => [['_brume' => ['key' => 'a'], 'body' => "bad \xC3\x28"]]]);
+    expect($errors)->toHaveKey('blocks.0.body');
+    expect(fn () => mdSave($form, $post, ['blocks' => [['_brume' => ['key' => 'a'], 'body' => "bad \xFF"]]]))->toThrow(ValidationException::class);
+    expect($post->fresh()->blocks)->toBeNull();
 });

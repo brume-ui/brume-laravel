@@ -5,6 +5,7 @@ namespace Brume\Form\Fields;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use LogicException;
 use Stringable;
 
 /**
@@ -23,7 +24,15 @@ class Markdown extends Field implements AcceptsImages
 
     protected bool $images = false;
 
-    protected string $imageDirectory = 'markdown';
+    protected function imageDirectory(): string
+    {
+        return 'markdown';
+    }
+
+    public function imagesEnabled(): bool
+    {
+        return $this->images;
+    }
 
     public function type(): string
     {
@@ -55,6 +64,16 @@ class Markdown extends Field implements AcceptsImages
         $this->images = true;
 
         return $this;
+    }
+
+    public function minLength(int $length): static
+    {
+        throw new LogicException('A markdown field has no minimum length; only maxLength() is supported.');
+    }
+
+    public function pattern(string $regex, ?string $message = null): static
+    {
+        throw new LogicException('A markdown field cannot declare a pattern.');
     }
 
     public function attributes(array $attributes): static

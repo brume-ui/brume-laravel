@@ -6,11 +6,14 @@ use Brume\Uploads\UploadArchiver;
 use InvalidArgumentException;
 
 /**
- * The image options shared by the editor fields. The using class declares `$images` (whether
- * images are on by default) and `$imageDirectory` (the last segment of the default directory).
+ * The image options shared by the editor fields. The using class implements imagesEnabled()
+ * (AcceptsImages) and imageDirectory() (the last segment of the default directory).
  */
 trait HasEditorImages
 {
+    /** The last segment of the default upload directory: brume/{formId}/{segment}. */
+    abstract protected function imageDirectory(): string;
+
     protected ?string $diskName = null;
 
     protected ?string $directoryName = null;
@@ -76,7 +79,7 @@ trait HasEditorImages
 
     public function directoryFor(string $formId): string
     {
-        return $this->directoryName ?? 'brume/'.$formId.'/'.$this->imageDirectory;
+        return $this->directoryName ?? 'brume/'.$formId.'/'.$this->imageDirectory();
     }
 
     public function acceptedMimes(): array
@@ -89,14 +92,9 @@ trait HasEditorImages
         return $this->maxBytes ?? (int) config('brume.uploads.max_size', 10240) * 1024;
     }
 
-    public function imagesEnabled(): bool
-    {
-        return $this->images;
-    }
-
     /** The `images` schema option, or nothing when images are off. */
     protected function imagesSchema(): array
     {
-        return $this->images ? ['images' => ['accept' => $this->acceptedMimes(), 'maxSize' => $this->maxBytes()]] : [];
+        return $this->imagesEnabled() ? ['images' => ['accept' => $this->acceptedMimes(), 'maxSize' => $this->maxBytes()]] : [];
     }
 }

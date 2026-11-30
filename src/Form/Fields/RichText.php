@@ -32,7 +32,15 @@ class RichText extends Field implements AcceptsImages
 
     protected bool $images = true;
 
-    protected string $imageDirectory = 'editor';
+    protected function imageDirectory(): string
+    {
+        return 'editor';
+    }
+
+    public function imagesEnabled(): bool
+    {
+        return $this->images;
+    }
 
     public function type(): string
     {
