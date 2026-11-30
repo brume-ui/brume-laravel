@@ -40,9 +40,9 @@ class WorkbenchServiceProvider extends ServiceProvider
             return;
         }
 
-        // e2e only (e2e/serve.sh sets it, `composer serve` does not): fixed search results, no Nominatim.
+        // e2e only (e2e/serve.sh sets it, `composer serve` does not): no request may leave the machine.
         if (getenv('BRUME_FAKE_GEOCODER') === '1') {
-            $this->app->bind(Geocoder::class, FakeGeocoder::class);
+            $this->useFakeMapServices();
         }
 
         // 驗證碼示範: a one-character alphabet makes the answer fixed (7777), so the demo and the e2e
@@ -58,5 +58,18 @@ class WorkbenchServiceProvider extends ServiceProvider
         $this->loadTranslationsFrom(workbench_path('lang'), 'workbench');
         // Unnamespaced too, for lang/{zh_TW,zh_CN}/validation.php: Laravel ships English only.
         $this->app['translation.loader']->addPath(workbench_path('lang'));
+    }
+
+    /**
+     * Fixed search results instead of Nominatim, and map tiles from a workbench route instead of
+     * OpenStreetMap, so no spec (any page with the Grid 示範 map) contacts either.
+     */
+    public function useFakeMapServices(): void
+    {
+        $this->app->bind(Geocoder::class, FakeGeocoder::class);
+        config([
+            'brume.map.tiles.url' => '/'.trim((string) config('brume.route.prefix', 'admin'), '/').'/_demo/tile/{z}/{x}/{y}.png',
+            'brume.map.tiles.attribution' => '示範圖磚',
+        ]);
     }
 }

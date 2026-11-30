@@ -219,3 +219,21 @@ it('answers the workbench geocode search from the fixed list when the fake geoco
     $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => '太頻繁']))->assertStatus(429);
     $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => '上游故障']))->assertStatus(502);
 });
+
+it('serves one fixed PNG for every workbench map tile', function () {
+    Route::prefix('admin')->middleware(config('brume.route.middleware'))->group(Orchestra\Testbench\workbench_path('routes', 'brume.php'));
+    $response = $this->get('/admin/_demo/tile/15/27500/14000.png')->assertOk()->assertHeader('Content-Type', 'image/png');
+    expect($response->headers->get('Cache-Control'))->toContain('max-age=31536000')
+        ->and(substr($response->getContent(), 1, 3))->toBe('PNG');
+    $this->get('/admin/_demo/tile/a/b/c.png')->assertNotFound();
+});
+
+it('points the map tiles at the workbench only under the e2e switch', function () {
+    $tiles = config('brume.map.tiles.url');
+    expect($tiles)->toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    // The switch is read by boot(), which does nothing under Pest; the method it calls does the work.
+    (new WorkbenchServiceProvider(app()))->useFakeMapServices();
+    expect(config('brume.map.tiles.url'))->toBe('/admin/_demo/tile/{z}/{x}/{y}.png')
+        ->and(config('brume.map.tiles.attribution'))->toBe('示範圖磚')
+        ->and(app(Geocoder::class))->toBeInstanceOf(FakeGeocoder::class);
+});

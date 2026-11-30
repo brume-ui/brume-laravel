@@ -77,22 +77,14 @@ test('precompiled dist: the Markdown renderer and the map chunk (with its CSS) l
   const origin = new URL(baseURL!).origin;
   const failed: string[] = [];
   const files: string[] = [];
-  // Any other host is aborted (registered first, so the tile route below wins for the tile host).
+  // Any other origin is aborted: tiles come from the workbench itself in e2e mode.
   const external: string[] = [];
   await page.route(
-    (url) => url.origin !== origin && url.hostname !== 'tile.openstreetmap.org' && !/^(data|blob|about):/.test(url.protocol),
+    (url) => url.origin !== origin && !/^(data|blob|about):/.test(url.protocol),
     (route) => {
       external.push(route.request().url());
       return route.abort('blockedbyclient');
     },
-  );
-  // Map tiles never come from the real OpenStreetMap.
-  await page.route('**/tile.openstreetmap.org/**', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'image/png',
-      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
-    }),
   );
   page.on('requestfailed', (r) => {
     if (new URL(r.url()).origin === origin) failed.push(`failed ${r.url()}`);
@@ -121,6 +113,7 @@ test('precompiled dist: the Markdown renderer and the map chunk (with its CSS) l
   await expect(group.getByRole('textbox', { name: '緯度', exact: true })).toHaveValue('25.0339');
   const map = group.getByRole('region', { name: '地圖：門市位置' });
   await expect(map.locator('.leaflet-tile-loaded').first()).toBeAttached({ timeout: 20_000 });
+  expect(await map.locator('.leaflet-tile').first().getAttribute('src')).toContain('/admin/_demo/tile/');
   await expect(map.locator('.leaflet-marker-icon')).toHaveCount(1);
   expect(await map.evaluate((el) => getComputedStyle(el).position)).toBe('relative');
 

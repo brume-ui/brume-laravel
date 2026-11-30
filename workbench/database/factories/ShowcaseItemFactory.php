@@ -16,6 +16,21 @@ class ShowcaseItemFactory extends Factory
 
     private const NAMES = ['霧面馬克杯', '亞麻餐墊', '木柄湯匙', '帆布托特包', '玻璃水瓶', '陶瓷小碟', '筆記本', '黃銅書籤', '棉麻抱枕', '桌燈', '香氛蠟燭', '竹製砧板'];
 
+    /**
+     * `SKU-#####` from the (seedable) faker, exactly as the seeder has always drawn it, so the demo data
+     * stays the same; when the number is already taken (rows from the seeder, another faker instance) a
+     * longer random one is used instead of colliding on the unique column.
+     */
+    private function freeSku(): string
+    {
+        $sku = 'SKU-'.$this->faker->unique()->numerify('#####');
+        while (ShowcaseItem::query()->where('sku', $sku)->exists()) {
+            $sku = 'SKU-'.random_int(100000, 99999999);
+        }
+
+        return $sku;
+    }
+
     public function definition(): array
     {
         $color = $this->faker->randomElement(array_keys(ShowcaseItem::COLORS));
@@ -23,7 +38,7 @@ class ShowcaseItemFactory extends Factory
 
         return [
             'name' => $this->faker->randomElement(self::NAMES),
-            'sku' => 'SKU-'.$this->faker->unique()->numerify('#####'),
+            'sku' => $this->freeSku(),
             'slogan' => $this->faker->randomElement(['每天都想用', '安靜的好設計', '放在桌上剛剛好', '送禮自用兩相宜']),
             'note' => $this->faker->optional(0.7)->randomElement(['週末補貨', '包裝要加厚', '樣品在二樓', '等廠商回覆']),
             'description' => $this->faker->randomElement([

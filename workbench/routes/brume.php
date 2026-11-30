@@ -65,6 +65,13 @@ Route::get('_demo/swatch/{color}.svg', function (Request $request, string $color
         + ($request->boolean('download') ? ['Content-Disposition' => 'attachment; filename="swatch-'.$color.'.svg"'] : []));
 })->where('color', '[a-z]+')->name('brume.demo.swatch');
 
+// Workbench only (e2e: BRUME_FAKE_GEOCODER=1 points the map tiles here): one fixed 1x1 PNG for every tile, so
+// no test fetches OpenStreetMap tiles.
+Route::get('_demo/tile/{z}/{x}/{y}.png', fn () => response(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), 200, [
+    'Content-Type' => 'image/png',
+    'Cache-Control' => 'public, max-age=31536000, immutable',
+]))->whereNumber(['z', 'x', 'y'])->name('brume.demo.tile');
+
 // Workbench only (e2e, not in the menu): the 商品 rich text columns. `reset` puts the seeded values
 // back on every DEMO product, `legacy` writes HTML straight into the database (as a
 // migration from an older system would, skipping the sanitiser), and `raw` returns what is stored.

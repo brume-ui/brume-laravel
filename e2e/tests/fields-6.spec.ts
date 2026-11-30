@@ -5,12 +5,13 @@ import { login, useScheme } from './support';
 // Markdown and map in the Markdown 與地圖 section of Grid 示範. Items 1-3 keep their seed (screenshots
 // and axe read item 1, the empty point is item 3); items 44, 45 and 46 are written here, and every test
 // first puts the columns it checks into a known state through the API, so reruns are idempotent.
-// Nothing leaves the origin: OpenStreetMap tiles are fulfilled with a fixed PNG by route interception and
+// Nothing leaves the origin: the workbench serves the map tiles itself in e2e mode (a fixed PNG, see
+// WorkbenchServiceProvider::useFakeMapServices); the tile route here records them and can block them; and
 // the workbench geocoder is the fake one (BRUME_FAKE_GEOCODER=1 in serve.sh). Linux baselines are
 // generated in CI. Real Google Maps is not covered (it needs a key).
 
 const SECTION = 'Markdown 與地圖';
-const TILE_HOST = 'tile.openstreetmap.org';
+const TILE_PATH = '**/admin/_demo/tile/**';
 const TILE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
@@ -23,17 +24,16 @@ const test = base.extend<{ net: { tiles: string[]; mode: { current: 'png' | 'abo
       const tiles: string[] = [];
       const external: string[] = [];
       const mode: { current: 'png' | 'abort' } = { current: 'png' };
-      // Registered first, so the tile route below (registered later) wins for the tile host: any other
-      // host is recorded and aborted, never contacted.
+      // Any other origin is recorded and aborted, never contacted (no external host is allowed at all).
       const origin = new URL(baseURL ?? '').origin;
       await page.route(
-        (url) => url.origin !== origin && url.hostname !== TILE_HOST && !/^(data|blob|about):/.test(url.protocol),
+        (url) => url.origin !== origin && !/^(data|blob|about):/.test(url.protocol),
         (route) => {
           external.push(route.request().url());
           return route.abort('blockedbyclient');
         },
       );
-      await page.route(`**/${TILE_HOST}/**`, (route) => {
+      await page.route(TILE_PATH, (route) => {
         tiles.push(route.request().url());
         return mode.current === 'abort'
           ? route.abort('failed')
