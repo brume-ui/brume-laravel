@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,31 @@ const frontend = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(frontend, '..');
 const stubs = resolve(packageRoot, 'stubs/frontend');
 
+/** Lazy chunks that bundle third-party packages, and the notice file each one gets. */
+const chunkLicenseFiles = {
+  'leaflet-canvas': 'licenses/map-chunk.txt',
+  'markdown-render': 'licenses/markdown-chunk.txt',
+};
+
+/** The licence texts of every npm package among the module ids, sorted by name, as one text. */
+function packageLicenses(moduleIds: string[]): string {
+  const roots = new Map<string, string>();
+  for (const id of moduleIds) {
+    const match = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(id.split('?')[0]);
+    if (match) roots.set(realpathSync(match[1]), '');
+  }
+  const sections = [...roots.keys()]
+    .filter((root) => !/[\\/]@brume-ui[\\/]/.test(root)) // our own packages are not third-party notices
+    .map((root) => {
+      const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { name: string; version: string };
+      const file = readdirSync(root).find((name) => /^licen[cs]e(\.(md|txt))?$/i.test(name));
+      if (!file) throw new Error(`${manifest.name} has no licence file to emit.`);
+      return { title: `${manifest.name}@${manifest.version}`, text: readFileSync(resolve(root, file), 'utf8').trim() };
+    })
+    .sort((a, b) => (a.title < b.title ? -1 : 1));
+  return sections.map((section) => `== ${section.title} ==\n\n${section.text}\n`).join('\n');
+}
+
 /**
  * The fonts are SIL OFL 1.1, which requires the license to travel with the font files. Vite copies
  * the woff2 files but not the license texts next to them, so emit those into dist/ as well. The
@@ -26,23 +51,26 @@ function fontLicenses(): Plugin {
     createRequire(resolve(brumeReact, 'package.json')).resolve('@fontsource-variable/nunito/package.json'),
   );
   const jodit = dirname(createRequire(resolve(brumeReact, 'package.json')).resolve('jodit/package.json'));
-  // Leaflet (BSD-2-Clause) and the Markdown parser micromark (MIT) are lazy chunks of the map and markdown fields.
-  // (Their package.json is not exported; pnpm puts them next to brume-react's own folder.)
-  const leaflet = resolve(brumeReact, '../../leaflet');
-  const micromark = resolve(brumeReact, '../../micromark');
   const licenses = {
     'licenses/jodit.txt': resolve(jodit, 'LICENSE.txt'),
-    'licenses/leaflet.txt': resolve(leaflet, 'LICENSE'),
-    'licenses/micromark.txt': resolve(micromark, 'license'),
     'licenses/jf-openhuninn.txt': resolve(brumeReact, 'dist/fonts/LICENSE-jf-openhuninn.txt'),
     'licenses/nunito.txt': resolve(nunito, 'LICENSE'),
   };
   return {
     name: 'brume:font-licenses',
     apply: 'build',
-    generateBundle() {
+    generateBundle(_options, bundle) {
       for (const [fileName, path] of Object.entries(licenses)) {
         this.emitFile({ type: 'asset', fileName, source: readFileSync(path) });
+      }
+      // The map chunk (Leaflet) and the Markdown chunk (micromark and its extensions) bundle several npm
+      // packages each: one notice file per chunk with the licence of every package that went into it.
+      for (const [chunkName, fileName] of Object.entries(chunkLicenseFiles)) {
+        const chunk = Object.values(bundle).find(
+          (output) => output.type === 'chunk' && new RegExp(`^assets/${chunkName}-`).test(output.fileName),
+        );
+        if (chunk?.type !== 'chunk') throw new Error(`The ${chunkName} chunk is missing; its licences cannot be emitted.`);
+        this.emitFile({ type: 'asset', fileName, source: packageLicenses(chunk.moduleIds) });
       }
     },
   };
