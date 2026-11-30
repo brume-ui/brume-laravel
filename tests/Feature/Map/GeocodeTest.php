@@ -250,3 +250,22 @@ it('answers an empty list when a host geocoder returns something that is not a l
     });
     $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => 'ab']))->assertOk()->assertJsonPath('results', []);
 });
+
+it('skips rows whose coordinates are not finite numbers, from a host geocoder or from Nominatim', function (string $bad) {
+    $rows = [['label' => 'Bad', 'lat' => $bad, 'lng' => '1'], ['label' => 'Bad lng', 'lat' => '1', 'lng' => $bad], ['label' => 'Good', 'lat' => '2', 'lng' => '3']];
+    app()->bind(Geocoder::class, fn () => new class($rows) implements Geocoder
+    {
+        public function __construct(private array $rows) {}
+
+        public function search(string $query, string $locale): array
+        {
+            return $this->rows;
+        }
+    });
+    $this->actingAs(brumeUser(), 'brume');
+    $this->getJson('/admin/_brume/geocode?q=Home')->assertOk()->assertExactJson(['results' => [['label' => 'Good', 'lat' => '2', 'lng' => '3']]]);
+    app()->forgetInstance(Geocoder::class);
+    app()->bind(Geocoder::class, NominatimGeocoder::class);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response(array_map(fn ($r) => ['display_name' => $r['label'], 'lat' => $r['lat'], 'lon' => $r['lng']], $rows))]);
+    $this->getJson('/admin/_brume/geocode?q=Nominatim')->assertOk()->assertExactJson(['results' => [['label' => 'Good', 'lat' => '2', 'lng' => '3']]]);
+})->with(['1e999', '-1e999', 'NAN', 'INF']);

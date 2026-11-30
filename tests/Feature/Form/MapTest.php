@@ -253,7 +253,7 @@ it('formats coordinates from any stored form', function (mixed $input, ?string $
     expect(Map::format($input))->toBe($expected);
 })->with([
     ['25.0339000', '25.0339'], [25.0339, '25.0339'], [25, '25'], [-0.0, '0'], ['-0.00', '0'], ['+5', '5'], ['007', '7'], ['100.0', '100'], ['0.1234567', '0.1234567'],
-    [1.0E-7, '0.0000001'], ['1.0E-7', '0.0000001'], [null, null], ['', null], ['abc', null], [[], null], [NAN, null], ['25.03390001', '25.0339'], ['25.03390005', '25.0339001'], ['-25.123456789', '-25.1234568'], [25.123456789012, '25.1234568'], ['-0.00000001', '0'], ['180.00000004', '180'],
+    [1.0E-7, '0.0000001'], ['1.0E-7', '0.0000001'], [null, null], ['', null], ['abc', null], [[], null], [NAN, null], ['1e999', null], ['-1e999', null], [INF, null], ['25.03390001', '25.0339'], ['25.03390005', '25.0339001'], ['-25.123456789', '-25.1234568'], [25.123456789012, '25.1234568'], ['-0.00000001', '0'], ['180.00000004', '180'],
 ]);
 
 it('keeps two points of one record apart and reads a model that hides a column as empty', function () {
@@ -363,4 +363,14 @@ it('reads an empty point as null, in edit values and JSON rows', function () {
     $field = Form::make(MapPlace::class)->map('spot', 'Spot', 'lat', 'lng');
     expect($field->valueFromJson(['lat' => null, 'lng' => null]))->toBeNull()
         ->and($field->valueFromJson(['lat' => '1.50', 'lng' => null]))->toBe(['lat' => '1.5', 'lng' => null]);
+});
+
+it('reads a stored non-finite number as an empty bound and still refuses it on submit', function () {
+    $place = MapPlace::create();
+    DB::table('map_places')->where('id', $place->id)->update(['lat' => '1e999', 'lng' => '2.5']);
+    $form = mapFieldTestPoint(mapFieldTestForm($place->fresh()));
+    expect($form->toSchema(Request::create('/'))['values']['spot'])->toBe(['lat' => null, 'lng' => '2.5']);
+    foreach (['1e999', '-1e999', 'INF', 'NAN'] as $bad) {
+        expect(array_keys(mapFieldTestErrors($form, ['spot' => ['lat' => $bad, 'lng' => '1']])))->toBe(['spot.lat']);
+    }
 });

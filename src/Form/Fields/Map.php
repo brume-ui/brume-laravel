@@ -237,13 +237,18 @@ class Map extends Field
         if (! is_string($value) || ! is_numeric($value)) {
             return null;
         }
-        if (preg_match('/^([+-]?)(\d+)(?:\.(\d*))?$/D', trim($value), $match) !== 1) {
-            $value = sprintf('%.7F', (float) $value);
-            preg_match('/^([+-]?)(\d+)(?:\.(\d*))?$/D', $value, $match);
+        $plain = '/^([+-]?)(\d+)(?:\.(\d*))?$/D';
+        if (preg_match($plain, trim($value), $match) !== 1) {
+            // An exponent form ("1.0E-7"); 1e999 is numeric text but not a finite number.
+            if (! is_finite((float) $value) || preg_match($plain, sprintf('%.7F', (float) $value), $match) !== 1) {
+                return null;
+            }
         }
         if (strlen($match[3] ?? '') > 7) {
             // More precision than the field accepts (float columns, decimal(x,9)): round half away from zero.
-            preg_match('/^([+-]?)(\d+)(?:\.(\d*))?$/D', number_format((float) $value, 7, '.', ''), $match);
+            if (preg_match($plain, number_format((float) $value, 7, '.', ''), $match) !== 1) {
+                return null;
+            }
         }
         $whole = ltrim($match[2], '0') ?: '0';
         $fraction = rtrim($match[3] ?? '', '0');
