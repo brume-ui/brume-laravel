@@ -122,6 +122,8 @@ class GridShowcaseController extends Resource
 
     protected function form(Form $form): void
     {
+        // Needed by the Markdown image upload (its stored directory is brume/{formId}/markdown).
+        $form->id('grid-showcase');
         $form->tabs()->viewUrl(fn (ShowcaseItem $item) => route('brume.grid-showcase.index', ['q' => $item->sku], false))
             ->after(['list', 'edit', 'create', 'view']);
         $form->section('基本資料', function (Form $form) {
@@ -182,6 +184,10 @@ class GridShowcaseController extends Resource
                 $form->text('internal_code', '內部代碼')->maxLength(8);
                 $form->number('warranty_months', '保固月數')->min(0)->max(60);
             })->collapsed();
+        });
+        $form->section('Markdown 與地圖', function (Form $form) {
+            $form->markdown('description_md', '商品介紹')->images()->height(280)->help('支援 GFM 表格與待辦清單；網頁中的 HTML 一律當成文字顯示。');
+            $form->map('store', '門市位置', 'store_lat', 'store_lng')->help('點選地圖、拖曳標記、搜尋地名或直接輸入座標。');
         });
         $form->section('其他', function (Form $form) {
             $form->email('contact_email', '聯絡信箱');

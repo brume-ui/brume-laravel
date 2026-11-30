@@ -2,8 +2,10 @@
 
 namespace Workbench\App\Providers;
 
+use Brume\Map\Geocoder;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\ServiceProvider;
+use Workbench\App\Support\FakeGeocoder;
 
 use function Orchestra\Testbench\workbench_path;
 
@@ -29,12 +31,18 @@ class WorkbenchServiceProvider extends ServiceProvider
         // `serve` only hands an allow-list of env vars to the PHP server it starts.
         ServeCommand::$passthroughVariables[] = 'WORKBENCH_EMPTY_LIST';
         ServeCommand::$passthroughVariables[] = 'WORKBENCH_FRONTEND';
+        ServeCommand::$passthroughVariables[] = 'BRUME_FAKE_GEOCODER';
     }
 
     public function boot(): void
     {
         if ($this->app->runningUnitTests()) {
             return;
+        }
+
+        // e2e only (e2e/serve.sh sets it, `composer serve` does not): fixed search results, no Nominatim.
+        if (getenv('BRUME_FAKE_GEOCODER') === '1') {
+            $this->app->bind(Geocoder::class, FakeGeocoder::class);
         }
 
         // 驗證碼示範: a one-character alphabet makes the answer fixed (7777), so the demo and the e2e

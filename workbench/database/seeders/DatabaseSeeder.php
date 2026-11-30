@@ -142,6 +142,36 @@ class DatabaseSeeder extends Seeder
         foreach ($structural as $index => $values) {
             ShowcaseItem::query()->findOrFail($ids[$index])->forceFill($values)->save(); // through the model: the JSON casts
         }
+
+        // Markdown text and map points on the same three items: a full document, a short one and none;
+        // two points (the first with trailing zeros, as a decimal(10,7) column returns them) and none.
+        $markdown = [
+            [
+                'description_md' => implode("\n", [
+                    '## 霧島手作馬克杯',
+                    '',
+                    '每只杯子都由師傅**手工拉坯**、施釉後以 1250 度高溫燒製，*每一只的紋理都略有不同*。',
+                    '',
+                    '| 容量 | 重量 | 適用 |',
+                    '| --- | --- | --- |',
+                    '| 350 毫升 | 320 公克 | 微波、洗碗機 |',
+                    '',
+                    '出貨前檢查：',
+                    '',
+                    '- [x] 外觀檢查',
+                    '- [x] 容量測試',
+                    '- [ ] 禮盒包裝（需另購）',
+                    '',
+                    '更多保養方式請見 https://example.test/care 。~~舊款釉色已停產~~',
+                ]),
+                'store_lat' => '25.0339000', 'store_lng' => '121.5645000',
+            ],
+            ['description_md' => "亞麻桌巾，**天然纖維**，可機洗。\n", 'store_lat' => '22.6273000', 'store_lng' => '120.3014000'],
+            ['description_md' => null, 'store_lat' => null, 'store_lng' => null],
+        ];
+        foreach ($markdown as $index => $values) {
+            ShowcaseItem::query()->whereKey($ids[$index])->update($values);
+        }
     }
 
     /**

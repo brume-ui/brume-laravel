@@ -26,4 +26,7 @@ rm -rf vendor/orchestra/testbench-core/laravel/storage/framework/cache/data/*
 # `php -d` flags; an extra ini scan dir does reach it. The leading ':' keeps the default dir.
 export PHP_INI_SCAN_DIR=":$(pwd)/e2e"
 
+# The map search answers from the workbench's fixed list; no test may reach Nominatim.
+export BRUME_FAKE_GEOCODER=1
+
 exec "${testbench[@]}" serve --host=127.0.0.1 --port="${E2E_PORT:-8100}" --no-reload

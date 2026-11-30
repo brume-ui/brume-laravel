@@ -1,6 +1,7 @@
 <?php
 
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Map\Geocoder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -9,6 +10,7 @@ use Workbench\App\Http\Controllers\OrderController;
 use Workbench\App\Models\Order;
 use Workbench\App\Models\ShowcaseItem;
 use Workbench\App\Providers\WorkbenchServiceProvider;
+use Workbench\App\Support\FakeGeocoder;
 
 beforeEach(function () {
     $this->actingAs(brumeUser(), 'brume');
@@ -69,9 +71,9 @@ it('offers cancellation in the reloaded quick-created row and persists its valid
         ->and($cancelled['_meta']['actions'])->not->toContain('cancel');
 });
 
-it('serves the six showcase sections and protects featured names and hidden passwords', function () {
+it('serves the seven showcase sections and protects featured names and hidden passwords', function () {
     $create = $this->getJson('/admin/grid-showcase/create', ['X-Brume-Form' => '1'])->assertOk()->assertJsonPath('page.presentation', 'page');
-    expect(array_column($create->json('page.form.nodes'), 'title'))->toBe(['基本資料', '銷售', '媒體', '其他欄位', '結構型欄位', '其他']);
+    expect(array_column($create->json('page.form.nodes'), 'title'))->toBe(['基本資料', '銷售', '媒體', '其他欄位', '結構型欄位', 'Markdown 與地圖', '其他']);
     $item = ShowcaseItem::factory()->create(['is_featured' => true, 'secret_note' => 'hidden secret']);
     $edit = $this->getJson("/admin/grid-showcase/{$item->id}/edit", ['X-Brume-Form' => '1'])->assertOk()->assertJsonPath('page.values.secret_note', '');
     expect($edit->getContent())->not->toContain('hidden secret');
@@ -179,4 +181,37 @@ it('starts required numeric create fields empty while retaining stored zeros on 
     expect((float) $edit->json('page.values.price'))->toBe(0.0)
         ->and($edit->json('page.values.stock'))->toBe(0)
         ->and((float) $edit->json('page.values.rating'))->toBe(0.0);
+});
+
+it('saves the showcase Markdown text and map point, and an untouched save leaves the row alone', function () {
+    $item = ShowcaseItem::factory()->create(['is_featured' => false, 'description_md' => "## 標題\n\n- [x] 項目", 'store_lat' => '25.0339000', 'store_lng' => '121.5645000']);
+    $item->forceFill(['updated_at' => '2026-01-01 00:00:00'])->saveQuietly();
+    $edit = $this->getJson("/admin/grid-showcase/{$item->id}/edit", ['X-Brume-Form' => '1'])->assertOk();
+    expect($edit->json('page.values.description_md'))->toBe("## 標題\n\n- [x] 項目")
+        ->and($edit->json('page.values.store'))->toBe(['lat' => '25.0339', 'lng' => '121.5645']);
+    $types = collect($edit->json('page.form.nodes'))->firstWhere('title', 'Markdown 與地圖')['children'];
+    expect(array_column(array_column($types, 'field'), 'type'))->toBe(['markdown', 'map'])
+        ->and($types[0]['field']['images']['maxSize'])->toBeInt();
+
+    $values = $edit->json('page.values');
+    $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => $values])->assertOk();
+    expect($item->fresh()->updated_at->format('Y-m-d H:i:s'))->toBe('2026-01-01 00:00:00');
+
+    $changed = array_replace($values, ['description_md' => "第一行\r\n第二行  ", 'store' => ['lat' => '+25.060', 'lng' => '121.50']]);
+    $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => $changed])->assertOk();
+    expect($item->fresh()->description_md)->toBe("第一行\n第二行  ")
+        ->and((float) $item->fresh()->store_lat)->toBe(25.06)->and((float) $item->fresh()->store_lng)->toBe(121.5);
+
+    $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => array_replace($values, ['description_md' => " \n ", 'store' => ['lat' => '', 'lng' => '']])])->assertOk();
+    expect($item->fresh()->description_md)->toBeNull()->and($item->fresh()->store_lat)->toBeNull();
+    $this->putJson("/admin/grid-showcase/{$item->id}", ['values' => array_replace($values, ['store' => ['lat' => '91', 'lng' => '']])])
+        ->assertUnprocessable()->assertJsonValidationErrors(['store.lat', 'store.lng']);
+});
+
+it('answers the workbench geocode search from the fixed list when the fake geocoder is bound', function () {
+    $this->app->bind(Geocoder::class, FakeGeocoder::class);
+    $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => '車站']))->assertOk()->assertJsonCount(3, 'results')->assertJsonPath('results.0.lat', '25.0478');
+    $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => '查無此地']))->assertOk()->assertJsonCount(0, 'results');
+    $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => '太頻繁']))->assertStatus(429);
+    $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => '上游故障']))->assertStatus(502);
 });
