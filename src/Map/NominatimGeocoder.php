@@ -71,8 +71,7 @@ class NominatimGeocoder implements Geocoder
             if (! is_string($label) || $label === '' || $lat === null || $lng === null || ! self::within($lat, 90) || ! self::within($lng, 180)) {
                 continue;
             }
-            // The same text the coordinate inputs hold: at most 7 fraction digits, no trailing zeros.
-            $results[] = ['label' => $label, 'lat' => self::round($lat), 'lng' => self::round($lng)];
+            $results[] = ['label' => $label, 'lat' => $lat, 'lng' => $lng];
             if (count($results) === self::LIMIT) {
                 break;
             }
@@ -84,11 +83,6 @@ class NominatimGeocoder implements Geocoder
     private static function within(string $value, int $limit): bool
     {
         return Range::compare($value, (string) $limit) <= 0 && Range::compare($value, (string) -$limit) >= 0;
-    }
-
-    private static function round(string $value): string
-    {
-        return Map::format(number_format((float) $value, 7, '.', '')) ?? $value;
     }
 
     private function countryCodes(): ?string
@@ -103,7 +97,7 @@ class NominatimGeocoder implements Geocoder
     {
         return config('brume.map.geocoder.'.$key, [
             'url' => 'https://nominatim.openstreetmap.org/search',
-            'user_agent' => 'Brume admin panel',
+            'user_agent' => 'Brume admin panel ('.config('app.url').')',
             'country_codes' => null,
             'timeout' => 5,
             'cache_ttl' => 86400,

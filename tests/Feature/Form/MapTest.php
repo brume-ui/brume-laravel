@@ -37,12 +37,12 @@ class MapStop extends Model
     public $timestamps = false;
 }
 
-function mapForm(?MapPlace $record = null): Form
+function mapFieldTestForm(?MapPlace $record = null): Form
 {
     return Form::make(MapPlace::class)->id('places')->forRecord($record)->submitTo('put', '/places')->urls(fn ($r) => ['edit' => '/places/'.$r->id]);
 }
 
-function mapErrors(Form $form, array|object|null $values): array
+function mapFieldTestErrors(Form $form, array|object|null $values): array
 {
     try {
         FormValidator::validate($form, $values);
@@ -53,12 +53,12 @@ function mapErrors(Form $form, array|object|null $values): array
     return [];
 }
 
-function mapSave(Form $form, ?Model $record, array $values): array
+function mapFieldTestSave(Form $form, ?Model $record, array $values): array
 {
     return (new FormSaver)->save($form, $record, Request::create('/', 'PUT', ['values' => $values]));
 }
 
-function mapPoint(?Form $form = null, bool $required = false): Form
+function mapFieldTestPoint(?Form $form = null, bool $required = false): Form
 {
     $form ??= Form::make(MapPlace::class);
     $field = $form->map('spot', 'Spot', 'lat', 'lng');
@@ -70,7 +70,7 @@ function mapPoint(?Form $form = null, bool $required = false): Form
 // Schema
 
 it('serializes the default leaflet map and validates against the vendored schema', function () {
-    $form = mapForm();
+    $form = mapFieldTestForm();
     $form->map('spot', 'Spot', 'lat', 'lng');
     $page = ['schemaVersion' => '0.4.0', 'page' => $form->toSchema(Request::create('/'))];
     expect(JsonSchema::errors($page, 'PageEnvelope'))->toBe([]);
@@ -84,7 +84,7 @@ it('serializes the default leaflet map and validates against the vendored schema
 });
 
 it('applies the declared options and omits the search without it', function () {
-    $form = mapForm();
+    $form = mapFieldTestForm();
     $form->map('spot', 'Spot', 'lat', 'lng')->height(400)->zoom(12)->center(24.5, 120.25)->withoutSearch();
     $page = ['schemaVersion' => '0.4.0', 'page' => $form->toSchema(Request::create('/'))];
     expect(JsonSchema::errors($page, 'PageEnvelope'))->toBe([]);
@@ -95,7 +95,7 @@ it('applies the declared options and omits the search without it', function () {
 
 it('emits the google provider with its key and no tiles or search', function () {
     config(['brume.map.google.key' => 'AIza-test', 'brume.map.google.map_id' => 'abc123']);
-    $form = mapForm();
+    $form = mapFieldTestForm();
     $form->map('spot', 'Spot', 'lat', 'lng')->provider('google');
     $page = ['schemaVersion' => '0.4.0', 'page' => $form->toSchema(Request::create('/'))];
     expect(JsonSchema::errors($page, 'PageEnvelope'))->toBe([]);
@@ -103,12 +103,12 @@ it('emits the google provider with its key and no tiles or search', function () 
     expect($field)->toMatchArray(['provider' => 'google', 'google' => ['key' => 'AIza-test', 'mapId' => 'abc123']])
         ->and($field)->not->toHaveKeys(['tiles', 'search']);
     config(['brume.map.google.map_id' => null]);
-    expect(mapForm()->map('s', 'S', 'lat', 'lng')->provider('google')->toSchema(null)['google'])->toBe(['key' => 'AIza-test']);
+    expect(mapFieldTestForm()->map('s', 'S', 'lat', 'lng')->provider('google')->toSchema(null)['google'])->toBe(['key' => 'AIza-test']);
 });
 
 it('takes the provider from the config and refuses google without a key when the schema is built', function () {
     config(['brume.map.provider' => 'google', 'brume.map.google.key' => null]);
-    $form = mapForm();
+    $form = mapFieldTestForm();
     $form->map('spot', 'Spot', 'lat', 'lng');
     expect(fn () => $form->toSchema(Request::create('/')))->toThrow(InvalidArgumentException::class, 'google');
     config(['brume.map.google.key' => '']);
@@ -152,7 +152,7 @@ it('rejects colliding columns, plain contexts and table repeater columns', funct
 // Validation
 
 it('validates each bound on its own, on the right path', function (mixed $value, array $keys) {
-    expect(array_keys(mapErrors(mapPoint(), ['spot' => $value])))->toBe($keys, json_encode($value));
+    expect(array_keys(mapFieldTestErrors(mapFieldTestPoint(), ['spot' => $value])))->toBe($keys, json_encode($value));
 })->with([
     [null, []], [[], []], [(object) [], []], [['lat' => null, 'lng' => null], []], [['lat' => '', 'lng' => ''], []], [['lat' => ' ', 'lng' => "\u{3000}"], []],
     [['lat' => '25.0339', 'lng' => '121.5645'], []], [['lat' => '+25', 'lng' => '-0'], []], [['lat' => '25.0', 'lng' => '121.1234567'], []],
@@ -168,25 +168,25 @@ it('validates each bound on its own, on the right path', function (mixed $value,
 ]);
 
 it('treats a required point with no bound as missing, with one error on the field', function (mixed $value, array $keys) {
-    expect(array_keys(mapErrors(mapPoint(required: true), ['spot' => $value])))->toBe($keys, json_encode($value));
+    expect(array_keys(mapFieldTestErrors(mapFieldTestPoint(required: true), ['spot' => $value])))->toBe($keys, json_encode($value));
 })->with([
     [null, ['spot']], [[], ['spot']], [(object) [], ['spot']], [['lat' => '', 'lng' => ''], ['spot']], [['lat' => null, 'lng' => ' '], ['spot']],
     [['lat' => '1', 'lng' => '2'], []], [['lat' => '1'], ['spot.lng']], [['lat' => '91', 'lng' => ''], ['spot.lat', 'spot.lng']], ['', ['spot']],
 ]);
 
 it('validates a missing key only when the field is required', function () {
-    expect(mapErrors(mapPoint(), []))->toBe([])->and(array_keys(mapErrors(mapPoint(required: true), [])))->toBe(['spot']);
+    expect(mapFieldTestErrors(mapFieldTestPoint(), []))->toBe([])->and(array_keys(mapFieldTestErrors(mapFieldTestPoint(required: true), [])))->toBe(['spot']);
 });
 
 it('uses the translated messages on the bound', function () {
-    $errors = mapErrors(mapPoint(), ['spot' => ['lat' => '91', 'lng' => '']]);
+    $errors = mapFieldTestErrors(mapFieldTestPoint(), ['spot' => ['lat' => '91', 'lng' => '']]);
     expect($errors['spot.lat'])->toBe([__('brume::form.map_lat_range')])->and($errors['spot.lng'])->toBe([__('brume::form.map_lng_required')]);
-    expect(mapErrors(mapPoint(), ['spot' => ['lat' => 'x', 'lng' => '1']])['spot.lat'])->toBe([__('brume::form.map_syntax')])
-        ->and(mapErrors(mapPoint(), ['spot' => 'x'])['spot'])->toBe(['Spot is invalid.']);
+    expect(mapFieldTestErrors(mapFieldTestPoint(), ['spot' => ['lat' => 'x', 'lng' => '1']])['spot.lat'])->toBe([__('brume::form.map_syntax')])
+        ->and(mapFieldTestErrors(mapFieldTestPoint(), ['spot' => 'x'])['spot'])->toBe(['Spot is invalid.']);
 });
 
 it('puts a required rule with the client message on the schema', function () {
-    $rules = mapPoint(required: true)->fields()['spot']->toSchema(null)['rules'];
+    $rules = mapFieldTestPoint(required: true)->fields()['spot']->toSchema(null)['rules'];
     expect($rules)->toHaveCount(1)->and($rules[0]['rule'])->toBe('required');
 });
 
@@ -194,34 +194,34 @@ it('puts a required rule with the client message on the schema', function () {
 
 it('stores both bounds as decimals and reads them without trailing zeros', function () {
     $place = MapPlace::create();
-    $form = mapPoint(mapForm($place));
-    mapSave($form, $place, ['spot' => ['lat' => '+25.0339000', 'lng' => '121.5645']]);
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
+    mapFieldTestSave($form, $place, ['spot' => ['lat' => '+25.0339000', 'lng' => '121.5645']]);
     $fresh = $place->fresh();
     expect((float) $fresh->lat)->toBe(25.0339)->and((float) $fresh->lng)->toBe(121.5645);
-    $form = mapPoint(mapForm($fresh));
+    $form = mapFieldTestPoint(mapFieldTestForm($fresh));
     expect($form->toSchema(Request::create('/'))['values']['spot'])->toBe(['lat' => '25.0339', 'lng' => '121.5645']);
-    mapSave($form, $fresh, ['spot' => ['lat' => '-0', 'lng' => '007.50']]);
+    mapFieldTestSave($form, $fresh, ['spot' => ['lat' => '-0', 'lng' => '007.50']]);
     expect($form->toSchema(Request::create('/'))['values']['spot'])->toBe(['lat' => '0', 'lng' => '7.5']);
 });
 
 it('clears both columns for an empty point', function (mixed $empty) {
     $place = MapPlace::create(['lat' => '25.0339000', 'lng' => '121.5645000']);
-    $form = mapPoint(mapForm($place));
-    mapSave($form, $place, ['spot' => $empty]);
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
+    mapFieldTestSave($form, $place, ['spot' => $empty]);
     expect($place->fresh()->only(['lat', 'lng']))->toEqual(['lat' => null, 'lng' => null]);
 })->with([[null], [[]], [(object) []], [['lat' => ' ', 'lng' => '']]]);
 
 it('writes nothing when validation fails', function (array $value) {
     $place = MapPlace::create(['lat' => '10.0000000', 'lng' => '20.0000000']);
-    $form = mapPoint(mapForm($place));
-    expect(fn () => mapSave($form, $place, ['spot' => $value]))->toThrow(ValidationException::class);
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
+    expect(fn () => mapFieldTestSave($form, $place, ['spot' => $value]))->toThrow(ValidationException::class);
     expect($place->fresh()->only(['lat', 'lng']))->toEqual(['lat' => '10.0000000', 'lng' => '20.0000000']);
 })->with([[['lat' => '91', 'lng' => '1']], [['lat' => '25.03', 'lng' => '']], [['lat' => '1e2', 'lng' => '1']], [['lat' => 5, 'lng' => '1']]]);
 
 it('does not dirty the model when an unchanged point is saved', function (string $stored, array $submitted) {
     $place = MapPlace::create(['lat' => $stored, 'lng' => '121.5645000']);
     $place = $place->fresh();
-    $form = mapPoint(mapForm($place));
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
     $field = $form->fields()['spot'];
     $field->fill($place, $submitted);
     expect($place->isDirty())->toBeFalse()->and($place->getDirty())->toBe([]);
@@ -236,10 +236,10 @@ it('leaves updated_at alone for an untouched point and updates it for a change',
     $place = MapPlace::create(['lat' => '25.0339000', 'lng' => '121.5645000']);
     DB::table('map_places')->where('id', $place->id)->update(['updated_at' => '2020-01-01 00:00:00']);
     $place = $place->fresh();
-    $form = mapPoint(mapForm($place));
-    mapSave($form, $place, ['spot' => ['lat' => '25.0339', 'lng' => '121.5645']]);
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
+    mapFieldTestSave($form, $place, ['spot' => ['lat' => '25.0339', 'lng' => '121.5645']]);
     expect(DB::table('map_places')->where('id', $place->id)->value('updated_at'))->toBe('2020-01-01 00:00:00');
-    mapSave($form, $place->fresh(), ['spot' => ['lat' => '25.0340', 'lng' => '121.5645']]);
+    mapFieldTestSave($form, $place->fresh(), ['spot' => ['lat' => '25.0340', 'lng' => '121.5645']]);
     expect(DB::table('map_places')->where('id', $place->id)->value('updated_at'))->not->toBe('2020-01-01 00:00:00');
 });
 
@@ -247,12 +247,12 @@ it('formats coordinates from any stored form', function (mixed $input, ?string $
     expect(Map::format($input))->toBe($expected);
 })->with([
     ['25.0339000', '25.0339'], [25.0339, '25.0339'], [25, '25'], [-0.0, '0'], ['-0.00', '0'], ['+5', '5'], ['007', '7'], ['100.0', '100'], ['0.1234567', '0.1234567'],
-    [1.0E-7, '0.0000001'], ['1.0E-7', '0.0000001'], [null, null], ['', null], ['abc', null], [[], null], [NAN, null], ['25.03390001', '25.03390001'],
+    [1.0E-7, '0.0000001'], ['1.0E-7', '0.0000001'], [null, null], ['', null], ['abc', null], [[], null], [NAN, null], ['25.03390001', '25.0339'], ['25.03390005', '25.0339001'], ['-25.123456789', '-25.1234568'], [25.123456789012, '25.1234568'], ['-0.00000001', '0'], ['180.00000004', '180'],
 ]);
 
 it('keeps two points of one record apart and reads a model that hides a column as empty', function () {
     $place = MapPlace::create(['lat' => '1.5', 'lng' => '2.5', 'lat2' => '3.5', 'lng2' => '4.5']);
-    $form = mapForm($place);
+    $form = mapFieldTestForm($place);
     $form->map('a', 'A', 'lat', 'lng');
     $form->map('b', 'B', 'lat2', 'lng2');
     expect($form->toSchema(Request::create('/'))['values'])->toBe(['a' => ['lat' => '1.5', 'lng' => '2.5'], 'b' => ['lat' => '3.5', 'lng' => '4.5']]);
@@ -262,35 +262,35 @@ it('keeps two points of one record apart and reads a model that hides a column a
 
 it('honours custom value and save callbacks', function () {
     $place = MapPlace::create();
-    $form = mapForm($place);
+    $form = mapFieldTestForm($place);
     $saved = [];
     $form->map('spot', 'Spot', 'lat', 'lng')->value(fn () => ['lat' => '9.50', 'lng' => '8'])->saveUsing(function ($record, $value) use (&$saved) {
         $saved[] = $value;
     });
     expect($form->toSchema(Request::create('/'))['values']['spot'])->toBe(['lat' => '9.5', 'lng' => '8']);
-    mapSave($form, $place, ['spot' => ['lat' => '1', 'lng' => '2']]);
+    mapFieldTestSave($form, $place, ['spot' => ['lat' => '1', 'lng' => '2']]);
     expect($saved)->toBe([['lat' => '1', 'lng' => '2']]);
 });
 
 it('saves points inside json repeater rows', function () {
     $place = MapPlace::create();
     $declare = fn (Form $form) => $form->repeater('blocks', 'Blocks', fn (Form $row) => $row->map('spot', 'Spot', 'plat', 'plng'));
-    $form = mapForm($place);
+    $form = mapFieldTestForm($place);
     $declare($form);
-    mapSave($form, $place, ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => ['lat' => '+25.50', 'lng' => '121']]]]);
+    mapFieldTestSave($form, $place, ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => ['lat' => '+25.50', 'lng' => '121']]]]);
     expect($place->fresh()->blocks[0])->toMatchArray(['plat' => '25.5', 'plng' => '121']);
-    $form = mapForm($place->fresh());
+    $form = mapFieldTestForm($place->fresh());
     $declare($form);
     expect($form->toSchema(Request::create('/'))['values']['blocks'][0]['spot'])->toBe(['lat' => '25.5', 'lng' => '121']);
     $schemaRow = $form->toSchema(Request::create('/'))['form']['nodes'][0]['field']['nodes'][0]['field'];
     expect($schemaRow['defaultValue'])->toBe(['lat' => null, 'lng' => null]);
     try {
-        mapSave($form, $place->fresh(), ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => ['lat' => '91', 'lng' => '']]]]);
+        mapFieldTestSave($form, $place->fresh(), ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => ['lat' => '91', 'lng' => '']]]]);
         test()->fail('Expected validation failure');
     } catch (ValidationException $e) {
         expect(array_keys($e->errors()))->toBe(['blocks.0.spot.lat', 'blocks.0.spot.lng']);
     }
-    mapSave($form, $place->fresh(), ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => null]]]);
+    mapFieldTestSave($form, $place->fresh(), ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => null]]]);
     expect($place->fresh()->blocks[0])->toMatchArray(['plat' => null, 'plng' => null]);
 });
 
@@ -298,16 +298,16 @@ it('saves points inside relation rows', function () {
     $place = MapPlace::create();
     $stop = $place->stops()->create(['lat' => '1.0000000', 'lng' => '2.0000000']);
     $declare = fn (Form $form) => $form->repeater('stops', 'Stops', fn (Form $row) => $row->map('spot', 'Spot', 'lat', 'lng'))->relation('stops');
-    $form = mapForm($place);
+    $form = mapFieldTestForm($place);
     $declare($form);
-    mapSave($form, $place, ['stops' => [
+    mapFieldTestSave($form, $place, ['stops' => [
         ['_brume' => ['key' => 'record:'.$stop->id, 'id' => (string) $stop->id], 'spot' => ['lat' => '1', 'lng' => '2']],
         ['_brume' => ['key' => 'new'], 'spot' => ['lat' => '-33.8688', 'lng' => '151.2093']],
     ]]);
     $rows = $place->stops()->orderBy('id')->get();
     expect((float) $rows[1]->lat)->toBe(-33.8688)->and($rows[0]->only(['lat', 'lng']))->toEqual(['lat' => '1.0000000', 'lng' => '2.0000000']);
     try {
-        mapSave($form, $place->fresh(), ['stops' => [['_brume' => ['key' => 'new'], 'spot' => ['lat' => '95', 'lng' => '1']]]]);
+        mapFieldTestSave($form, $place->fresh(), ['stops' => [['_brume' => ['key' => 'new'], 'spot' => ['lat' => '95', 'lng' => '1']]]]);
         test()->fail('Expected validation failure');
     } catch (ValidationException $e) {
         expect(array_keys($e->errors()))->toBe(['stops.0.spot.lat']);
@@ -333,4 +333,18 @@ it('is long and rejected where plain fields are required', function () {
     expect(fn () => Grid::make(CellItem::class)->quickCreate($fields)->quickForm())->toThrow(InvalidArgumentException::class)
         ->and(fn () => Action::make('bad', 'Bad')->form($fields))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Form::make(MapPlace::class)->image('cover')->extra($fields))->toThrow(InvalidArgumentException::class);
+});
+
+it('rounds a stored value with more than 7 fraction digits, validates it back and keeps the model clean', function () {
+    $place = MapPlace::create();
+    DB::table('map_places')->where('id', $place->id)->update(['lat' => 25.03390001234, 'lng' => 121.56449999999]);
+    $place = $place->fresh();
+    $form = mapFieldTestPoint(mapFieldTestForm($place));
+    $read = $form->toSchema(Request::create('/'))['values']['spot'];
+    expect($read)->toBe(['lat' => '25.0339', 'lng' => '121.5645'])
+        ->and(mapFieldTestErrors($form, ['spot' => $read]))->toBe([]);
+    $form->fields()['spot']->fill($place, $read);
+    expect($place->getDirty())->toBe([]);
+    mapFieldTestSave($form, $place, ['spot' => $read]);
+    expect($place->fresh()->updated_at)->toEqual($place->updated_at);
 });

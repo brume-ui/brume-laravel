@@ -224,7 +224,7 @@ class Map extends Field
         }
     }
 
-    /** A coordinate as plain decimal text with no `+` and no trailing fraction zeros; null when it is not a number. */
+    /** A coordinate as plain decimal text with no `+`, at most 7 fraction digits (rounded) and no trailing fraction zeros; null when it is not a number. */
     public static function format(mixed $value): ?string
     {
         if (is_float($value) || is_int($value)) {
@@ -236,6 +236,10 @@ class Map extends Field
         if (preg_match('/^([+-]?)(\d+)(?:\.(\d*))?$/D', trim($value), $match) !== 1) {
             $value = sprintf('%.7F', (float) $value);
             preg_match('/^([+-]?)(\d+)(?:\.(\d*))?$/D', $value, $match);
+        }
+        if (strlen($match[3] ?? '') > 7) {
+            // More precision than the field accepts (float columns, decimal(x,9)): round half away from zero.
+            preg_match('/^([+-]?)(\d+)(?:\.(\d*))?$/D', number_format((float) $value, 7, '.', ''), $match);
         }
         $whole = ltrim($match[2], '0') ?: '0';
         $fraction = rtrim($match[3] ?? '', '0');

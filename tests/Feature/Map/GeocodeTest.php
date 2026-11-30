@@ -9,9 +9,9 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
-const NOMINATIM = 'https://nominatim.openstreetmap.org/search*';
+const GEOCODE_TEST_NOMINATIM = 'https://nominatim.openstreetmap.org/search*';
 
-function nominatimRows(int $count = 1): array
+function geocodeTestRows(int $count = 1): array
 {
     return array_map(fn (int $i) => ['display_name' => "Place $i, Taipei", 'lat' => '25.0339000', 'lon' => '121.5645000'], range(1, $count));
 }
@@ -23,7 +23,7 @@ beforeEach(function () {
 });
 
 it('sends an identified, limited search and maps the places the way the field writes them', function () {
-    Http::fake([NOMINATIM => Http::response([
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response([
         ['display_name' => 'Taipei 101', 'lat' => '25.0339639', 'lon' => '121.5644722'],
         ['display_name' => 'Round', 'lat' => '25.03390001', 'lon' => '+121.5000000'],
         ['display_name' => 'Off the map', 'lat' => '91', 'lon' => '1'],
@@ -51,7 +51,7 @@ it('sends an identified, limited search and maps the places the way the field wr
 });
 
 it('sends the language of the locale and the optional country codes', function () {
-    Http::fake([NOMINATIM => Http::response([])]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response([])]);
     config(['brume.map.geocoder.country_codes' => ['TW', ' jp']]);
     app()->setLocale('en');
     app(Geocoder::class)->search('Osaka', 'en');
@@ -63,7 +63,7 @@ it('sends the language of the locale and the optional country codes', function (
 });
 
 it('returns at most five places and an empty list is a valid answer', function () {
-    Http::fake([NOMINATIM => Http::sequence()->push(nominatimRows(8))->push([])]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::sequence()->push(geocodeTestRows(8))->push([])]);
     $this->actingAs(brumeUser(), 'brume');
     $this->getJson('/admin/_brume/geocode?q=Cafe')->assertOk()->assertJsonCount(5, 'results');
     $this->travel(2)->seconds();
@@ -71,7 +71,7 @@ it('returns at most five places and an empty list is a valid answer', function (
 });
 
 it('caches by the normalised query and locale, so a repeat makes no second request', function () {
-    Http::fake([NOMINATIM => Http::response(nominatimRows())]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response(geocodeTestRows())]);
     $geocoder = app(Geocoder::class);
     $first = $geocoder->search('Taipei Main Station', 'zh_TW');
     expect($geocoder->search('  taipei   MAIN station ', 'zh_TW'))->toBe($first);
@@ -82,7 +82,7 @@ it('caches by the normalised query and locale, so a repeat makes no second reque
 });
 
 it('does not cache a failure', function () {
-    Http::fake([NOMINATIM => Http::sequence()->push('', 500)->push(nominatimRows())]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::sequence()->push('', 500)->push(geocodeTestRows())]);
     $geocoder = app(Geocoder::class);
     expect(fn () => $geocoder->search('Taipei', 'en'))->toThrow(GeocodeFailed::class);
     $this->travel(2)->seconds();
@@ -90,7 +90,7 @@ it('does not cache a failure', function () {
 });
 
 it('makes at most one outbound request per second for the whole application and answers 429', function () {
-    Http::fake([NOMINATIM => Http::response(nominatimRows())]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response(geocodeTestRows())]);
     $this->actingAs(brumeUser(), 'brume');
     $this->getJson('/admin/_brume/geocode?q=First')->assertOk();
     $limited = $this->getJson('/admin/_brume/geocode?q=Second');
@@ -104,7 +104,7 @@ it('makes at most one outbound request per second for the whole application and 
 });
 
 it('answers 502 when the upstream fails, however it fails', function (Closure $fake) {
-    Http::fake([NOMINATIM => $fake]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => $fake]);
     $this->actingAs(brumeUser(), 'brume');
     $this->getJson('/admin/_brume/geocode?q=Taipei')->assertStatus(502)->assertJsonStructure(['message']);
 })->with([
@@ -133,7 +133,7 @@ it('answers 422 for a bad query without calling the service', function (string $
 ]);
 
 it('accepts the length limits in characters, not bytes', function () {
-    Http::fake([NOMINATIM => Http::response([])]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response([])]);
     $this->actingAs(brumeUser(), 'brume');
     $this->getJson('/admin/_brume/geocode?q='.rawurlencode('台北'))->assertOk();
     $this->travel(2)->seconds();
@@ -150,7 +150,7 @@ it('sits behind the admin login', function () {
 });
 
 it('is throttled to 30 requests a minute per client', function () {
-    Http::fake([NOMINATIM => Http::response([])]);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response([])]);
     $this->actingAs(brumeUser(), 'brume');
     foreach (range(1, 30) as $i) {
         $this->getJson('/admin/_brume/geocode?q=a')->assertStatus(422);
@@ -188,3 +188,26 @@ it('answers 502 and reports an unexpected host geocoder error', function () {
 it('binds the Nominatim geocoder by default', function () {
     expect(app(Geocoder::class))->toBeInstanceOf(NominatimGeocoder::class);
 });
+
+it('identifies the application in the User-Agent when the host config has no geocoder key', function () {
+    config(['brume.map' => ['provider' => 'leaflet'], 'app.url' => 'https://admin.example.test']);
+    Http::fake([GEOCODE_TEST_NOMINATIM => Http::response([])]);
+    app(Geocoder::class)->search('Taipei', 'en');
+    Http::assertSent(fn (Request $request) => $request->header('User-Agent') === ['Brume admin panel (https://admin.example.test)']
+        && str_starts_with($request->url(), 'https://nominatim.openstreetmap.org/search?'));
+});
+
+it('marks every geocode answer as private and not storable', function (string $uri, int $status) {
+    Http::fake([GEOCODE_TEST_NOMINATIM => $status === 502 ? Http::response('', 500) : Http::response([])]);
+    $this->actingAs(brumeUser(), 'brume');
+    if ($status === 429) {
+        $this->getJson('/admin/_brume/geocode?q=First')->assertOk();
+    }
+    $response = $this->getJson($uri)->assertStatus($status);
+    expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+})->with([
+    'ok' => ['/admin/_brume/geocode?q=Taipei', 200],
+    'bad query' => ['/admin/_brume/geocode?q=a', 422],
+    'throttled' => ['/admin/_brume/geocode?q=Second', 429],
+    'upstream failure' => ['/admin/_brume/geocode?q=Taipei', 502],
+]);
