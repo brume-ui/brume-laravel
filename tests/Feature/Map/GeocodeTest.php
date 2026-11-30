@@ -211,3 +211,42 @@ it('marks every geocode answer as private and not storable', function (string $u
     'throttled' => ['/admin/_brume/geocode?q=Second', 429],
     'upstream failure' => ['/admin/_brume/geocode?q=Taipei', 502],
 ]);
+
+it('skips malformed rows from a host geocoder instead of failing, and caps labels at 200 characters', function () {
+    $this->actingAs(brumeUser(), 'brume');
+    app()->bind(Geocoder::class, fn () => new class implements Geocoder
+    {
+        public function search(string $query, string $locale): array
+        {
+            return [
+                ['lat' => '25', 'lng' => '121'],
+                ['label' => '', 'lat' => '25', 'lng' => '121'],
+                ['label' => ['x'], 'lat' => '25', 'lng' => '121'],
+                ['label' => 'no coordinates'],
+                ['label' => 'text coordinates', 'lat' => 'north', 'lng' => '121'],
+                ['label' => 'out of range', 'lat' => '91', 'lng' => '121'],
+                ['label' => 'out of range lng', 'lat' => '25', 'lng' => '-180.5'],
+                'not a row',
+                ['label' => str_repeat('地', 250), 'lat' => 25.0339, 'lng' => '121.5645000'],
+                ['label' => 'good', 'lat' => '+25.5', 'lng' => '121'],
+            ];
+        }
+    });
+    $results = $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => 'ab']))->assertOk()->json('results');
+    expect($results)->toHaveCount(2)
+        ->and(mb_strlen($results[0]['label']))->toBe(200)
+        ->and(array_slice($results[0], 1))->toBe(['lat' => '25.0339', 'lng' => '121.5645'])
+        ->and($results[1])->toBe(['label' => 'good', 'lat' => '25.5', 'lng' => '121']);
+});
+
+it('answers an empty list when a host geocoder returns something that is not a list of places', function () {
+    $this->actingAs(brumeUser(), 'brume');
+    app()->bind(Geocoder::class, fn () => new class implements Geocoder
+    {
+        public function search(string $query, string $locale): array
+        {
+            return [[], [[]]];
+        }
+    });
+    $this->getJson('/admin/_brume/geocode?'.http_build_query(['q' => 'ab']))->assertOk()->assertJsonPath('results', []);
+});

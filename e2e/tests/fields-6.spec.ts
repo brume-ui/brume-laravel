@@ -23,18 +23,21 @@ const test = base.extend<{ net: { tiles: string[]; mode: { current: 'png' | 'abo
       const tiles: string[] = [];
       const external: string[] = [];
       const mode: { current: 'png' | 'abort' } = { current: 'png' };
+      // Registered first, so the tile route below (registered later) wins for the tile host: any other
+      // host is recorded and aborted, never contacted.
+      const origin = new URL(baseURL ?? '').origin;
+      await page.route(
+        (url) => url.origin !== origin && url.hostname !== TILE_HOST && !/^(data|blob|about):/.test(url.protocol),
+        (route) => {
+          external.push(route.request().url());
+          return route.abort('blockedbyclient');
+        },
+      );
       await page.route(`**/${TILE_HOST}/**`, (route) => {
         tiles.push(route.request().url());
         return mode.current === 'abort'
           ? route.abort('failed')
           : route.fulfill({ status: 200, contentType: 'image/png', headers: { 'cache-control': 'no-store' }, body: TILE_PNG });
-      });
-      page.on('request', (request) => {
-        const url = request.url();
-        if (/^(data|blob|about):/.test(url)) return;
-        const { origin, hostname } = new URL(url);
-        if (origin === new URL(baseURL ?? '').origin || hostname === TILE_HOST) return;
-        external.push(url);
       });
       await use({ tiles, mode });
       expect(external, 'requests left the origin').toEqual([]);
@@ -195,7 +198,7 @@ test('both fields are saved on an item and reloaded', async ({ page }) => {
   await mapField(page).lat.fill('');
   await mapField(page).lng.fill('');
   expect((await save(page, 44)).ok()).toBe(true);
-  expect(await formValues(page, 44)).toMatchObject({ description_md: null, store: { lat: null, lng: null } });
+  expect(await formValues(page, 44)).toMatchObject({ description_md: null, store: null });
 });
 
 test('hostile Markdown renders as inert text in the preview, after a reload, and is stored unchanged', async ({ page }) => {
@@ -320,11 +323,38 @@ test('a direct POST of bad Markdown or map values is a 422 on the right path and
   }
   expect(await formValues(page, 46)).toEqual(before);
 
-  // 65,535 astral code points (with CRLF folded to one character each) is accepted.
+  // 65,535 astral code points are accepted as they are.
   const exact = '😀'.repeat(65535);
   await putOk(page, 46, { description_md: exact });
   expect((await formValues(page, 46)).description_md).toBe(exact);
+
+  // CRLF counts as one character once normalised: 32,768 astral characters joined by 32,767 CRLFs is exactly
+  // 65,535 code points (accepted, stored with \n); one more character is 65,536 (422).
+  const crlf = (count: number) => Array.from({ length: count }, () => '😀').join('\r\n');
+  await putOk(page, 46, { description_md: crlf(32768) });
+  const stored = String((await formValues(page, 46)).description_md);
+  expect(stored).toBe(Array.from({ length: 32768 }, () => '😀').join('\n'));
+  expect([...stored].length).toBe(65535);
+  const over = await putValues(page, 46, { description_md: crlf(32769) });
+  expect(over.status()).toBe(422);
+  expect(Object.keys((await over.json()).errors)).toEqual(['description_md']);
+  expect((await formValues(page, 46)).description_md).toBe(stored);
   await putOk(page, 46, { description_md: before.description_md, store: before.store });
+});
+
+test('picking a point and pressing 清除 leaves the form clean against its loaded baseline', async ({ page }) => {
+  await openItem(page, 3);
+  const store = mapField(page);
+  await mapReady(store.region);
+  const dirty = page.getByText('有未儲存的變更');
+  await expect(dirty).toHaveCount(0);
+  await store.lat.fill('25.1');
+  await store.lng.fill('121.6');
+  await expect(dirty).toBeVisible();
+  await store.group.getByRole('button', { name: '清除', exact: true }).click();
+  await expect(store.lat).toHaveValue('');
+  await expect(store.lng).toHaveValue('');
+  await expect(dirty).toHaveCount(0);
 });
 
 test('the Markdown and map section passes axe', async ({ page }) => {

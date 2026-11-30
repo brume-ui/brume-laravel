@@ -75,7 +75,6 @@ it('serializes the default leaflet map and validates against the vendored schema
     $page = ['schemaVersion' => '0.4.0', 'page' => $form->toSchema(Request::create('/'))];
     expect(JsonSchema::errors($page, 'PageEnvelope'))->toBe([]);
     expect(Arr::except($page['page']['form']['nodes'][0]['field'], ['rules']))->toBe([
-        'defaultValue' => ['lat' => null, 'lng' => null],
         'type' => 'map', 'name' => 'spot', 'label' => 'Spot',
         'provider' => 'leaflet', 'center' => ['lat' => 25.0339, 'lng' => 121.5645], 'zoom' => 15,
         'tiles' => ['url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', 'attribution' => '© OpenStreetMap contributors', 'maxZoom' => 19],
@@ -101,7 +100,14 @@ it('emits the google provider with its key and no tiles or search', function () 
     expect(JsonSchema::errors($page, 'PageEnvelope'))->toBe([]);
     $field = $page['page']['form']['nodes'][0]['field'];
     expect($field)->toMatchArray(['provider' => 'google', 'google' => ['key' => 'AIza-test', 'mapId' => 'abc123']])
-        ->and($field)->not->toHaveKeys(['tiles', 'search']);
+        ->and($field)->not->toHaveKey('tiles')
+        ->and($field['search'])->toEqual((object) []);
+    // An empty object on the wire, never a list; the vendored schema accepts it without a url.
+    expect(json_encode($page['page']['form']['nodes'][0]['field']['search']))->toBe('{}');
+    $quietForm = mapFieldTestForm();
+    $quietForm->map('spot', 'Spot', 'lat', 'lng')->provider('google')->withoutSearch();
+    $quiet = ['schemaVersion' => '0.4.0', 'page' => $quietForm->toSchema(Request::create('/'))];
+    expect($quiet['page']['form']['nodes'][0]['field'])->not->toHaveKey('search')->and(JsonSchema::errors($quiet, 'PageEnvelope'))->toBe([]);
     config(['brume.map.google.map_id' => null]);
     expect(mapFieldTestForm()->map('s', 'S', 'lat', 'lng')->provider('google')->toSchema(null)['google'])->toBe(['key' => 'AIza-test']);
 });
@@ -283,7 +289,7 @@ it('saves points inside json repeater rows', function () {
     $declare($form);
     expect($form->toSchema(Request::create('/'))['values']['blocks'][0]['spot'])->toBe(['lat' => '25.5', 'lng' => '121']);
     $schemaRow = $form->toSchema(Request::create('/'))['form']['nodes'][0]['field']['nodes'][0]['field'];
-    expect($schemaRow['defaultValue'])->toBe(['lat' => null, 'lng' => null]);
+    expect($schemaRow)->not->toHaveKey('defaultValue');
     try {
         mapFieldTestSave($form, $place->fresh(), ['blocks' => [['_brume' => ['key' => 'a'], 'spot' => ['lat' => '91', 'lng' => '']]]]);
         test()->fail('Expected validation failure');
@@ -347,4 +353,14 @@ it('rounds a stored value with more than 7 fraction digits, validates it back an
     expect($place->getDirty())->toBe([]);
     mapFieldTestSave($form, $place, ['spot' => $read]);
     expect($place->fresh()->updated_at)->toEqual($place->updated_at);
+});
+
+it('reads an empty point as null, in edit values and JSON rows', function () {
+    $place = MapPlace::create();
+    $form = mapFieldTestForm($place);
+    $form->map('spot', 'Spot', 'lat', 'lng');
+    expect($form->toSchema(Request::create('/'))['values']['spot'])->toBeNull();
+    $field = Form::make(MapPlace::class)->map('spot', 'Spot', 'lat', 'lng');
+    expect($field->valueFromJson(['lat' => null, 'lng' => null]))->toBeNull()
+        ->and($field->valueFromJson(['lat' => '1.50', 'lng' => null]))->toBe(['lat' => '1.5', 'lng' => null]);
 });

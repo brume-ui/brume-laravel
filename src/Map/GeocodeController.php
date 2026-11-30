@@ -2,6 +2,7 @@
 
 namespace Brume\Map;
 
+use Brume\Form\Fields\Map;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -33,9 +34,33 @@ class GeocodeController
             return response()->json(['message' => __('brume::form.geocode_failed')], 502, self::HEADERS);
         }
 
-        return response()->json(['results' => array_map(
-            fn (array $place) => ['label' => (string) $place['label'], 'lat' => (string) $place['lat'], 'lng' => (string) $place['lng']],
-            array_slice(array_values($results), 0, NominatimGeocoder::LIMIT),
-        )], 200, self::HEADERS);
+        return response()->json(['results' => self::places($results)], 200, self::HEADERS);
+    }
+
+    /**
+     * The usable places of a host geocoder's answer, at most five: a row without a text label or
+     * with coordinates that are not numbers within range is skipped, never an error.
+     *
+     * @return list<array{label: string, lat: string, lng: string}>
+     */
+    private static function places(mixed $results): array
+    {
+        $places = [];
+        foreach (is_array($results) ? $results : [] as $place) {
+            if (! is_array($place) || ! is_string($place['label'] ?? null) || trim($place['label']) === '' || ! mb_check_encoding($place['label'], 'UTF-8')) {
+                continue;
+            }
+            $lat = Map::format($place['lat'] ?? null);
+            $lng = Map::format($place['lng'] ?? null);
+            if ($lat === null || $lng === null || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+                continue;
+            }
+            $places[] = ['label' => mb_substr($place['label'], 0, 200), 'lat' => $lat, 'lng' => $lng];
+            if (count($places) === NominatimGeocoder::LIMIT) {
+                break;
+            }
+        }
+
+        return $places;
     }
 }

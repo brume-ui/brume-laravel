@@ -77,6 +77,15 @@ test('precompiled dist: the Markdown renderer and the map chunk (with its CSS) l
   const origin = new URL(baseURL!).origin;
   const failed: string[] = [];
   const files: string[] = [];
+  // Any other host is aborted (registered first, so the tile route below wins for the tile host).
+  const external: string[] = [];
+  await page.route(
+    (url) => url.origin !== origin && url.hostname !== 'tile.openstreetmap.org' && !/^(data|blob|about):/.test(url.protocol),
+    (route) => {
+      external.push(route.request().url());
+      return route.abort('blockedbyclient');
+    },
+  );
   // Map tiles never come from the real OpenStreetMap.
   await page.route('**/tile.openstreetmap.org/**', (route) =>
     route.fulfill({
@@ -119,4 +128,5 @@ test('precompiled dist: the Markdown renderer and the map chunk (with its CSS) l
   expect(files.some((f) => /^200 \/vendor\/brume\/assets\/leaflet-canvas-[\w-]+\.js (text|application)\/javascript/.test(f))).toBe(true);
   expect(files.some((f) => /^200 \/vendor\/brume\/assets\/leaflet-canvas-[\w-]+\.css text\/css/.test(f))).toBe(true);
   expect(failed).toEqual([]);
+  expect(external, 'requests left the origin').toEqual([]);
 });

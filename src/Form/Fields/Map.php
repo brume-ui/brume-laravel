@@ -121,6 +121,10 @@ class Map extends Field
                 $options['search'] = ['url' => route('brume.geocode', [], false)];
             }
         }
+        if ($provider === 'google' && $this->search) {
+            // Google's own place search runs in the browser: `search` only has to be present (an object, not a list).
+            $options['search'] = (object) [];
+        }
 
         return array_replace(parent::toSchema($record), $options);
     }
@@ -265,13 +269,22 @@ class Map extends Field
 
     public function valueFromJson(array $stored): mixed
     {
-        return ['lat' => self::format(data_get($stored, $this->latColumn)), 'lng' => self::format(data_get($stored, $this->lngColumn))];
+        return self::point(data_get($stored, $this->latColumn), data_get($stored, $this->lngColumn));
+    }
+
+    /** The wire value of two stored bounds: `null` when both are empty (what the client's clear button sends). */
+    private static function point(mixed $lat, mixed $lng): ?array
+    {
+        $lat = self::format($lat);
+        $lng = self::format($lng);
+
+        return $lat === null && $lng === null ? null : ['lat' => $lat, 'lng' => $lng];
     }
 
     public function valueFor(?Model $record): mixed
     {
         $value = $record === null ? $this->defaultValue : ($this->reader !== null ? ($this->reader)($record) : ['lat' => $this->readAttribute($record, $this->latColumn), 'lng' => $this->readAttribute($record, $this->lngColumn)]);
 
-        return ['lat' => self::format($value['lat'] ?? null), 'lng' => self::format($value['lng'] ?? null)];
+        return self::point($value['lat'] ?? null, $value['lng'] ?? null);
     }
 }

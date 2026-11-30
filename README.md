@@ -1104,7 +1104,8 @@ Options: `height(120..2000)` (px), `maxLength(1..65535)`, `images()` (see below)
 - **Length.** `maxLength` counts code points (`mb_strlen`) of the normalised text, so an emoji counts as one and the
   browser and the server agree. The default and the ceiling are 65,535 (a `text` column); 65,536 is a 422 on the
   field. A non-string value and invalid UTF-8 are 422s too.
-- **Rendering.** The editor has a preview, and the browser renders CommonMark plus GFM (tables, strikethrough,
+- **Rendering.** Images referenced in the text are fetched by the admin's browser when the preview renders.
+  The editor has a preview, and the browser renders CommonMark plus GFM (tables, strikethrough,
   task lists, autolinks). Raw HTML in the source is shown as text, never rendered. Links and images keep
   only `http:`, `https:`, `mailto:` and relative URLs; links open with `rel="noopener noreferrer" target="_blank"`.
   The server stores text and never renders it. To show a stored value on your own pages:
@@ -1125,8 +1126,8 @@ Options: `height(120..2000)` (px), `maxLength(1..65535)`, `images()` (see below)
 #### map
 
 Options: `provider('leaflet' | 'google')`, `height(160..800)` (px, default 320), `zoom(1..20)` (default 15),
-`center($lat, $lng)` (shown while the field is empty; default Taipei), `withoutSearch()` (hides the Leaflet address
-search; the map and both inputs remain).
+`center($lat, $lng)` (shown while the field is empty; default Taipei), `withoutSearch()` (hides the address search: the Leaflet
+search box, or Google's place search; the map and both inputs remain).
 
 - **Columns.** Use `decimal(10, 7)` (about 1 cm; `decimal(10, 7)` holds latitude and longitude alike). Values with more
   than 7 fractional digits that are already stored (a `float` column, or data written elsewhere) are rounded to 7 on
@@ -1134,13 +1135,15 @@ search; the map and both inputs remain).
 - **Value.** Plain decimal strings: an optional sign, digits and at most 7 fractional digits, no exponent and no
   spaces. Both blank is an empty point and both columns become `null`. `lat` is within ±90 and `lng` within ±180
   (inclusive). Each bound is judged on its own, with the errors on `store.lat` and `store.lng`; a blank bound next to
-  a non-blank one is an error on the blank one, and a wrong shape (a string, a list, extra keys) is an error on `store`.
-  `required` with both blank is one error on `store`.
+  a non-blank one is an error on the blank one, and a wrong shape (a non-empty string, a non-empty list, extra keys) is an error on `store`; an empty array and, with
+  Laravel's default `ConvertEmptyStringsToNull`, an empty string count as empty. `required` with both blank is one
+  error on `store`. An empty point is `null` in the form values.
 - **Read form.** On read the trailing fractional zeros and a `+` sign are dropped (`25.0339000` is shown as
   `25.0339`). Saving an unchanged point does not touch the model: the stored and submitted numbers are compared
   numerically, so `updated_at` stays as it was (checked on SQLite; the same code path serves MySQL `decimal(10,7)`).
-- **Marker and inputs.** The map, the marker (draggable), a click, a search result and the two coordinate inputs
-  all end in the same value format. The inputs always work: when the map code, the tiles or Google fail to load,
+- **Marker and inputs.** The map, the draggable marker, a click and a search result write coordinates in the stored
+  format; coordinates you type are sent as typed and normalised by the server on save (no `+`, no trailing zeros).
+  The inputs always work: when the map code, the tiles or Google fail to load,
   the field shows a short notice and the inputs still accept, validate and save a point.
 
 `config('brume.map')` (defaults):
@@ -1196,7 +1199,7 @@ forbids heavy use and requires attribution, which the field shows. For productio
 provider you have an agreement with (or your own).
 
 **Google.** `provider('google')` (or `brume.map.provider = 'google'`) shows a Google map with Google's own place
-search and no `search` route. Create a key in Google Cloud with **Maps JavaScript API** enabled, **Places API (New)** for
+search box (no `search` route; `withoutSearch()` hides it). Create a key in Google Cloud with **Maps JavaScript API** enabled, **Places API (New)** for
 the search box, and, if you want advanced markers or a styled map, a Map ID (`BRUME_GOOGLE_MAPS_MAP_ID`).
 The key is sent to every admin's browser, so restrict it by HTTP referrer to your admin origin and to those APIs
 and set a quota. **The Google provider is not covered by the automated tests** (they use a stub, and the workbench
@@ -1216,7 +1219,7 @@ application sends a `Content-Security-Policy`, allow:
 For Google see https://developers.google.com/maps/documentation/javascript/content-security-policy for the current,
 authoritative list. The map and the Markdown renderer are lazy chunks of the same origin as the app
 (`dist/assets/leaflet-canvas-*` with its CSS, `dist/assets/markdown-render-*`, and `google-canvas-*` for Google), with their
-licences in `dist/licenses/leaflet.txt` and `dist/licenses/micromark.txt`; in `--frontend` mode your bundler splits them the same way.
+licences in `dist/licenses/map-chunk.txt` and `dist/licenses/markdown-chunk.txt` (every bundled package of the chunk); in `--frontend` mode your bundler splits them the same way.
 
 ### Rich text
 
