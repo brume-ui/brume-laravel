@@ -8627,6 +8627,9 @@
                   "type": "string"
                 }
               }
+            },
+            "followAfter": {
+              "type": "boolean"
             }
           }
         }
