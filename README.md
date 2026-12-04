@@ -524,7 +524,7 @@ cell shows as characters. HTML enters a page only through `Html::make()`, which 
 | --- | --- |
 | `Card::make($title, ...$children)` | A card. `description()`, `tone()` (a colour bar), `collapsible($collapsed = false)`, `flush()`, `tools(...)`. May hold a Grid or a Form. |
 | `Box::make(...)` | The same as `Card` (the Dcat name). |
-| `Alert::make($text, $title = null)` | `info()` (default), `success()`, `warning()`, `danger()`, `dismissible()`. |
+| `Alert::make($text, $title = null)` | `info()` (default), `success()`, `warning()`, `danger()`, `dismissible()`; `tone('neutral' / 'accent' / 'success' / 'warning' / 'danger' / 'info')` for any of the six tones, including the two the shortcuts do not cover. |
 | `Callout::make($text, $title = null)` | A quiet note with a colour edge: `tone('neutral' / 'accent' / 'success' / 'warning' / 'danger' / 'info')`. |
 | `Tabs::make($key)` | `tab($key, $label, ...$children)`, `link($key, $label, $url)`, `badge($tabKey, $n)`, `tooltip($tabKey, $text)`. |
 | `Table::make($headers, $rows)` | Headers are `key => label`; a row is a list of cells (or `key => cell`) as long as the headers. A cell is text, `Table::badge($text, $tone)` or `Table::link($text, $url, $newTab)`. `align($key, 'start' / 'center' / 'end')`, `tooltip($key, $text)`, `empty($text)`, `striped()`. |
@@ -542,11 +542,15 @@ cell shows as characters. HTML enters a page only through `Html::make()`, which 
 
 `Card::tools(...)` accepts `Button`, `Dropdown`, `Modal`, `DialogForm` and `DialogTable`. The three dialog widgets take
 `icon()`, `variant()`, `tooltip()` and `size('sm' / 'md' / 'lg')` for the trigger and the dialog. Tab keys and tabs keys
-may use letters, digits, `_` and `-` only (they appear in the URL hash).
+may use letters, digits, `_` and `-` only (they appear in the URL hash). A `Tabs` inside lazy modal content or a `Fragment`
+writes into the same URL hash as the page's own tabs, so give it a key the page does not use (a fragment `Tabs::make('summary')`
+on a page that already has `summary` would switch together with it).
 
 **URLs.** Every URL a widget is given must be an absolute `http(s)://` URL or a path that starts with a single `/`.
 Anything else (`javascript:`, `data:`, `//host`, a relative path, ...) is a declaration error, so use `route('name', [], false)` or
-`url()` helpers. The one exception is a `Table::link()` cell, which is usually record data: it throws in the `local`
+`url()` helpers. **`Modal::lazy()`, `DialogForm` and `DialogTable` are stricter: they take only a path on this site** (a single
+leading `/`, such as `route('name', [], false)` gives). A full `https://...` URL throws a declaration error, because the request they
+send carries the session's CSRF token and must not leave your origin. The one exception is a `Table::link()` cell, which is usually record data: it throws in the `local`
 environment, and elsewhere reports the error once and shows the plain text.
 
 **Tabs and the URL.** The selected tab lives in the URL **hash**, `#<tabsKey>=<tabKey>` (several tab sets are joined
@@ -570,6 +574,11 @@ Grid inside the returned `Page` answers the endpoints: cell edits, actions, expo
 row column, a card or a content tab; **a second Grid, or a Grid in a modal or fragment, is a declaration error**. A
 `Page` with a Grid on a plain `Route::get` behaves as a Grid does today (see [Routes](#routes-routebrumegrid)).
 
+**Cost of a page route.** Every `_brume` endpoint request on a `brumePage` route (a cell edit, a remote-options call, an export)
+runs the controller action first, so the queries of every widget on the page run for each of them before the Grid answers.
+Build expensive widget data only for the page itself: `if (! GridRouteRegistrar::isEndpointRequest(request())) { ... }`
+(`Brume\Grid\GridRouteRegistrar`).
+
 ### Forms in a page
 
 `Page` accepts any number of forms (`Form::make(...)`). Each is a full form that submits by XHR to **its own URL**:
@@ -590,7 +599,8 @@ it; `ResourceRouteRegistrar::ACTION_KEY` on the route's action holds it; see `Ca
 page every form needs an explicit, different `Form::id()`; errors and typed values belong to the form that submitted. A form
 cannot sit in a modal's static children or a fragment (the error names `DialogForm`). After a successful save the page reloads, so a Grid
 beside the form shows the new row; today a form's own `Form::after(...)` is not followed on a page, only a redirect returned by
-the form's own `saved` hook is.
+the form's own `saved` hook is. Leaving a form that holds unsaved changes by clicking a link in the app (the sidebar, say) is
+not guarded and drops what was typed; only closing or reloading the tab asks first.
 
 ### Fragments: lazy modals and `DialogTable`
 

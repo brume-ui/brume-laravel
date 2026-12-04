@@ -67,6 +67,7 @@ class OrderSummaryController
     {
         $grid = Grid::make(Order::query())->title('最近訂單')->defaultSort('created_at', 'desc')
             ->quickSearch('number', 'customer')->quickSearchPlaceholder('搜尋訂單編號或客戶')->perPage(5);
+        $grid->filters()->equal('status', '狀態')->select(Order::STATUS_LABELS);
         $grid->column('number', '訂單編號')->primary()->sortable();
         $grid->column('customer', '客戶')->sortable();
         $grid->column('amount', '金額（NT$）')->numeric()->sortable();
