@@ -125,6 +125,12 @@ class Grid implements Renderable, Responsable
 
     protected ?Closure $orderSaved = null;
 
+    /** @var array{left: int, right: int}|null */
+    protected ?array $fixedColumns = null;
+
+    /** @var list<array{label: string, keys: list<string>}> */
+    protected array $columnGroups = [];
+
     /** @var array{parent: string, maxDepth: ?int, root: int|string|null, addChild: bool}|null */
     protected ?array $tree = null;
 
@@ -354,6 +360,138 @@ class Grid implements Renderable, Responsable
         $this->editUrl = $fn;
 
         return $this;
+    }
+
+    /**
+     * Keep the first $left and the last $right declared columns (hidden-by-default ones included)
+     * in place while the table scrolls sideways. Checked against the columns in toSchema().
+     */
+    public function fixColumns(int $left, int $right = 0): static
+    {
+        $this->fixedColumns = ['left' => $left, 'right' => $right];
+
+        return $this;
+    }
+
+    /**
+     * Put the adjacent columns $keys under one header cell labelled $label. May be called before
+     * the columns are declared; checked in toSchema().
+     *
+     * @param  list<string>  $keys
+     */
+    public function combine(string $label, array $keys): static
+    {
+        $this->columnGroups[] = ['label' => $label, 'keys' => array_values($keys)];
+
+        return $this;
+    }
+
+    /**
+     * The `fixed` side of each declared column (by position) and the groups, as the list schema
+     * carries them; throws when the declaration is wrong.
+     *
+     * @return array{fixed: array<int, 'left'|'right'>, groups: list<array{label: string, keys: list<string>}>}
+     */
+    protected function columnLayout(): array
+    {
+        $title = '「'.$this->title.'」';
+        $count = count($this->columns);
+
+        if (($this->fixedColumns !== null || $this->columnGroups !== []) && $this->tree !== null) {
+            throw new LogicException("列表{$title}用了 treeView()，樹狀列表不支援固定欄位（fixColumns()）和複合表頭（combine()）。請拿掉 fixColumns() 和 combine()，或拿掉 treeView()。");
+        }
+
+        $fixed = [];
+
+        if ($this->fixedColumns !== null) {
+            ['left' => $left, 'right' => $right] = $this->fixedColumns;
+
+            if ($left < 0 || $right < 0) {
+                throw new LogicException("列表{$title}的 fixColumns({$left}, {$right}) 不能是負數。");
+            }
+
+            if ($left + $right > $count) {
+                throw new LogicException("列表{$title}的 fixColumns({$left}, {$right}) 要固定 ".($left + $right)." 欄，但只宣告了 {$count} 欄，左右固定的欄位不能重疊。");
+            }
+
+            for ($i = 0; $i < $left; $i++) {
+                $fixed[$i] = 'left';
+            }
+
+            for ($i = $count - $right; $i < $count; $i++) {
+                $fixed[$i] = 'right';
+            }
+        }
+
+        $positions = array_flip(array_map(fn (Column $column) => $column->key(), $this->columns));
+        $grouped = [];
+        $groups = [];
+
+        foreach ($this->columnGroups as $group) {
+            $label = $group['label'];
+
+            if ($group['keys'] === []) {
+                throw new LogicException("列表{$title}的複合表頭「{$label}」沒有任何欄位 key。請在 combine() 的第二個參數放至少一個欄位 key。");
+            }
+
+            $at = [];
+
+            foreach ($group['keys'] as $key) {
+                if (! isset($positions[$key])) {
+                    throw new LogicException("列表{$title}的複合表頭「{$label}」用了沒有宣告的欄位「{$key}」。請先用 column('{$key}') 宣告，或拿掉這個 key。");
+                }
+
+                if (isset($grouped[$key])) {
+                    throw new LogicException("列表{$title}的欄位「{$key}」同時在複合表頭「{$grouped[$key]}」和「{$label}」裡，一個欄位最多只能屬於一個群組。");
+                }
+
+                $grouped[$key] = $label;
+                $at[] = $positions[$key];
+            }
+
+            sort($at);
+
+            if ($at !== range($at[0], $at[0] + count($at) - 1)) {
+                throw new LogicException("列表{$title}的複合表頭「{$label}」的欄位（".implode('、', $group['keys']).'）在欄位順序裡不相鄰。請調整欄位宣告的順序讓它們相鄰，或拆成不同群組。');
+            }
+
+            $sides = array_unique(array_map(fn (int $i) => $fixed[$i] ?? 'none', $at));
+
+            if (count($sides) > 1) {
+                $straddling = $this->columns[$at[array_key_first(array_filter($at, fn (int $i) => ($fixed[$i] ?? 'none') !== ($fixed[$at[0]] ?? 'none')))]]->key();
+
+                throw new LogicException("列表{$title}的複合表頭「{$label}」跨過了固定欄位的邊界（欄位「{$straddling}」和其他欄位的固定狀態不同）。請調整 fixColumns() 或 combine()，讓群組整組固定或整組不固定。");
+            }
+
+            $groups[$at[0]] = ['label' => $label, 'keys' => array_map(fn (int $i) => $this->columns[$i]->key(), $at)];
+        }
+
+        ksort($groups);
+
+        return ['fixed' => $fixed, 'groups' => array_values($groups)];
+    }
+
+    /**
+     * The export's header cells: an exportable column grouped by combine() reads 群組／欄名.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public function exportHeadings(): array
+    {
+        $groupOf = [];
+
+        foreach ($this->columnGroups as $group) {
+            foreach ($group['keys'] as $key) {
+                $groupOf[$key] ??= $group['label'];
+            }
+        }
+
+        return array_map(
+            fn (Column $column) => isset($groupOf[$column->key()]) ? $groupOf[$column->key()].'／'.$column->heading() : $column->heading(),
+            $this->exportColumns(),
+        );
     }
 
     /**
@@ -728,6 +866,8 @@ class Grid implements Renderable, Responsable
             ];
         }
 
+        $layout = $this->columnLayout();
+
         return [
             'type' => 'list',
             'title' => $this->title,
@@ -735,12 +875,13 @@ class Grid implements Renderable, Responsable
             + ($this->description !== null ? ['description' => $this->description] : [])
             + [
                 'gridId' => $this->id ?? $request->route()?->getName() ?? $request->path(),
-                'columns' => array_map(fn (Column $column) => $column->toSchema(), $this->columns),
+                'columns' => array_map(fn (Column $column, int $i) => $column->toSchema() + (isset($layout['fixed'][$i]) ? ['fixed' => $layout['fixed'][$i]] : []), $this->columns, array_keys($this->columns)),
                 'rows' => $rows,
                 'pagination' => $pagination,
                 'query' => $state->toArray(),
                 'perPageOptions' => $this->perPageChoices(),
             ]
+            + ($layout['groups'] !== [] ? ['columnGroups' => $layout['groups']] : [])
             + ($this->searchable() ? ['quickSearch' => $this->quickSearchSchema()] : [])
             + $this->filters()->toSchema()
             + [

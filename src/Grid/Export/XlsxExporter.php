@@ -54,13 +54,14 @@ class XlsxExporter
             $this->values($columns, $first);
         }
 
+        $headings = $grid->exportHeadings();
         $filename = $grid->exportFilename();
 
-        return new StreamedResponse(function () use ($columns, $rows) {
+        return new StreamedResponse(function () use ($columns, $headings, $rows) {
             $writer = new Writer;
             $writer->openToFile('php://output');
             $writer->addRow(new Row(
-                array_map(fn (Column $column) => new Cell\StringCell($column->heading(), null), $columns),
+                array_map(fn (string $heading) => new Cell\StringCell($heading, null), $headings),
                 (new Style)->setFontBold(),
             ));
 

@@ -491,3 +491,26 @@ it('writes exportUsing dates as Y-m-d H:i:s, lists joined and a switchGroup as t
     expect(exportSheet($this->get('/admin/orders/_brume/export'))[1])
         ->toBe(['BR0001', '已付款', 10, '2026-10-29 09:05:07', '甲、2、', '有金額、有客戶']);
 });
+
+it('writes 群組／欄名 only on the grouped exportable columns, in column order, in one header row', function () {
+    exportOrders(2);
+    Route::prefix('admin')
+        ->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class, 'brume.auth'])
+        ->group(fn () => Route::brumeGrid('grouped', function () {
+            $grid = Grid::make(Order::query())->title('訂單')->exportable();
+            $grid->column('number', '編號');
+            $grid->column('amount', '小計');
+            $grid->column('customer', '折扣')->exportable(false);
+            $grid->column('status', '總計')->exportUsing(fn () => 'T');
+            $grid->column('category', '備註');
+            $grid->combine('金額', ['amount', 'customer', 'status']);
+
+            return $grid;
+        }));
+
+    $rows = exportSheet($this->get('/admin/grouped/_brume/export'));
+
+    expect($rows[0])->toBe(['編號', '金額／小計', '金額／總計', '備註'])
+        ->and(count($rows))->toBe(3)
+        ->and($rows[1])->toBe(['BR0001', 10, 'T', '服飾']);
+});
