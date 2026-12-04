@@ -799,6 +799,18 @@
                       },
                       "tree": {
                         "type": "boolean"
+                      },
+                      "fixed": {
+                        "anyOf": [
+                          {
+                            "const": "left",
+                            "type": "string"
+                          },
+                          {
+                            "const": "right",
+                            "type": "string"
+                          }
+                        ]
                       }
                     }
                   }
@@ -958,6 +970,14 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "tools": {
+                                "type": "object",
+                                "patternProperties": {
+                                  "^(.*)$": {
+                                    "type": "string"
+                                  }
+                                }
                               }
                             }
                           }
@@ -2039,6 +2059,534 @@
                               }
                             }
                           }
+                        }
+                      }
+                    }
+                  }
+                },
+                "toolbar": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "key"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "action",
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "label",
+                          "href"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "button",
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "href": {
+                            "type": "string"
+                          },
+                          "newTab": {
+                            "type": "boolean"
+                          },
+                          "variant": {
+                            "anyOf": [
+                              {
+                                "const": "primary",
+                                "type": "string"
+                              },
+                              {
+                                "const": "secondary",
+                                "type": "string"
+                              },
+                              {
+                                "const": "outline",
+                                "type": "string"
+                              },
+                              {
+                                "const": "ghost",
+                                "type": "string"
+                              },
+                              {
+                                "const": "danger",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "tooltip": {
+                            "type": "string"
+                          },
+                          "icon": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "trigger",
+                          "items"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "dropdown",
+                            "type": "string"
+                          },
+                          "trigger": {
+                            "type": "object",
+                            "required": [
+                              "label"
+                            ],
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "icon": {
+                                "type": "string"
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "const": "primary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "secondary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "outline",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "ghost",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "danger",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "tooltip": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "type",
+                                    "label",
+                                    "href"
+                                  ],
+                                  "properties": {
+                                    "type": {
+                                      "const": "link",
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "href": {
+                                      "type": "string"
+                                    },
+                                    "newTab": {
+                                      "type": "boolean"
+                                    },
+                                    "icon": {
+                                      "type": "string"
+                                    },
+                                    "disabled": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "properties": {
+                                    "type": {
+                                      "const": "divider",
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "type",
+                                    "key"
+                                  ],
+                                  "properties": {
+                                    "type": {
+                                      "const": "action",
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "trigger",
+                          "title"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "modal",
+                            "type": "string"
+                          },
+                          "trigger": {
+                            "type": "object",
+                            "required": [
+                              "label"
+                            ],
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "icon": {
+                                "type": "string"
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "const": "primary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "secondary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "outline",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "ghost",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "danger",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "tooltip": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "const": "sm",
+                                "type": "string"
+                              },
+                              {
+                                "const": "md",
+                                "type": "string"
+                              },
+                              {
+                                "const": "lg",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "children": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/PageNode"
+                            }
+                          },
+                          "lazyUrl": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "trigger",
+                          "url"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "dialogForm",
+                            "type": "string"
+                          },
+                          "trigger": {
+                            "type": "object",
+                            "required": [
+                              "label"
+                            ],
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "icon": {
+                                "type": "string"
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "const": "primary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "secondary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "outline",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "ghost",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "danger",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "tooltip": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "const": "sm",
+                                "type": "string"
+                              },
+                              {
+                                "const": "md",
+                                "type": "string"
+                              },
+                              {
+                                "const": "lg",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "trigger",
+                          "title",
+                          "url"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "dialogTable",
+                            "type": "string"
+                          },
+                          "trigger": {
+                            "type": "object",
+                            "required": [
+                              "label"
+                            ],
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "icon": {
+                                "type": "string"
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "const": "primary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "secondary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "outline",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "ghost",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "danger",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "tooltip": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "const": "sm",
+                                "type": "string"
+                              },
+                              {
+                                "const": "md",
+                                "type": "string"
+                              },
+                              {
+                                "const": "lg",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "rowTools": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "kind",
+                      "label"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "const": "link",
+                            "type": "string"
+                          },
+                          {
+                            "const": "modal",
+                            "type": "string"
+                          },
+                          {
+                            "const": "dialogForm",
+                            "type": "string"
+                          },
+                          {
+                            "const": "dialogTable",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "icon": {
+                        "type": "string"
+                      },
+                      "tooltip": {
+                        "type": "string"
+                      },
+                      "exposed": {
+                        "type": "boolean"
+                      },
+                      "newTab": {
+                        "type": "boolean"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "const": "sm",
+                            "type": "string"
+                          },
+                          {
+                            "const": "md",
+                            "type": "string"
+                          },
+                          {
+                            "const": "lg",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "rowOrder": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "columnGroups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "label",
+                      "keys"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "keys": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
                         }
                       }
                     }
@@ -3516,6 +4064,18 @@
                           },
                           "tree": {
                             "type": "boolean"
+                          },
+                          "fixed": {
+                            "anyOf": [
+                              {
+                                "const": "left",
+                                "type": "string"
+                              },
+                              {
+                                "const": "right",
+                                "type": "string"
+                              }
+                            ]
                           }
                         }
                       }
@@ -3675,6 +4235,14 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "tools": {
+                                    "type": "object",
+                                    "patternProperties": {
+                                      "^(.*)$": {
+                                        "type": "string"
+                                      }
+                                    }
                                   }
                                 }
                               }
@@ -4761,6 +5329,534 @@
                         }
                       }
                     },
+                    "toolbar": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "key"
+                            ],
+                            "properties": {
+                              "type": {
+                                "const": "action",
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "label",
+                              "href"
+                            ],
+                            "properties": {
+                              "type": {
+                                "const": "button",
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "href": {
+                                "type": "string"
+                              },
+                              "newTab": {
+                                "type": "boolean"
+                              },
+                              "variant": {
+                                "anyOf": [
+                                  {
+                                    "const": "primary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "secondary",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "outline",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "ghost",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "danger",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "tooltip": {
+                                "type": "string"
+                              },
+                              "icon": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "trigger",
+                              "items"
+                            ],
+                            "properties": {
+                              "type": {
+                                "const": "dropdown",
+                                "type": "string"
+                              },
+                              "trigger": {
+                                "type": "object",
+                                "required": [
+                                  "label"
+                                ],
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "icon": {
+                                    "type": "string"
+                                  },
+                                  "variant": {
+                                    "anyOf": [
+                                      {
+                                        "const": "primary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "secondary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "outline",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "ghost",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "danger",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "tooltip": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "type",
+                                        "label",
+                                        "href"
+                                      ],
+                                      "properties": {
+                                        "type": {
+                                          "const": "link",
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "href": {
+                                          "type": "string"
+                                        },
+                                        "newTab": {
+                                          "type": "boolean"
+                                        },
+                                        "icon": {
+                                          "type": "string"
+                                        },
+                                        "disabled": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "type"
+                                      ],
+                                      "properties": {
+                                        "type": {
+                                          "const": "divider",
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "type",
+                                        "key"
+                                      ],
+                                      "properties": {
+                                        "type": {
+                                          "const": "action",
+                                          "type": "string"
+                                        },
+                                        "key": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "trigger",
+                              "title"
+                            ],
+                            "properties": {
+                              "type": {
+                                "const": "modal",
+                                "type": "string"
+                              },
+                              "trigger": {
+                                "type": "object",
+                                "required": [
+                                  "label"
+                                ],
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "icon": {
+                                    "type": "string"
+                                  },
+                                  "variant": {
+                                    "anyOf": [
+                                      {
+                                        "const": "primary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "secondary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "outline",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "ghost",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "danger",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "tooltip": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "anyOf": [
+                                  {
+                                    "const": "sm",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "md",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "lg",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "children": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/PageNode"
+                                }
+                              },
+                              "lazyUrl": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "trigger",
+                              "url"
+                            ],
+                            "properties": {
+                              "type": {
+                                "const": "dialogForm",
+                                "type": "string"
+                              },
+                              "trigger": {
+                                "type": "object",
+                                "required": [
+                                  "label"
+                                ],
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "icon": {
+                                    "type": "string"
+                                  },
+                                  "variant": {
+                                    "anyOf": [
+                                      {
+                                        "const": "primary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "secondary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "outline",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "ghost",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "danger",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "tooltip": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "anyOf": [
+                                  {
+                                    "const": "sm",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "md",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "lg",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "trigger",
+                              "title",
+                              "url"
+                            ],
+                            "properties": {
+                              "type": {
+                                "const": "dialogTable",
+                                "type": "string"
+                              },
+                              "trigger": {
+                                "type": "object",
+                                "required": [
+                                  "label"
+                                ],
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "icon": {
+                                    "type": "string"
+                                  },
+                                  "variant": {
+                                    "anyOf": [
+                                      {
+                                        "const": "primary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "secondary",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "outline",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "ghost",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "danger",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "tooltip": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "anyOf": [
+                                  {
+                                    "const": "sm",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "md",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "lg",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "rowTools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "kind",
+                          "label"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "const": "link",
+                                "type": "string"
+                              },
+                              {
+                                "const": "modal",
+                                "type": "string"
+                              },
+                              {
+                                "const": "dialogForm",
+                                "type": "string"
+                              },
+                              {
+                                "const": "dialogTable",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "icon": {
+                            "type": "string"
+                          },
+                          "tooltip": {
+                            "type": "string"
+                          },
+                          "exposed": {
+                            "type": "boolean"
+                          },
+                          "newTab": {
+                            "type": "boolean"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "const": "sm",
+                                "type": "string"
+                              },
+                              {
+                                "const": "md",
+                                "type": "string"
+                              },
+                              {
+                                "const": "lg",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "rowOrder": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "columnGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "label",
+                          "keys"
+                        ],
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "keys": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
                     "export": {
                       "type": "object",
                       "required": [
@@ -5458,6 +6554,14 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "tools": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^(.*)$": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -7029,6 +8133,9 @@
                       },
                       "tooltip": {
                         "type": "string"
+                      },
+                      "icon": {
+                        "type": "string"
                       }
                     }
                   },
@@ -8157,6 +9264,9 @@
               ]
             },
             "tooltip": {
+              "type": "string"
+            },
+            "icon": {
               "type": "string"
             }
           }
