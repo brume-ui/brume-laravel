@@ -255,7 +255,7 @@ class Form implements Renderable, Responsable
         return $this;
     }
 
-    /** Whether after() was called explicitly (an embedded form only follows its after choice then). */
+    /** Whether after() was called explicitly (an embedded form only follows the after() default then; it shows no picker). */
     public function afterDeclared(): bool
     {
         return $this->afterDeclared;

@@ -599,8 +599,9 @@ it; `ResourceRouteRegistrar::ACTION_KEY` on the route's action holds it; see `Ca
 page every form needs an explicit, different `Form::id()`; errors and typed values belong to the form that submitted. A form
 cannot sit in a modal's static children or a fragment (the error names `DialogForm`). After a successful save the page reloads, so a Grid
 beside the form shows the new row (the form is disabled with 「儲存中…」 until the reload arrives, and focus returns to it). The form's
-`Form::after(...)` is followed only when the form calls `after()` explicitly: then the page goes to the chosen destination
-(`list`, `edit`, `create` or `view`, from the form's `urls()`), and a form that never calls `after()` reloads in place. A redirect
+`Form::after(...)` is followed only when the form calls `after()` explicitly: then the page goes to that call's default destination
+(`list`, `edit`, `create` or `view`, from the form's `urls()`; an embedded form shows no after-save picker, and a missing URL or one
+that points at the current page reloads in place), and a form that never calls `after()` reloads in place. A redirect
 returned by the form's own `saved` hook wins over both. Leaving a form that holds unsaved changes by clicking a link in the app (the sidebar, say) is
 not guarded and drops what was typed; only closing or reloading the tab asks first.
 
@@ -1805,7 +1806,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution and install checks use the actual published alpha.33 packages; ordinary browser
+distribution and install checks use the actual published alpha.34 packages; ordinary browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級

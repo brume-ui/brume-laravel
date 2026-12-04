@@ -603,8 +603,8 @@ test.describe('訂單摘要', () => {
     await page.goto('/admin/order-summary#summary=recent');
     await expect(selected(page)).toHaveText('最近訂單');
     const rows = page.locator('[role="tabpanel"]').filter({ has: page.getByRole('searchbox') }).locator('tbody tr');
+    await expect(rows).toHaveCount(5);
     const before = await rows.allTextContents();
-    expect(before).toHaveLength(5);
     await page.getByRole('button', { name: '篩選', exact: true }).click();
     await page.getByRole('combobox', { name: '狀態' }).click();
     await page.getByRole('option', { name: '已付款' }).click();

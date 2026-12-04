@@ -91,7 +91,7 @@ it('takes only a root-relative path on this site in the three fetching widgets',
     expect(thrownMessage(fn () => Modal::make('Open', 'T')->lazy($url)))->toContain('Modal')->toContain('本站')->toContain('路徑')
         ->and(thrownMessage(fn () => DialogForm::make('Add', $url)))->toContain('DialogForm')->toContain('本站')->toContain('路徑')
         ->and(thrownMessage(fn () => DialogTable::make('Hist', 'H', $url)))->toContain('DialogTable')->toContain('本站')->toContain('路徑');
-})->with(['https://example.test/x', 'http://example.test/x', '//host/x', 'javascript:alert(1)', 'x/y', '']);
+})->with(['https://example.test/x', 'http://example.test/x', '//host/x', 'javascript:alert(1)', 'x/y', '', '/a\\b', "/a\nb", '/\\evil.example']);
 
 it('accepts a path with a query string in the three fetching widgets', function () {
     expect(dialogNode(Modal::make('Open', 'T')->lazy('/admin/x?y=1')))->toHaveKey('lazyUrl', '/admin/x?y=1')
