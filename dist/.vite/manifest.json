@@ -180,7 +180,7 @@
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/fonts/jf-openhuninn-41.woff2"
   },
   "frontend/node_modules/@brume-ui/brume-react/dist/google-canvas-NA6F72B4.js": {
-    "file": "assets/google-canvas-NA6F72B4-BzVZiII7.js",
+    "file": "assets/google-canvas-NA6F72B4-u-gOJUKt.js",
     "name": "google-canvas-NA6F72B4",
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/google-canvas-NA6F72B4.js",
     "isDynamicEntry": true,
@@ -190,7 +190,7 @@
     ]
   },
   "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js": {
-    "file": "assets/jodit-editor-IFXWPJGI-B5S4fYRQ.js",
+    "file": "assets/jodit-editor-IFXWPJGI-BGgCnRLv.js",
     "name": "jodit-editor-IFXWPJGI",
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/jodit-editor-IFXWPJGI.js",
     "isDynamicEntry": true,
@@ -203,7 +203,7 @@
     ]
   },
   "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-YOXS6YWY.js": {
-    "file": "assets/leaflet-canvas-YOXS6YWY-BsuxfDFn.js",
+    "file": "assets/leaflet-canvas-YOXS6YWY-CxryIZrp.js",
     "name": "leaflet-canvas-YOXS6YWY",
     "src": "frontend/node_modules/@brume-ui/brume-react/dist/leaflet-canvas-YOXS6YWY.js",
     "isDynamicEntry": true,
@@ -225,7 +225,7 @@
     ]
   },
   "stubs/frontend/app.tsx": {
-    "file": "assets/app-B2xK5qD5.js",
+    "file": "assets/app-BT0Jp66J.js",
     "name": "app",
     "src": "stubs/frontend/app.tsx",
     "isEntry": true,
