@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
 
 class Grid implements Renderable, Responsable
 {
@@ -67,6 +68,12 @@ class Grid implements Renderable, Responsable
 
     /** @var list<Action|Button|Dropdown|Modal|DialogForm|DialogTable> tools(), in call order */
     protected array $toolbar = [];
+
+    /** @var list<Action|Button|Modal|DialogForm|DialogTable> rowActions(), in call order */
+    protected array $rowEntries = [];
+
+    /** @var array<string, true> row tools whose bad URL was already report()ed by this grid, by key */
+    protected array $reportedRowTools = [];
 
     protected ?array $resource = null;
 
@@ -305,17 +312,33 @@ class Grid implements Renderable, Responsable
 
     /**
      * Actions in each row's ⋯ menu (and its right-click menu); exposed() ones also show as buttons.
+     * Next to them, row tools: a Button (link), a lazy() Modal, a DialogForm or a DialogTable, whose
+     * URL may be a Closure, fn (Model $row): ?string (null leaves the tool off that row). The menu
+     * lists actions and tools in declaration order; a tool's key defaults to "<kind>-<n>" (see
+     * RowTool::key()). At most two exposed entries, actions and tools together.
      */
-    public function rowActions(Action ...$actions): static
+    public function rowActions(Action|Button|Modal|DialogForm|DialogTable ...$actions): static
     {
-        $this->addActions('row', $actions);
+        foreach ($actions as $entry) {
+            if ($entry instanceof Action) {
+                $this->addActions('row', [$entry]);
+            }
+            $this->rowEntries[] = $entry;
+        }
 
-        $exposed = array_filter($this->actions['row'], fn (Action $action) => $action->isExposed());
+        $tools = $this->rowTools();
+
+        $exposed = [];
+        foreach ($this->rowEntries as $entry) {
+            if ($entry instanceof Action ? $entry->isExposed() : $entry->isExposedRowTool()) {
+                $exposed[] = $entry instanceof Action ? $entry->key() : array_search($entry, $tools, true);
+            }
+        }
 
         if (count($exposed) > 2 && app()->environment('local')) {
             throw new LogicException(sprintf(
                 '列表「%s」有 %d 個 exposed() 的列操作（%s），最多 2 個，其他的請放在「⋯」選單裡。',
-                $this->title, count($exposed), implode('、', array_map(fn (Action $action) => $action->key(), $exposed)),
+                $this->title, count($exposed), implode('、', $exposed),
             ));
         }
 
@@ -839,7 +862,7 @@ class Grid implements Renderable, Responsable
      */
     public function rowFor(Model $model): array
     {
-        return $this->row($model, $this->actionsOf('row'));
+        return $this->row($model, $this->actionsOf('row'), $this->rowTools());
     }
 
     /**
@@ -865,17 +888,18 @@ class Grid implements Renderable, Responsable
         // Without the endpoint nothing could run them, so the actions are left out.
         $actions = $endpoints !== null ? ['row' => $this->actionsOf('row'), 'batch' => $this->actionsOf('batch'), 'tool' => $this->actionsOf('tool')]
             : ['row' => [], 'batch' => [], 'tool' => []];
+        $rowTools = $this->rowTools();
         $toolbar = $this->toolbarSchema($context, $endpoints !== null);
 
         if ($ordering !== null && $ordering['mode'] === 'tree') {
             // Every row of the grid's query at once, depth first: one page holding them all.
             $tree = $this->tree();
-            $rows = array_map(fn (string $id) => $this->treeRow($tree, $id, $actions['row']), $tree->order());
+            $rows = array_map(fn (string $id) => $this->treeRow($tree, $id, $actions['row'], $rowTools), $tree->order());
             $pagination = ['page' => 1, 'perPage' => max(1, count($rows)), 'total' => count($rows), 'lastPage' => 1];
         } else {
             // Past the end: answer with the last page and report it as the current one.
             $paginator = $this->currentPage($state);
-            $rows = $paginator->getCollection()->map(fn (Model $row) => $this->row($row, $actions['row']))->all();
+            $rows = $paginator->getCollection()->map(fn (Model $row) => $this->row($row, $actions['row'], $rowTools))->all();
             $pagination = [
                 'page' => $paginator->currentPage(),
                 'perPage' => $paginator->perPage(),
@@ -910,9 +934,13 @@ class Grid implements Renderable, Responsable
                     'tools' => array_map(fn (Action $action) => $action->toSchema(), $actions['tool']),
                 ],
             ]
-            // Only when tools() was given more than Actions: an actions-only grid sends what it
-            // always has.
+            // Only when tools() / rowActions() were given more than Actions: an actions-only grid
+            // sends what it always has.
             + ($toolbar !== null ? ['toolbar' => $toolbar] : [])
+            + ($rowTools !== [] ? [
+                'rowTools' => array_map(fn ($tool, string $key) => $tool->rowToolDef($key), $rowTools, array_keys($rowTools)),
+                'rowOrder' => $this->rowOrder($actions['row'], $rowTools),
+            ] : [])
             + ($endpoints !== null ? ['endpoints' => $endpoints] : [])
             + ($endpoints !== null && $this->exportable ? ['export' => ['url' => $this->endpointBase($request).'/export']] : [])
             + ($endpoints !== null && $ordering !== null ? ['ordering' => ['mode' => $ordering['mode'], 'column' => $ordering['column'], 'direction' => $ordering['direction']]
@@ -1285,6 +1313,102 @@ class Grid implements Renderable, Responsable
     }
 
     /**
+     * The row tools by key, in declaration order; throws when a key is taken by a row action or
+     * another tool, or a Modal is not lazy().
+     *
+     * @return array<string, Button|Modal|DialogForm|DialogTable>
+     */
+    protected function rowTools(): array
+    {
+        $tools = [];
+        $actionKeys = null;
+
+        foreach ($this->rowEntries as $position => $entry) {
+            if ($entry instanceof Action) {
+                continue;
+            }
+
+            $actionKeys ??= array_map(fn (Action $action) => $action->key(), $this->actionsOf('row'));
+            $key = $entry->rowToolKey() ?? $entry->rowToolKind().'-'.$position;
+            $named = "{$entry->widgetName()}「{$entry->toolLabel()}」";
+
+            if (isset($tools[$key]) || in_array($key, $actionKeys, true)) {
+                throw new InvalidArgumentException("列表「{$this->title}」的列操作 {$named} 的 key「{$key}」已經被".(isset($tools[$key]) ? '另一個列工具' : '列操作的 Action')."用了，列操作的 key 不能重複。請用 ->key('...') 換一個 key。");
+            }
+
+            if ($entry instanceof Modal && ! $entry->isLazy()) {
+                throw new InvalidArgumentException("列表「{$this->title}」的列操作 {$named} 要用 lazy()：列上的彈窗在打開時才依那一列載入內容，不能用 body() 放靜態內容。請改成 ->lazy(fn (Model \$row) => ...)，由路由回傳 Fragment。");
+            }
+
+            $tools[$key] = $entry;
+        }
+
+        return $tools;
+    }
+
+    /**
+     * The menu order: the declared row actions and tools as declared, then 新增子項 and delete.
+     * Only the actions the list sends ($rowActions) are named.
+     *
+     * @param  list<Action>  $rowActions
+     * @param  array<string, Button|Modal|DialogForm|DialogTable>  $rowTools
+     * @return list<string>
+     */
+    protected function rowOrder(array $rowActions, array $rowTools): array
+    {
+        $sent = array_map(fn (Action $action) => $action->key(), $rowActions);
+        $order = [];
+
+        foreach ($this->rowEntries as $entry) {
+            $order[] = $entry instanceof Action ? $entry->key() : array_search($entry, $rowTools, true);
+        }
+
+        $order = array_values(array_intersect($order, [...$sent, ...array_keys($rowTools)]));
+
+        return [...$order, ...array_values(array_diff($sent, $order))];
+    }
+
+    /**
+     * Each row tool's URL for $row, by key; a tool whose Closure returns null is left out. A refused
+     * URL or a throwing Closure throws in the local environment; elsewhere it is report()ed (once per
+     * tool and grid, i.e. per request) and the tool is left off the row, as Table::link() does.
+     *
+     * @param  array<string, Button|Modal|DialogForm|DialogTable>  $rowTools
+     * @return array<string, string>
+     */
+    protected function rowToolUrls(Model $model, array $rowTools): array
+    {
+        $urls = [];
+
+        foreach ($rowTools as $key => $tool) {
+            try {
+                $url = $tool->rowUrlFor($model);
+
+                if ($url === null) {
+                    continue;
+                }
+
+                try {
+                    $urls[$key] = $tool->checkRowUrl($url);
+                } catch (InvalidArgumentException $e) {
+                    throw new InvalidArgumentException("列表「{$this->title}」的列操作「{$key}」對 id 為 {$model->getKey()} 的列：{$e->getMessage()}", previous: $e);
+                }
+            } catch (Throwable $e) {
+                if (app()->environment('local')) {
+                    throw $e;
+                }
+
+                if (! isset($this->reportedRowTools[$key])) {
+                    $this->reportedRowTools[$key] = true;
+                    report($e);
+                }
+            }
+        }
+
+        return $urls;
+    }
+
+    /**
      * 新增子項 on a treeView() grid with a resource create form: it opens the form with
      * ?_brume_parent={id}, and is left out on the nodes at maxDepth.
      */
@@ -1322,9 +1446,10 @@ class Grid implements Renderable, Responsable
      * allows (only when one declares visible()), and href, content, raw and depth keyed by column.
      *
      * @param  list<Action>  $rowActions
+     * @param  array<string, Button|Modal|DialogForm|DialogTable>  $rowTools
      * @return array<string, mixed>
      */
-    protected function row(Model $model, array $rowActions = []): array
+    protected function row(Model $model, array $rowActions = [], array $rowTools = []): array
     {
         $row = ['id' => null];
         $meta = ['href' => [], 'content' => [], 'raw' => []];
@@ -1356,6 +1481,10 @@ class Grid implements Renderable, Responsable
             ));
         }
 
+        if (($tools = $this->rowToolUrls($model, $rowTools)) !== []) {
+            $meta['tools'] = $tools;
+        }
+
         return $row + ($meta !== [] ? ['_meta' => $meta] : []);
     }
 
@@ -1364,11 +1493,12 @@ class Grid implements Renderable, Responsable
      * a root, whatever the table stores for one).
      *
      * @param  list<Action>  $rowActions
+     * @param  array<string, Button|Modal|DialogForm|DialogTable>  $rowTools
      * @return array<string, mixed>
      */
-    protected function treeRow(Tree $tree, string $id, array $rowActions): array
+    protected function treeRow(Tree $tree, string $id, array $rowActions, array $rowTools = []): array
     {
-        $row = $this->row($tree->row($id)['model'], $rowActions);
+        $row = $this->row($tree->row($id)['model'], $rowActions, $rowTools);
         $parent = $tree->parent($id);
         $row['_meta'] = ($row['_meta'] ?? []) + ['parent' => $parent !== null ? $tree->row($parent)['key'] : null];
 
