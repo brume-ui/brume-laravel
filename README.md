@@ -483,11 +483,161 @@ to the login page; paths outside the prefix are left to Laravel.
   every unknown path of the app and send guests to the admin login. Unknown paths then get
   Laravel's own 404. On an admin domain of its own (`route.domain`) the fallback stays.
 
+## 自訂頁面與 Widgets (custom pages and widgets)
+
+A controller can return a `Brume\Page\Page`: a page laid out freely in rows and columns that holds
+widgets, any number of forms and **at most one Grid**. The workbench has three demos under the menu
+group 「自訂頁面」: `WidgetGalleryController` (every widget in each state), `CategoryBoardController`
+(a tree Grid next to an embedded create form with an upload and a remote select) and
+`OrderSummaryController` (tabs, a Grid in a tab, a dialog form, a paged dialog table and a lazy modal).
+The workbench home is a `Page` too (`DashboardController`: an Alert while a showcase item is sold
+out, then the `KpiRow` and `ChartCard` components).
+
+```php
+use Brume\Page\Page;
+use Brume\Page\Row;
+use Brume\Widgets\{Alert, Box, Card, Text};
+
+Route::get('overview', fn () => Page::make('總覽')
+    ->description('今天的狀況')
+    ->body(Alert::make('庫存偏低，請盡快補貨。', '提醒')->warning())      // one full-width row
+    ->row(fn (Row $row) => $row                                       // a row of columns (widths 1-12)
+        ->column(8, Card::make('訂單', Text::make('...')))
+        ->column(4, Box::make('備註', Text::make('...'))->tone('info'))))
+    ->name('brume.overview');
+```
+
+`Page::row(...)` takes a closure that receives a `Row`, a built `Row`, or any other node (which becomes a
+full-width row of its own); `Page::body(...)` adds one full-width row holding the nodes. `Row::column(width, ...nodes)`
+takes a width from 1 to 12 and at most 12 columns per row; below the `md` breakpoint every row stacks into one
+column. Rows nest (`Column::row(...)`, or a Card or Tab holding a `Row`) at most 4 deep. A declaration
+mistake (a width outside 1-12, an unknown tone, a second Grid, ...) throws an exception in Traditional Chinese that
+names the widget.
+
+### Widgets
+
+All of them live in `Brume\Widgets`. **Every string is rendered as plain text**: markup in a title, label or
+cell shows as characters. HTML enters a page only through `Html::make()`, which the front end cleans with the
+`brume.html` rules; Markdown goes through the same renderer as the `markdown` field.
+
+| Widget | What it is |
+| --- | --- |
+| `Card::make($title, ...$children)` | A card. `description()`, `tone()` (a colour bar), `collapsible($collapsed = false)`, `flush()`, `tools(...)`. May hold a Grid or a Form. |
+| `Box::make(...)` | The same as `Card` (the Dcat name). |
+| `Alert::make($text, $title = null)` | `info()` (default), `success()`, `warning()`, `danger()`, `dismissible()`. |
+| `Callout::make($text, $title = null)` | A quiet note with a colour edge: `tone('neutral' / 'accent' / 'success' / 'warning' / 'danger' / 'info')`. |
+| `Tabs::make($key)` | `tab($key, $label, ...$children)`, `link($key, $label, $url)`, `badge($tabKey, $n)`, `tooltip($tabKey, $text)`. |
+| `Table::make($headers, $rows)` | Headers are `key => label`; a row is a list of cells (or `key => cell`) as long as the headers. A cell is text, `Table::badge($text, $tone)` or `Table::link($text, $url, $newTab)`. `align($key, 'start' / 'center' / 'end')`, `tooltip($key, $text)`, `empty($text)`, `striped()`. |
+| `Markdown::make($text)` | Rendered Markdown (the batch-2b renderer, no raw HTML). |
+| `Code::make($code)` | A code block: `language()`, `lineNumbers()`, with a copy button. |
+| `Text::make($text)` | A paragraph; `tooltip($text)`. |
+| `Html::make($html)` | Sanitised HTML. |
+| `Button::make($label, $url)` | A link styled as a button: `variant('primary' / 'secondary' / 'outline' / 'ghost' / 'danger')`, `newTab()`, `tooltip()`. |
+| `Dropdown::make($label)` | A menu of links: `link()`, `divider()`, `disabled($label)`, `icon()`, `variant()`, `tooltip()`. It runs no server action. |
+| `Divider::make($label = null)` | A rule, optionally with a label. |
+| `Component::make($name, $props)` | A component registered in `resources/js/brume/components.ts`, the same reference `Dashboard::component()` uses. |
+| `Modal::make($label, $title)` | A trigger button and a dialog. `body(...$nodes)` is **static** (sent with the page); `lazy($url)` is fetched when the dialog opens. Exactly one of them. |
+| `DialogForm::make($label, $url)` | A trigger that opens the form a host route answers (a Resource's `create` / `edit` route works), loaded and saved like a Grid's modal form. |
+| `DialogTable::make($label, $title, $url)` | A trigger that opens a table fetched from `$url` with `?page=N` and a pager. |
+
+`Card::tools(...)` accepts `Button`, `Dropdown`, `Modal`, `DialogForm` and `DialogTable`. The three dialog widgets take
+`icon()`, `variant()`, `tooltip()` and `size('sm' / 'md' / 'lg')` for the trigger and the dialog. Tab keys and tabs keys
+may use letters, digits, `_` and `-` only (they appear in the URL hash).
+
+**URLs.** Every URL a widget is given must be an absolute `http(s)://` URL or a path that starts with a single `/`.
+Anything else (`javascript:`, `data:`, `//host`, a relative path, ...) is a declaration error, so use `route('name', [], false)` or
+`url()` helpers. The one exception is a `Table::link()` cell, which is usually record data: it throws in the `local`
+environment, and elsewhere reports the error once and shows the plain text.
+
+**Tabs and the URL.** The selected tab lives in the URL **hash**, `#<tabsKey>=<tabKey>` (several tab sets are joined
+with `&`), never in the query string, which the Grid owns. Switching tabs sends no request and adds no history entry; an
+unknown or missing key selects the first tab. Arrow keys move focus along the tab list and Enter or Space selects.
+
+### One Grid per page: `Route::brumePage`
+
+```php
+Route::brumePage('category-board', CategoryBoardController::class)->name('brume.category-board');
+
+// the action returns a Page that holds the Grid
+Page::make('分類管理')->row(fn (Row $row) => $row
+    ->column(7, $grid)                                   // the Grid
+    ->column(5, Box::make('新增分類', $form)));          // and a form
+```
+
+`Route::brumePage` registers exactly the routes `Route::brumeGrid` does (the page and the eight `_brume` endpoints), and the
+Grid inside the returned `Page` answers the endpoints: cell edits, actions, export, reorder and remote options behave as on a
+`brumeGrid` route, behind the same middleware. A `_brume` request on a page without a Grid answers 404. The Grid may sit in a
+row column, a card or a content tab; **a second Grid, or a Grid in a modal or fragment, is a declaration error**. A
+`Page` with a Grid on a plain `Route::get` behaves as a Grid does today (see [Routes](#routes-routebrumegrid)).
+
+### Forms in a page
+
+`Page` accepts any number of forms (`Form::make(...)`). Each is a full form that submits by XHR to **its own URL**:
+
+```php
+$form = Form::make(ProductCategory::class)
+    ->id('new-category')                                      // required when the page has 2+ forms
+    ->name('分類')
+    ->submitTo('post', route('brume.category-entries.store', [], false))
+    ->optionsUrl(route('brume.category-entries.options', [], false))   // remote selects ask here
+    ->uploadUrl(route('brume.category-entries.upload', [], false));    // uploads go here
+```
+
+A page form does not get its endpoints from the page route, so point `submitTo`, `optionsUrl` and `uploadUrl` at a
+`Route::brumeResource` (or any route that uses the same form pipeline). Declare the **same fields** on both sides, and give
+a form that uploads the same `Form::id()` the resource's form has (an upload is bound to the id of the form that received
+it; `ResourceRouteRegistrar::ACTION_KEY` on the route's action holds it; see `CategoryBoardController`). With two or more forms on a
+page every form needs an explicit, different `Form::id()`; errors and typed values belong to the form that submitted. A form
+cannot sit in a modal's static children or a fragment (the error names `DialogForm`). After a successful save the page reloads, so a Grid
+beside the form shows the new row; today a form's own `Form::after(...)` is not followed on a page, only a redirect returned by
+the form's own `saved` hook is.
+
+### Fragments: lazy modals and `DialogTable`
+
+A lazy `Modal` and a `DialogTable` fetch their content from an ordinary host route inside the Brume route group (so
+authentication and your middleware apply). The browser sends `X-Brume-Fragment: 1`; **without it the route answers 404**.
+Return a `Fragment`, or a single display widget (`Alert`, `Callout`, `Markdown`, `Code`, `Table`) which is answered as a one-node fragment:
+
+```php
+Route::get('fragments/order-notes', fn () => Fragment::make(
+    Alert::make('數字每次打開都會重新計算。'),
+    Markdown::make('金額不含運費。'),
+))->name('brume.fragments.order-notes');
+
+Route::get('fragments/order-history', fn () => Table::make($headers, $rows)
+    ->page(Fragment::requestedPage(), $hasMore));   // a DialogTable asks for ?page=N (1-based)
+```
+
+Use `Fragment::requestedPage()` for `?page=`: it never throws on a hand-edited value (missing, text, `0`, negative or huge become a
+valid page number). Fragment content may not hold a Grid, a form, or a lazy `Modal` / `DialogTable`. The route runs before the header is
+checked, so keep the action cheap or test `request()->header(Fragment::HEADER)` first. A failed fetch (a 500, a 404, a body that is not a
+fragment) shows an error with a retry button in the dialog, the dialog still closes, and every opening asks again.
+The renderer has no request timeout yet: a route that never answers leaves the dialog loading until it is closed.
+
+### Coming from Dcat
+
+| Dcat | Brume |
+| --- | --- |
+| `Content::row()` / `Column` | `Page::row(fn (Row $row) => $row->column(6, ...))`, widths 1-12 |
+| `$content->body($widget)` | `Page::body($widget)` or a column |
+| `Card`, `Box` | `Card`, `Box` (the same class) |
+| `Alert`, `Callout` | `Alert`, `Callout` |
+| `Tab` | `Tabs` (selection in the URL hash; link tabs via `link()`) |
+| `Table` | `Table` (cells are plain text, `Table::badge`, `Table::link`) |
+| `Dropdown` | `Dropdown` (links only) |
+| `Modal` with a body, or with a lazy `LazyRenderable` | `Modal::body()` (static) and `Modal::lazy($url)` |
+| a form shown in a modal | `DialogForm::make($label, $url)` |
+| a lazily loaded, paged table | `DialogTable::make($label, $title, $url)` |
+| raw HTML in a widget | `Html::make()` (sanitised) |
+
+What is different: strings are never HTML; a page has one Grid; a form never sits in a modal's static children; URLs are
+checked at declaration time; lazy content answers a JSON `Fragment` rather than HTML.
+
 ## Not yet available
 
 These are planned for later sub-plans and phases:
 
-- **Show pages**: phase 3. (Rich text, the colour picker, the small input fields and the structural fields are available: see [Rich text](#rich-text), [Color, telephone and HTML blocks](#color-telephone-and-html-blocks), [Small input fields](#small-input-fields) and [Structural fields](#structural-fields).)
+- **Show pages**: phase 3. (Custom pages and widgets are available: see [自訂頁面與 Widgets](#自訂頁面與-widgets-custom-pages-and-widgets). Rich text, the colour picker, the small input fields and the structural fields are available: see [Rich text](#rich-text), [Color, telephone and HTML blocks](#color-telephone-and-html-blocks), [Small input fields](#small-input-fields) and [Structural fields](#structural-fields).)
 - **Custom calendars**: native `date` / `datetime-local` inputs are retained; revisit after user trials.
 - **DialogTree**: phase 3. (Drag ordering and tree lists are available: see 拖曳排序.)
 
