@@ -128,11 +128,21 @@ it('lets the embedded category form save, load options and upload through its ow
 
     $upload = $this->post($form['uploadUrl'], ['field' => 'cover', 'file' => UploadedFile::fake()->image('cover.png', 8, 8)], ['Accept' => 'application/json'])->assertOk();
 
-    $saved = $this->postJson($form['submit']['url'], ['values' => ['name' => '示範新分類', 'parent_id' => $options[0]['value'], 'cover' => $upload->json()], 'after' => 'list'])->assertOk();
+    $image = $this->post($form['uploadUrl'], ['field' => 'notes', 'file' => UploadedFile::fake()->image('inline.png', 8, 8)], ['Accept' => 'application/json'])->assertOk();
+    expect($image->json('url'))->toContain('/brume/brume.category-entries/editor/');
+    expect(collect($form['form']['nodes'])->pluck('field.name')->all())->toContain('notes', 'place');
+
+    $saved = $this->postJson($form['submit']['url'], ['values' => [
+        'name' => '示範新分類', 'parent_id' => $options[0]['value'], 'cover' => $upload->json(),
+        'notes' => '<p>說明<strong>粗體</strong></p><script>alert(1)</script>', 'place' => ['lat' => '25.0339', 'lng' => '121.5645'],
+    ], 'after' => 'list'])->assertOk();
 
     expect($saved->json('feedback'))->not->toHaveKey('redirect')
         ->and(ProductCategory::query()->where('name', '示範新分類')->first()?->parent_id)->toBe((int) $options[0]['value'])
-        ->and(ProductCategory::query()->where('name', '示範新分類')->value('cover'))->not->toBeNull();
+        ->and(ProductCategory::query()->where('name', '示範新分類')->value('cover'))->not->toBeNull()
+        ->and(ProductCategory::query()->where('name', '示範新分類')->value('notes'))->toBe('<p>說明<strong>粗體</strong></p>')
+        ->and((float) ProductCategory::query()->where('name', '示範新分類')->value('map_lat'))->toBe(25.0339)
+        ->and((float) ProductCategory::query()->where('name', '示範新分類')->value('map_lng'))->toBe(121.5645);
     $this->postJson($form['submit']['url'], ['values' => ['name' => '', 'parent_id' => null]])->assertUnprocessable()->assertJsonValidationErrors('name');
 });
 

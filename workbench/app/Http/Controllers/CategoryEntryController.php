@@ -39,5 +39,7 @@ class CategoryEntryController extends Resource
                 ->label('name')->depth('tree_depth'),
         )->clearable()->placeholder('無（頂層）');
         $form->image('cover', '封面圖');
+        $form->editor('notes', '分類說明')->height(220);
+        $form->map('place', '代表位置', 'map_lat', 'map_lng');
     }
 }

@@ -49,18 +49,25 @@ const png = Buffer.from(
 
 /** Esc until the dialog is gone: the close button's tooltip may take the first Esc. */
 async function closeDialog(page: Page, dialog: Locator) {
-  for (let i = 0; i < 3 && (await dialog.count()) > 0; i++) {
+  for (let i = 0; i < 3; i++) {
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(250);
+    try {
+      await expect(dialog).toHaveCount(0, { timeout: 1500 });
+      return;
+    } catch {
+      // The Esc went to the close button's tooltip; press again.
+    }
   }
   await expect(dialog).toHaveCount(0);
 }
-/** The page after its last visit finished: network idle and Inertia's progress bar gone. */
+/** The page after its last visit finished: network idle, Inertia's progress bar gone and two frames painted. */
 async function settle(page: Page) {
   await page.waitForLoadState('networkidle');
   await expect(page.locator('#nprogress')).toHaveCount(0);
-  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 }
+/** Every running animation of `locator` has finished (an opening menu or dialog ignores input before that). */
+const animationsDone = (locator: Locator) => locator.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
 
 /** Whether `locator` is the focused element, retrying (a tab list moves focus on a timer). */
 const focused = (locator: Locator) => expect(locator).toBeFocused();
@@ -99,14 +106,16 @@ for (const scheme of ['light', 'dark'] as const) {
 test('自訂頁面 menu group lists the three demos and each link opens its page', async ({ page }) => {
   await page.goto('/admin');
   const nav = page.getByRole('navigation').first();
-  await nav.getByRole('button', { name: '自訂頁面', exact: true }).click().catch(() => undefined);
+  const group = nav.getByRole('button', { name: '自訂頁面', exact: true });
+  if ((await group.getAttribute('aria-expanded')) === 'false') await group.click();
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
   for (const [label, path, heading] of [
     ['Widgets 總覽', '/admin/widgets', 'Widgets 總覽'],
     ['分類管理', '/admin/category-board', '分類管理'],
     ['訂單摘要', '/admin/order-summary', '訂單摘要'],
   ] as const) {
     const link = nav.getByRole('link', { name: label, exact: true });
-    if (!(await link.isVisible())) await nav.getByText('自訂頁面', { exact: true }).click();
+    await expect(link).toBeVisible();
     await link.click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByRole('heading', { name: heading, level: 1, exact: true })).toBeVisible();
@@ -229,7 +238,8 @@ test.describe('Widgets 總覽', () => {
     // An outside click closes it as well.
     await trigger.click();
     await expect(menu).toBeVisible();
-    await page.waitForTimeout(400); // the menu ignores a click that lands while it is still opening
+    await expect(menu).toHaveAttribute('data-state', 'open');
+    await animationsDone(menu); // the menu ignores a click that lands while it is still opening
     await page.mouse.click(1000, 20);
     await expect(menu).toHaveCount(0);
     // A link item goes where it says; a disabled one does nothing.
@@ -243,12 +253,12 @@ test.describe('Widgets 總覽', () => {
   test('a tooltip opens on keyboard focus, stays while focused and Esc hides it', async ({ page }) => {
     // Keyboard focus (Tab), not a script focus(): the tooltip follows focus-visible.
     const button = page.getByRole('main').getByRole('link', { name: '訂單', exact: true });
-    await page.getByRole('button', { name: '更多', exact: true }).focus();
+    await page.getByRole('main').getByRole('link', { name: /另開的連結/ }).focus();
     await page.keyboard.press('Shift+Tab');
     await expect(button).toBeFocused();
     const tip = page.getByRole('tooltip');
     await expect(tip).toHaveText('前往訂單列表');
-    await page.waitForTimeout(400);
+    await animationsDone(tip);
     await expect(tip).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(tip).toHaveCount(0);
@@ -625,7 +635,7 @@ test.describe('訂單摘要', () => {
 test.describe('分類管理', () => {
   const NAME = `E2E 頁面分類 ${Date.now().toString(36)}`;
 
-  test('Review Focus 7: the embedded form uploads, loads options and saves through its own resource; the list gains the row', async ({ page }) => {
+  test('Review Focus 7: the embedded form uploads, loads options, edits rich text, searches the map and saves through its own resource; the list gains the row', async ({ page }) => {
     await page.goto('/admin/category-board');
     await expect(page.getByRole('heading', { name: '分類管理', level: 1 })).toBeVisible();
     const tree = page.getByRole('treegrid').or(page.locator('main')).first();
@@ -634,7 +644,7 @@ test.describe('分類管理', () => {
     const calls: { method: string; path: string; status?: number }[] = [];
     page.on('response', (r) => {
       const path = new URL(r.url()).pathname;
-      if (path.startsWith('/admin/category-') && !path.startsWith('/admin/category-board/_brume/reorder-items')) {
+      if (path.startsWith('/admin/category-') || path.endsWith('/_brume/geocode')) {
         calls.push({ method: r.request().method(), path, status: r.status() });
       }
     });
@@ -647,8 +657,37 @@ test.describe('分類管理', () => {
     await option.click();
     // Upload: the file goes to the form's own upload endpoint.
     const upload = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/_brume/upload'));
-    await page.locator('input[type="file"]').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png });
+    await page.getByRole('group', { name: '封面圖', exact: true }).locator('input[type="file"]').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png });
     expect((await upload).status()).toBe(200);
+
+    // Rich text: typed text, and a pasted image that uploads to the form's own endpoint and lands as a stored URL.
+    const root = page.locator('.br-rich-text').filter({ has: page.locator('iframe[title="分類說明"]') });
+    await expect(root.locator('iframe.jodit-wysiwyg_iframe')).toHaveCount(1, { timeout: 15_000 });
+    const handle = await root.locator('iframe.jodit-wysiwyg_iframe').elementHandle();
+    const frame = (await handle?.contentFrame())!;
+    await frame.locator('body').click();
+    await page.keyboard.type('頁面內的說明文字');
+    const editorUpload = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/_brume/upload'));
+    await frame.evaluate((bytes) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'plain');
+      dt.items.add(new File([new Uint8Array(bytes)], 'inline.png', { type: 'image/png' }));
+      (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, [...png]);
+    expect((await editorUpload).status()).toBe(200);
+    await expect(frame.locator('img')).toHaveCount(1);
+    const src = (await frame.locator('img').getAttribute('src'))!;
+    expect(src).toMatch(/^\/uploads\/brume\/brume\.category-entries\/editor\/[0-9a-f-]{36}\.png$/);
+    expect((await page.request.get(src)).status()).toBe(200);
+
+    // Map: the search asks Brume's geocode route (the fake geocoder), a result sets the point.
+    const place = page.getByRole('group', { name: '代表位置', exact: true });
+    await expect(place.getByRole('region', { name: '地圖：代表位置' }).locator('.leaflet-tile-loaded').first()).toBeAttached();
+    await place.getByRole('combobox', { name: '搜尋地點' }).fill('西門');
+    await place.getByRole('combobox', { name: '搜尋地點' }).press('Enter');
+    await place.getByRole('option', { name: /西門町/ }).click();
+    await expect(place.getByRole('textbox', { name: '緯度', exact: true })).toHaveValue('25.0421');
+    await expect(place.getByRole('textbox', { name: '經度', exact: true })).toHaveValue('121.5081');
 
     const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/admin/category-entries');
     await page.getByRole('button', { name: '儲存', exact: true }).click();
@@ -663,7 +702,15 @@ test.describe('分類管理', () => {
       const forPage = calls.filter((c) => c.path.startsWith('/admin/category-board/_brume') && c.method !== 'GET');
       expect(forPage, 'nothing of the form went to the host page').toEqual([]);
       expect(calls.some((c) => c.path === '/admin/category-entries/_brume/form-options' && c.status === 200)).toBe(true);
-      expect(calls.some((c) => c.path === '/admin/category-entries/_brume/upload' && c.status === 200)).toBe(true);
+      expect(calls.filter((c) => c.path === '/admin/category-entries/_brume/upload' && c.status === 200)).toHaveLength(2);
+      expect(calls.some((c) => c.path === '/admin/_brume/geocode' && c.status === 200)).toBe(true);
+      // The saved row carries the cover, the sanitised rich text with the stored image, and the map point.
+      const values = (await (await page.request.get(`/admin/category-entries/${id}/edit`, { headers: { 'X-Brume-Form': '1', Accept: 'application/json' } })).json()).page.values;
+      expect(values.notes).toContain('頁面內的說明文字');
+      expect(values.notes).toContain(`src="${src}"`);
+      expect(values.cover).toBeTruthy();
+      expect(JSON.stringify(values.place)).toMatch(/25\.0421/);
+      expect(JSON.stringify(values.place)).toMatch(/121\.5081/);
       expect(calls.some((c) => c.path === '/admin/category-entries' && c.method === 'POST' && c.status === 200)).toBe(true);
       expect(calls.filter((c) => c.status !== undefined && c.status >= 400)).toEqual([]);
       // Review Focus 5: the tree's own endpoint answers on the page route (a move the new root category already has).
