@@ -8,6 +8,7 @@ use Brume\Widgets\Button;
 use Brume\Widgets\Callout;
 use Brume\Widgets\Card;
 use Brume\Widgets\Code;
+use Brume\Widgets\Component;
 use Brume\Widgets\Divider;
 use Brume\Widgets\Dropdown;
 use Brume\Widgets\Html;
@@ -225,4 +226,12 @@ it('refuses a dropdown disabled() for an item it does not have', function () {
 
 it('allows only buttons and dropdowns as card tools for now', function () {
     expect(fn () => Card::make('x')->tools(Markdown::make('no')))->toThrow(InvalidArgumentException::class, 'Card');
+});
+
+it('places a registered component as a page node', function () {
+    $node = widgetNode(Component::make('KpiRow', ['cards' => []]));
+
+    expect($node)->toBe(['type' => 'component', 'name' => 'KpiRow', 'props' => ['cards' => []]])
+        ->and(widgetErrors($node))->toBe([])
+        ->and(widgetNode(Component::make('Plain')))->toBe(['type' => 'component', 'name' => 'Plain']);
 });
