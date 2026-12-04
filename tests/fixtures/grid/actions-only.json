@@ -1,0 +1,138 @@
+{
+    "type": "list",
+    "title": "工具列表",
+    "gridId": "admin/tooled",
+    "columns": [
+        {
+            "key": "name",
+            "label": "Name",
+            "primary": true
+        },
+        {
+            "key": "status",
+            "label": "Status"
+        }
+    ],
+    "rows": [
+        {
+            "id": 0,
+            "name": "A",
+            "status": "open",
+            "_meta": {
+                "editUrl": "/admin/items/a/edit",
+                "actions": [
+                    "close",
+                    "lock",
+                    "delete"
+                ]
+            }
+        },
+        {
+            "id": 1,
+            "name": "B",
+            "status": "open",
+            "_meta": {
+                "actions": [
+                    "lock",
+                    "delete"
+                ]
+            }
+        }
+    ],
+    "pagination": {
+        "page": 1,
+        "perPage": 20,
+        "total": 2,
+        "lastPage": 1
+    },
+    "query": {
+        "perPage": 20,
+        "filters": {}
+    },
+    "perPageOptions": [
+        10,
+        20,
+        50,
+        100
+    ],
+    "appliedFilters": [],
+    "actions": {
+        "row": [
+            {
+                "key": "close",
+                "label": "結案",
+                "icon": "check",
+                "shortcut": "c",
+                "exposed": true
+            },
+            {
+                "key": "lock",
+                "label": "鎖定",
+                "tone": "danger",
+                "confirm": {
+                    "title": "鎖定這筆？",
+                    "confirmLabel": "鎖定"
+                }
+            },
+            {
+                "key": "delete",
+                "label": "刪除",
+                "icon": "trash-2",
+                "tone": "danger",
+                "confirm": {
+                    "title": "刪除這筆資料？",
+                    "description": "刪除後無法復原。",
+                    "confirmLabel": "刪除"
+                }
+            }
+        ],
+        "batch": [
+            {
+                "key": "close",
+                "label": "結案",
+                "confirm": {
+                    "title": "結案 {count} 筆？",
+                    "description": "結案後會通知客戶。",
+                    "confirmLabel": "結案"
+                }
+            },
+            {
+                "key": "delete",
+                "label": "刪除",
+                "icon": "trash-2",
+                "tone": "danger",
+                "confirm": {
+                    "title": "刪除所選的 {count} 筆資料？",
+                    "confirmLabel": "刪除 {count} 筆"
+                }
+            }
+        ],
+        "tools": [
+            {
+                "key": "sync",
+                "label": "同步",
+                "icon": "refresh-cw"
+            },
+            {
+                "key": "import",
+                "label": "匯入",
+                "form": {
+                    "fields": [
+                        {
+                            "type": "text",
+                            "name": "note",
+                            "label": "備註"
+                        }
+                    ],
+                    "title": "匯入資料",
+                    "submitLabel": "開始匯入"
+                }
+            }
+        ]
+    },
+    "endpoints": {
+        "action": "/admin/tooled/_brume/actions/{action}",
+        "cell": "/admin/tooled/_brume/cells/{id}",
+        "options": "/admin/tooled/_brume/options/{source}"
+    }
+}

@@ -12,7 +12,13 @@ use Brume\Grid\Filters\Filters;
 use Brume\Grid\Ordering\Tree;
 use Brume\Grid\Query\Like;
 use Brume\Http\Controllers\GridEndpointController;
+use Brume\Page\PageContext;
 use Brume\Support\Href;
+use Brume\Widgets\Button;
+use Brume\Widgets\DialogForm;
+use Brume\Widgets\DialogTable;
+use Brume\Widgets\Dropdown;
+use Brume\Widgets\Modal;
 use Closure;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,8 +62,11 @@ class Grid implements Renderable, Responsable
 
     protected ?Filters $filters = null;
 
-    /** @var array{row: list<Action>, batch: list<Action>, tool: list<Action>} */
-    protected array $actions = ['row' => [], 'batch' => [], 'tool' => []];
+    /** @var array{row: list<Action>, batch: list<Action>} the declared row and batch actions (the tool actions live in the toolbar) */
+    protected array $actions = ['row' => [], 'batch' => []];
+
+    /** @var list<Action|Button|Dropdown|Modal|DialogForm|DialogTable> tools(), in call order */
+    protected array $toolbar = [];
 
     protected ?array $resource = null;
 
@@ -324,11 +333,14 @@ class Grid implements Renderable, Responsable
     }
 
     /**
-     * Actions in the toolbar, run on no particular row.
+     * The toolbar, in call order: Actions (run on no particular row) and Button, Dropdown (whose
+     * action() items are this grid's tool actions too), Modal, DialogForm and DialogTable, with
+     * fixed URLs. Action keys are unique across the toolbar, dropdowns included.
      */
-    public function tools(Action ...$actions): static
+    public function tools(Action|Button|Dropdown|Modal|DialogForm|DialogTable ...$tools): static
     {
-        $this->addActions('tool', $actions);
+        array_push($this->toolbar, ...$tools);
+        $this->toolActions();
 
         return $this;
     }
@@ -840,14 +852,20 @@ class Grid implements Renderable, Responsable
         return max($this->perPageChoices());
     }
 
-    public function toSchema(Request $request): array
+    /**
+     * $context: the page's, when the grid is embedded in one (PageContext passes it), so the toolbar's
+     * static modal content is checked with the whole page; else the grid's own.
+     */
+    public function toSchema(Request $request, ?PageContext $context = null): array
     {
+        $context ??= new PageContext($request);
         $state = GridQuery::fromRequest($request, $this);
         $endpoints = $this->endpoints($request);
         $ordering = $this->ordering();
         // Without the endpoint nothing could run them, so the actions are left out.
         $actions = $endpoints !== null ? ['row' => $this->actionsOf('row'), 'batch' => $this->actionsOf('batch'), 'tool' => $this->actionsOf('tool')]
             : ['row' => [], 'batch' => [], 'tool' => []];
+        $toolbar = $this->toolbarSchema($context, $endpoints !== null);
 
         if ($ordering !== null && $ordering['mode'] === 'tree') {
             // Every row of the grid's query at once, depth first: one page holding them all.
@@ -892,6 +910,9 @@ class Grid implements Renderable, Responsable
                     'tools' => array_map(fn (Action $action) => $action->toSchema(), $actions['tool']),
                 ],
             ]
+            // Only when tools() was given more than Actions: an actions-only grid sends what it
+            // always has.
+            + ($toolbar !== null ? ['toolbar' => $toolbar] : [])
             + ($endpoints !== null ? ['endpoints' => $endpoints] : [])
             + ($endpoints !== null && $this->exportable ? ['export' => ['url' => $this->endpointBase($request).'/export']] : [])
             + ($endpoints !== null && $ordering !== null ? ['ordering' => ['mode' => $ordering['mode'], 'column' => $ordering['column'], 'direction' => $ordering['direction']]
@@ -991,7 +1012,7 @@ class Grid implements Renderable, Responsable
      */
     protected function needsEndpoints(): bool
     {
-        return $this->quickFields !== null || $this->filters()->hasRemote() || $this->deletable || array_merge(...array_values($this->actions)) !== []
+        return $this->quickFields !== null || $this->filters()->hasRemote() || $this->deletable || array_merge(...array_values($this->actions)) !== [] || $this->toolActions() !== []
             || $this->editsInline() || $this->exportable || $this->ordering !== null;
     }
 
@@ -1145,7 +1166,7 @@ class Grid implements Renderable, Responsable
     }
 
     /**
-     * @param  'row'|'batch'|'tool'  $target
+     * @param  'row'|'batch'  $target
      * @param  list<Action>  $actions
      */
     protected function addActions(string $target, array $actions): void
@@ -1188,9 +1209,79 @@ class Grid implements Renderable, Responsable
             default => [],
         };
 
+        if ($target === 'tool') {
+            return $this->toolActions();
+        }
+
         $addChild = $target === 'row' && ($action = $this->addChildAction()) !== null ? [$action] : [];
 
         return [...$this->actions[$target], ...$addChild, ...$delete];
+    }
+
+    /**
+     * The tool actions: those given to tools() and those in its dropdowns, in toolbar order. They
+     * share the action endpoint's `tool` target, so their keys are unique.
+     *
+     * @return list<Action>
+     */
+    protected function toolActions(): array
+    {
+        $actions = [];
+
+        foreach ($this->toolbar as $tool) {
+            foreach ($tool instanceof Action ? [$tool] : ($tool instanceof Dropdown ? $tool->actions() : []) as $action) {
+                if (isset($actions[$action->key()])) {
+                    throw new InvalidArgumentException("列表「{$this->title}」的工具列已經有 key 為「{$action->key()}」的 Action（工具列與 Dropdown 的 action() 共用同一組 key），同一個 key 只能出現一次，請換一個 key。");
+                }
+                $actions[$action->key()] = $action;
+            }
+        }
+
+        return array_values($actions);
+    }
+
+    /**
+     * The toolbar nodes, or null when tools() was given only Actions (the renderer then lists
+     * actions.tools). An Action is a reference to actions.tools; without $withActions (no action
+     * endpoint) the references are left out, with the actions.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    protected function toolbarSchema(PageContext $context, bool $withActions): ?array
+    {
+        if (array_filter($this->toolbar, fn ($tool) => ! $tool instanceof Action) === []) {
+            return null;
+        }
+
+        $nodes = [];
+
+        foreach ($this->toolbar as $tool) {
+            if ($tool instanceof Action) {
+                if ($withActions) {
+                    $nodes[] = ['type' => 'action', 'key' => $tool->key()];
+                }
+
+                continue;
+            }
+
+            if ($tool instanceof Dropdown) {
+                $node = $context->withinGridToolbar(fn () => $tool->toNode($context));
+                if (! $withActions) {
+                    $node['items'] = array_values(array_filter($node['items'], fn (array $item) => $item['type'] !== 'action'));
+                }
+                $nodes[] = $node;
+
+                continue;
+            }
+
+            if ($tool->hasRowUrl()) {
+                throw new InvalidArgumentException("列表「{$this->title}」的工具列 {$tool->widgetName()}「{$tool->toolLabel()}」的網址是 Closure：只有 rowActions() 的列操作能依每一列決定網址。工具列請改用固定的網址字串。");
+            }
+
+            $nodes[] = $tool->toNode($context);
+        }
+
+        return $nodes;
     }
 
     /**
