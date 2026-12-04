@@ -9,6 +9,11 @@ use Brume\Form\Fields\Field;
 use Brume\Form\Fields\Upload;
 use Brume\Options\OptionSource;
 use Brume\Support\Href;
+use Brume\Widgets\Alert;
+use Brume\Widgets\Callout;
+use Brume\Widgets\Code;
+use Brume\Widgets\Markdown;
+use Brume\Widgets\Table;
 use Closure;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\Support\Responsable;
@@ -32,6 +37,12 @@ class Form implements Renderable, Responsable
         $this->id = $id;
 
         return $this;
+    }
+
+    /** The id declared with id(), or null when the form falls back to its route name. */
+    public function explicitId(): ?string
+    {
+        return $this->id;
     }
 
     public function formId(): string
@@ -918,6 +929,20 @@ class Form implements Renderable, Responsable
             throw new InvalidArgumentException('Html block cannot be used here.');
         }
         $this->nodes[] = new FormNode('html', ['html' => $html] + ($label !== null ? ['label' => $label] : []));
+
+        return $this;
+    }
+
+    /**
+     * A read-only notice, note or table (Alert, Callout, Markdown, Code, Table) at this point of the layout.
+     * Like html() it goes anywhere a node may go except directly in a row or columns.
+     */
+    public function widget(Alert|Callout|Markdown|Code|Table $widget): static
+    {
+        if (in_array($this->context, ['row', 'columns'], true)) {
+            throw new InvalidArgumentException('表單的 widget() 不能放在 row 或 columns 裡（那裡只收欄位）；請放在 section、block、fieldset 或表單最外層。');
+        }
+        $this->nodes[] = new WidgetNode($widget);
 
         return $this;
     }
