@@ -39,7 +39,8 @@ test('the dashboard renders the stat cards and charts from the seeded orders, no
   const donut = page.getByRole('figure', { name: '訂單狀態' });
   await expect(donut.getByRole('table')).toContainText('已取消');
   await expect(page.getByRole('heading', { name: '待處理訂單' })).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  // The home is a Page now: it may carry the 庫存提醒 Alert (page.spec.ts covers it), but no alert about a missing component.
+  await expect(page.getByRole('alert').filter({ hasText: 'components.ts' })).toHaveCount(0);
 });
 
 test('訂單 lists 60 seeded orders, newest first (the default sort), 15 per page', async ({ page }) => {
