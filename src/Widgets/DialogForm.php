@@ -17,7 +17,7 @@ class DialogForm implements Tool
 
     final public function __construct(protected string $label, protected string $url)
     {
-        Guard::href(static::WIDGET, $url);
+        Guard::path(static::WIDGET, $url);
     }
 
     public static function make(string $label, string $url): static

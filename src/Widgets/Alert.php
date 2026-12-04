@@ -46,6 +46,14 @@ class Alert implements DisplayWidget
         return $this;
     }
 
+    /** Any of the six tones of the schema: neutral, accent, success, warning, danger or info. */
+    public function tone(string $tone): static
+    {
+        $this->tone = Guard::tone('Alert', $tone);
+
+        return $this;
+    }
+
     /** The reader can close it; the choice is not remembered. */
     public function dismissible(bool $on = true): static
     {

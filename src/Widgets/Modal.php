@@ -48,7 +48,7 @@ class Modal implements Tool
         if ($this->body !== null) {
             throw new InvalidArgumentException("Modal「{$this->label}」已經用 body() 設定了靜態內容，不能再同時設定 lazy()。");
         }
-        $this->lazyUrl = Guard::href(static::WIDGET, $url);
+        $this->lazyUrl = Guard::path(static::WIDGET, $url);
 
         return $this;
     }

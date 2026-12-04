@@ -56,6 +56,20 @@ final class Guard
         return $url;
     }
 
+    /**
+     * A same-origin, root-relative path (a single leading slash). For the widgets that fetch from the
+     * server (Modal::lazy, DialogForm, DialogTable): the fetch carries the session's CSRF token and
+     * must never leave this site, so an absolute URL is refused even where Guard::href() allows it.
+     */
+    public static function path(string $widget, string $url): string
+    {
+        if (! str_starts_with($url, '/') || str_starts_with($url, '//') || ! ButtonNode::isHref($url)) {
+            throw new InvalidArgumentException("{$widget} 的網址「{$url}」不允許：必須是本站的路徑，以單一「/」開頭（例如 /admin/fragments/x），不能是完整網址。");
+        }
+
+        return $url;
+    }
+
     /** A key that can stand in the URL hash `#<tabsKey>=<tabKey>` without escaping. */
     public static function hashKey(string $widget, string $key, string $what): string
     {

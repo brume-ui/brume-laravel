@@ -97,6 +97,7 @@ class WidgetGalleryController
             Alert::make('設定已經儲存。', '完成')->success(),
             Alert::make('庫存偏低，請盡快補貨。')->warning(),
             Alert::make('付款失敗，請改用其他方式。', '錯誤')->danger(),
+            Alert::make('這是一則中性色調的提示。', '備註')->tone('neutral'),
             Alert::make('這則提示可以關閉。')->dismissible(),
         );
     }

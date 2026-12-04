@@ -87,6 +87,18 @@ it('refuses a URL the renderer would not follow in every dialog widget, naming i
         ->and(thrownMessage(fn () => DialogTable::make('Hist', 'H', $url)))->toContain('DialogTable')->toContain('網址');
 })->with(['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,hi', '//evil.example/x', 'mailto:a@b.c', 'orders/1', '/a b', '']);
 
+it('takes only a root-relative path on this site in the three fetching widgets', function (string $url) {
+    expect(thrownMessage(fn () => Modal::make('Open', 'T')->lazy($url)))->toContain('Modal')->toContain('本站')->toContain('路徑')
+        ->and(thrownMessage(fn () => DialogForm::make('Add', $url)))->toContain('DialogForm')->toContain('本站')->toContain('路徑')
+        ->and(thrownMessage(fn () => DialogTable::make('Hist', 'H', $url)))->toContain('DialogTable')->toContain('本站')->toContain('路徑');
+})->with(['https://example.test/x', 'http://example.test/x', '//host/x', 'javascript:alert(1)', 'x/y', '']);
+
+it('accepts a path with a query string in the three fetching widgets', function () {
+    expect(dialogNode(Modal::make('Open', 'T')->lazy('/admin/x?y=1')))->toHaveKey('lazyUrl', '/admin/x?y=1')
+        ->and(dialogNode(DialogForm::make('Add', '/admin/x?y=1')))->toHaveKey('url', '/admin/x?y=1')
+        ->and(dialogNode(DialogTable::make('Hist', 'H', '/admin/x?y=1')))->toHaveKey('url', '/admin/x?y=1');
+});
+
 it('needs exactly one of body and lazy', function () {
     expect(thrownMessage(fn () => dialogNode(Modal::make('Open', 'T'))))->toContain('Modal')->toContain('body()')
         ->and(thrownMessage(fn () => Modal::make('Open', 'T')->body(Text::make('x'))->lazy('/x')))->toContain('lazy()')

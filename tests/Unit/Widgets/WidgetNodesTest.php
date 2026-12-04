@@ -164,6 +164,18 @@ it('builds a card and its box alias', function () {
         ->and(Box::make('x'))->toBeInstanceOf(Card::class);
 });
 
+it('gives Alert every tone of the schema through tone()', function (string $tone) {
+    $node = widgetNode(Alert::make('Body', 'Title')->tone($tone));
+
+    expect($node)->toEqual(['type' => 'alert', 'tone' => $tone, 'title' => 'Title', 'text' => 'Body'])
+        ->and(widgetErrors($node))->toBe([]);
+})->with(['neutral', 'accent', 'success', 'warning', 'danger', 'info']);
+
+it('refuses an Alert tone that does not exist, in Traditional Chinese and naming Alert', function () {
+    expect(fn () => Alert::make('x')->tone('purple'))->toThrow(InvalidArgumentException::class, 'Alert')
+        ->and(thrownMessage(fn () => Alert::make('x')->tone('purple')))->toContain('色調')->toContain('Alert')->toContain('purple');
+});
+
 // Declaration errors: Traditional Chinese, naming the widget.
 
 it('refuses a tone that does not exist', function () {
