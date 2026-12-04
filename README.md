@@ -598,9 +598,17 @@ a form that uploads the same `Form::id()` the resource's form has (an upload is 
 it; `ResourceRouteRegistrar::ACTION_KEY` on the route's action holds it; see `CategoryBoardController`). With two or more forms on a
 page every form needs an explicit, different `Form::id()`; errors and typed values belong to the form that submitted. A form
 cannot sit in a modal's static children or a fragment (the error names `DialogForm`). After a successful save the page reloads, so a Grid
-beside the form shows the new row; today a form's own `Form::after(...)` is not followed on a page, only a redirect returned by
-the form's own `saved` hook is. Leaving a form that holds unsaved changes by clicking a link in the app (the sidebar, say) is
+beside the form shows the new row (the form is disabled with 「儲存中…」 until the reload arrives, and focus returns to it). The form's
+`Form::after(...)` is followed only when the form calls `after()` explicitly: then the page goes to the chosen destination
+(`list`, `edit`, `create` or `view`, from the form's `urls()`), and a form that never calls `after()` reloads in place. A redirect
+returned by the form's own `saved` hook wins over both. Leaving a form that holds unsaved changes by clicking a link in the app (the sidebar, say) is
 not guarded and drops what was typed; only closing or reloading the tab asks first.
+
+**Known limitations of forms in a page.**
+
+- If a Grid visit on the same page (a sort, a search, a page change) is still in flight when an embedded edit form saves, the form
+  may show the values from before the save until the next reload.
+- After a reload that fails, the form stays disabled until the 30 second timeout ends.
 
 ### Fragments: lazy modals and `DialogTable`
 
@@ -622,7 +630,13 @@ Use `Fragment::requestedPage()` for `?page=`: it never throws on a hand-edited v
 valid page number). Fragment content may not hold a Grid, a form, or a lazy `Modal` / `DialogTable`. The route runs before the header is
 checked, so keep the action cheap or test `request()->header(Fragment::HEADER)` first. A failed fetch (a 500, a 404, a body that is not a
 fragment) shows an error with a retry button in the dialog, the dialog still closes, and every opening asks again.
-The renderer has no request timeout yet: a route that never answers leaves the dialog loading until it is closed.
+A fragment, a `DialogForm` and a Grid modal form give up after **30 seconds** without an answer: the dialog shows an error with a
+retry button, and retry asks again. The 30 seconds are not configurable from `createBrumeApp` yet. A fragment URL on another
+origin is refused.
+
+**Behaviour changes in brume-ui 0.1.0-alpha.34.** The URL hash (the selected tab) is now kept across Grid visits (search,
+sort, filter, paging) and reloads on a page, even when Laravel answers with a URL whose query is in a different order. The 30 second
+timeout now also applies to the forms in the Grid's modals, which used to wait for as long as the request was open.
 
 ### Coming from Dcat
 
