@@ -6,6 +6,8 @@ use Brume\Contracts\Renderable;
 use Brume\Facades\Brume;
 use Brume\Form\Form;
 use Brume\Grid\Grid;
+use Brume\Grid\GridRouteRegistrar;
+use Brume\Http\ErrorResponse;
 use Closure;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\Request;
@@ -75,8 +77,31 @@ class Page implements Renderable, Responsable
             + ($context->gridSchema() !== null ? ['grid' => $context->gridSchema()] : []);
     }
 
+    /**
+     * The embedded Grid, or null when the page has none. Only finds it: nothing is queried.
+     */
+    public function embeddedGrid(Request $request): ?Grid
+    {
+        $context = new PageContext($request, capture: true);
+        foreach ($this->rows as $row) {
+            $row->toNode($context);
+        }
+
+        return $context->embeddedGrid();
+    }
+
+    /**
+     * The page, or, on a Route::brumePage `_brume` endpoint (which runs the page action too), the
+     * embedded Grid's answer to it; a page without a Grid answers those with a 404.
+     */
     public function toResponse($request)
     {
+        if (GridRouteRegistrar::isEndpointRequest($request)) {
+            $grid = $this->embeddedGrid($request);
+
+            return $grid !== null ? $grid->toResponse($request) : ErrorResponse::make(__('brume::error.not_found.message'), 404);
+        }
+
         return Brume::render($this)->toResponse($request);
     }
 }

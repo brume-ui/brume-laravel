@@ -96,9 +96,5 @@ it('refuses a duplicate tabs key on the page', function () {
 });
 
 it('writes layout errors in Traditional Chinese', function () {
-    try {
-        (new Row)->column(13, Text::make('x'));
-    } catch (InvalidArgumentException $e) {
-        expect($e->getMessage())->toContain('欄寬');
-    }
+    expect(thrownMessage(fn () => (new Row)->column(13, Text::make('x'))))->toContain('欄寬')->toContain('1 到 12');
 });

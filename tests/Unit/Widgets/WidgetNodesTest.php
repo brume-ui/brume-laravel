@@ -174,8 +174,7 @@ it('refuses a tone that does not exist', function () {
 it('refuses an unsafe URL in every URL-taking method and names the widget', function (string $url) {
     expect(fn () => Button::make('Go', $url))->toThrow(InvalidArgumentException::class, 'Button')
         ->and(fn () => Dropdown::make('More')->link('x', $url))->toThrow(InvalidArgumentException::class, 'Dropdown')
-        ->and(fn () => Tabs::make('t')->link('a', 'A', $url))->toThrow(InvalidArgumentException::class, 'Tabs')
-        ->and(fn () => Table::link('x', $url))->toThrow(InvalidArgumentException::class, 'Table');
+        ->and(fn () => Tabs::make('t')->link('a', 'A', $url))->toThrow(InvalidArgumentException::class, 'Tabs');
 })->with([
     'javascript' => 'javascript:alert(1)',
     'mixed case javascript' => 'JaVaScRiPt:alert(1)',
@@ -188,11 +187,8 @@ it('refuses an unsafe URL in every URL-taking method and names the widget', func
 ]);
 
 it('writes declaration errors in Traditional Chinese', function () {
-    try {
-        Button::make('Go', 'javascript:alert(1)');
-    } catch (InvalidArgumentException $e) {
-        expect($e->getMessage())->toContain('網址')->toContain('Button');
-    }
+    expect(thrownMessage(fn () => Button::make('Go', 'javascript:alert(1)')))->toContain('網址')->toContain('不允許')->toContain('Button')
+        ->and(thrownMessage(fn () => Card::make('x')->tone('purple')))->toContain('色調')->toContain('Card');
 });
 
 it('refuses an unknown button variant', function () {

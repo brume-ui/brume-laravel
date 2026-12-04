@@ -10,7 +10,8 @@ use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Wraps the page action on a `_brume` endpoint route and checks that the action returned a Grid.
+ * Wraps the page action on a `_brume` endpoint route and checks that the action returned a Grid
+ * (or, on a brumePage route, a Page, which hands the request to the Grid inside it).
  *
  * The endpoint's own parameter (action key, row id, options source) must be off the route before
  * the page action runs, so it receives exactly the page's parameters. takeArgument() does that as
@@ -37,7 +38,7 @@ class HandleGridEndpoint
         // something other than a Grid (a redirect or an error from controller middleware passes through).
         if (! $request->attributes->get(self::HANDLED) && $response->isSuccessful()) {
             throw new LogicException(sprintf(
-                'Route::brumeGrid 的 controller 必須回傳 Grid，%s 回傳的不是 Grid。',
+                'Route::brumeGrid／Route::brumePage 的 controller 必須回傳 Grid（brumePage 也可以回傳含 Grid 的 Page），%s 回傳的不是 Grid。',
                 $route->getActionName(),
             ));
         }

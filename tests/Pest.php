@@ -3,6 +3,7 @@
 use Brume\Models\User;
 use Brume\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\AssertionFailedError;
 
 uses(TestCase::class)->in('Feature');
 uses(RefreshDatabase::class)->in('Feature');
@@ -15,6 +16,23 @@ function brumeUser(array $attributes = []): User
         'name' => '管理員',
         ...$attributes,
     ]);
+}
+
+/**
+ * The message of the exception $fn throws. Fails when nothing is thrown, so a test that asserts on
+ * the text can never pass silently.
+ */
+function thrownMessage(Closure $fn, string $class = InvalidArgumentException::class): string
+{
+    try {
+        $fn();
+    } catch (Throwable $e) {
+        expect($e)->toBeInstanceOf($class);
+
+        return $e->getMessage();
+    }
+
+    throw new AssertionFailedError("Expected {$class} to be thrown, nothing was.");
 }
 
 /** JSON object property order is driver-defined (MySQL reorders keys); list order is kept. */

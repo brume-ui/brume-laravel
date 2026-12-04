@@ -33,6 +33,15 @@ final class Guard
         return $variant;
     }
 
+    public static function size(string $widget, string $size): string
+    {
+        if (! in_array($size, ['sm', 'md', 'lg'], true)) {
+            throw new InvalidArgumentException("{$widget} 的尺寸「{$size}」不存在，請改用 sm、md 或 lg。");
+        }
+
+        return $size;
+    }
+
     /**
      * The renderer follows only an absolute http(s) URL with a host or a path with a single leading
      * slash (the rule of its button href); anything else, javascript: and data: included, is refused.

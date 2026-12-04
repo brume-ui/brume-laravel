@@ -74,7 +74,7 @@ class Card implements PageNode
     {
         foreach ($tools as $tool) {
             if (! $tool instanceof Tool) {
-                throw new InvalidArgumentException('Card 的工具列目前只能放 Button 或 Dropdown，收到 '.$tool::class.'。');
+                throw new InvalidArgumentException('Card 的工具列只能放 Button、Dropdown、Modal、DialogForm 或 DialogTable，收到 '.$tool::class.'。');
             }
             $this->tools[] = $tool;
         }

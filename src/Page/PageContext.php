@@ -34,7 +34,19 @@ final class PageContext
     /** @var array<string, true> */
     private array $tabsKeys = [];
 
-    public function __construct(private readonly Request $request) {}
+    private ?Grid $embeddedGrid = null;
+
+    /**
+     * $capture: walk only to find the Grid (an endpoint request). The Grid is recorded without being
+     * serialised and forms are not serialised, so nothing but the Grid's own endpoint work is done.
+     */
+    public function __construct(private readonly Request $request, private readonly bool $capture = false) {}
+
+    /** The Grid met by the walk (in capture mode, or after a normal walk), or null. */
+    public function embeddedGrid(): ?Grid
+    {
+        return $this->embeddedGrid;
+    }
 
     public function request(): Request
     {
@@ -125,7 +137,7 @@ final class PageContext
             return $child->toNode($this);
         }
 
-        return $child instanceof Grid ? $this->grid($child) : $this->form($child);
+        return $child instanceof Grid ? $this->embedGrid($child) : $this->embedForm($child);
     }
 
     /** Checks that need the whole page; Page::toSchema() calls it after the walk. */
@@ -147,7 +159,7 @@ final class PageContext
         }
     }
 
-    private function grid(Grid $grid): array
+    private function embedGrid(Grid $grid): array
     {
         if ($this->inModal()) {
             throw new InvalidArgumentException('Modal 裡不能放 Grid；Grid 只能放在列／欄、Card 或 Tabs 的內容分頁。');
@@ -159,6 +171,10 @@ final class PageContext
             throw new InvalidArgumentException('一個頁面最多只能有一個 Grid；請把其他列表改成 Table，或拆成不同頁面。');
         }
         $this->grids++;
+        $this->embeddedGrid = $grid;
+        if ($this->capture) {
+            return ['type' => 'grid'];
+        }
         $schema = $grid->toSchema($this->request);
         unset($schema['type']);
         $this->gridSchema = $schema;
@@ -166,7 +182,7 @@ final class PageContext
         return ['type' => 'grid'];
     }
 
-    private function form(Form $form): array
+    private function embedForm(Form $form): array
     {
         if ($this->inModal()) {
             throw new InvalidArgumentException('Modal 裡不能放表單；要在視窗裡編輯請改用 DialogForm。');
@@ -176,6 +192,6 @@ final class PageContext
         }
         $this->forms[] = $form;
 
-        return ['type' => 'form', 'form' => $form->toSchema($this->request)];
+        return ['type' => 'form'] + ($this->capture ? [] : ['form' => $form->toSchema($this->request)]);
     }
 }

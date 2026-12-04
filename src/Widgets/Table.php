@@ -20,6 +20,13 @@ class Table implements DisplayWidget
 
     protected bool $striped = false;
 
+    protected ?int $page = null;
+
+    protected ?bool $hasMore = null;
+
+    /** @var array<string, true> bad link URLs already reported in this process */
+    private static array $reportedLinks = [];
+
     /**
      * @param  array<string, string>  $headers  column key => label
      * @param  list<array<array-key, mixed>>  $rows  each a list of cells in header order, or key => cell
@@ -53,10 +60,59 @@ class Table implements DisplayWidget
         return ['type' => 'badge', 'text' => $text, 'tone' => Guard::tone('Table', $tone)];
     }
 
-    /** A link cell. */
-    public static function link(string $text, string $url, bool $newTab = false): array
+    /**
+     * A link cell. Link cells are often record data, so a URL the renderer would refuse throws in the
+     * `local` environment only; elsewhere it is report()ed (once per URL and process) and the cell
+     * degrades to its plain text.
+     *
+     * @return array<string, mixed>|string
+     */
+    public static function link(string $text, string $url, bool $newTab = false): array|string
     {
-        return ['type' => 'link', 'text' => $text, 'href' => Guard::href('Table', $url)] + ($newTab ? ['newTab' => true] : []);
+        try {
+            $href = Guard::href('Table', $url);
+        } catch (InvalidArgumentException $e) {
+            if (app()->environment('local')) {
+                throw $e;
+            }
+            if (! isset(self::$reportedLinks[$url]) && count(self::$reportedLinks) < 100) {
+                self::$reportedLinks[$url] = true;
+                report($e);
+            }
+
+            return $text;
+        }
+
+        return ['type' => 'link', 'text' => $text, 'href' => $href] + ($newTab ? ['newTab' => true] : []);
+    }
+
+    /** @internal for tests: forget which bad link URLs were reported */
+    public static function forgetReportedLinks(): void
+    {
+        self::$reportedLinks = [];
+    }
+
+    /**
+     * Paging of a Table answered from a DialogTable route: this is page $page (1-based) and the server
+     * has $hasMore after it. Without it the dialog shows no pager. Ignored in a page body.
+     */
+    public function page(int $page, bool $hasMore): static
+    {
+        if ($page < 1) {
+            throw new InvalidArgumentException("Table 的頁碼從 1 起算，收到 {$page}。");
+        }
+        $this->page = $page;
+        $this->hasMore = $hasMore;
+
+        return $this;
+    }
+
+    /** As the answer of a DialogTable route: a Fragment of this one node, with the page() paging. */
+    public function toResponse($request)
+    {
+        $fragment = Fragment::make($this);
+
+        return ($this->page !== null ? $fragment->paginate($this->page, (bool) $this->hasMore) : $fragment)->toResponse($request);
     }
 
     /** @param 'start'|'center'|'end' $align */

@@ -137,6 +137,11 @@ class BrumeServiceProvider extends ServiceProvider
             /** @var Router $this */
             return (new GridRouteRegistrar($this))->register($uri, $action);
         });
+        // The same routes as brumeGrid; the action returns a Page, whose embedded Grid answers the endpoints.
+        Router::macro('brumePage', function (string $uri, string|array|Closure $action): GridRouteRegistrar {
+            /** @var Router $this */
+            return (new GridRouteRegistrar($this))->register($uri, $action);
+        });
     }
 
     /**

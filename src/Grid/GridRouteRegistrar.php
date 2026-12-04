@@ -4,11 +4,12 @@ namespace Brume\Grid;
 
 use Brume\Http\Middleware\HandleGridEndpoint;
 use Closure;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 
 /**
- * Route::brumeGrid('orders', OrderController::class): the list page plus the `_brume` endpoints its
+ * Route::brumeGrid('orders', OrderController::class) and Route::brumePage('orders', ...): the list page plus the `_brume` endpoints its
  * actions, inline editing, export, remote filter options and ordering talk to.
  *
  * Every endpoint runs the page's own action, so it goes through the same group, route and controller
@@ -47,7 +48,7 @@ final class GridRouteRegistrar
     public function __construct(protected Router $router) {}
 
     /**
-     * @param  string|array{0: class-string, 1: string}|Closure  $action  must return a Grid
+     * @param  string|array{0: class-string, 1: string}|Closure  $action  must return a Grid (brumePage: or a Page)
      */
     public function register(string $uri, string|array|Closure $action): static
     {
@@ -74,6 +75,14 @@ final class GridRouteRegistrar
         $this->page->setAction([...$this->page->getAction(), self::ACTION_KEY => 'page']);
 
         return $this;
+    }
+
+    /** Whether $request matched one of the `_brume` endpoint routes (not the page route, not another route). */
+    public static function isEndpointRequest(Request $request): bool
+    {
+        $route = $request->route();
+
+        return $route instanceof Route && ! in_array($route->getAction(self::ACTION_KEY), [null, 'page'], true);
     }
 
     /**
