@@ -15,4 +15,8 @@ return [
     'nav_menus' => '网站菜单',
     'home_banners' => '首页横幅',
     'product_category_tree' => '分类排序',
+    'custom_pages' => '自定义页面',
+    'widgets' => 'Widgets 总览',
+    'category_board' => '分类管理',
+    'order_summary' => '订单摘要',
 ];

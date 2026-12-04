@@ -40,6 +40,11 @@ return [
             ['title' => 'workbench::menu.home_banners', 'icon' => 'image', 'url' => '/home-banners'],
             ['title' => 'workbench::menu.product_category_tree', 'icon' => 'list-tree', 'url' => '/product-category-tree'],
         ]],
+        ['title' => 'workbench::menu.custom_pages', 'icon' => 'layout-grid', 'children' => [
+            ['title' => 'workbench::menu.widgets', 'icon' => 'blocks', 'url' => '/widgets'],
+            ['title' => 'workbench::menu.category_board', 'icon' => 'folder-tree', 'url' => '/category-board'],
+            ['title' => 'workbench::menu.order_summary', 'icon' => 'file-text', 'url' => '/order-summary'],
+        ]],
         ['title' => 'workbench::menu.promotions', 'icon' => 'gift', 'url' => '/promotions'],
         ['title' => 'workbench::menu.system', 'icon' => 'settings', 'children' => [
             ['title' => 'workbench::menu.admins', 'icon' => 'users', 'url' => '/users'],

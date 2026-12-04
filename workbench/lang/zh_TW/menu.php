@@ -15,4 +15,8 @@ return [
     'nav_menus' => '網站選單',
     'home_banners' => '首頁橫幅',
     'product_category_tree' => '分類排序',
+    'custom_pages' => '自訂頁面',
+    'widgets' => 'Widgets 總覽',
+    'category_board' => '分類管理',
+    'order_summary' => '訂單摘要',
 ];

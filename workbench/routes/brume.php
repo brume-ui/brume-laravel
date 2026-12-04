@@ -10,15 +10,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Workbench\App\Http\Controllers\AdminUserController;
 use Workbench\App\Http\Controllers\CaptchaDemoController;
+use Workbench\App\Http\Controllers\CategoryBoardController;
+use Workbench\App\Http\Controllers\CategoryEntryController;
 use Workbench\App\Http\Controllers\CompositionController;
 use Workbench\App\Http\Controllers\GridShowcaseController;
 use Workbench\App\Http\Controllers\HomeBannerController;
 use Workbench\App\Http\Controllers\NavMenuController;
 use Workbench\App\Http\Controllers\OrderController;
+use Workbench\App\Http\Controllers\OrderSummaryController;
 use Workbench\App\Http\Controllers\ProductCategoryController;
 use Workbench\App\Http\Controllers\ProductCategoryTreeController;
 use Workbench\App\Http\Controllers\ProductController;
 use Workbench\App\Http\Controllers\PromotionController;
+use Workbench\App\Http\Controllers\WidgetGalleryController;
 use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\ShowcaseItem;
 use Workbench\Database\Seeders\CatalogSeeder;
@@ -34,6 +38,19 @@ Route::brumeResource('promotions', PromotionController::class)->names('brume.pro
 Route::brumeResource('nav-menus', NavMenuController::class)->names('brume.nav-menus');
 Route::brumeResource('home-banners', HomeBannerController::class)->names('brume.home-banners');
 Route::brumeResource('product-category-tree', ProductCategoryTreeController::class)->names('brume.product-category-tree');
+
+// 自訂頁面: Page layouts with widgets. Fragment routes are ordinary routes inside the Brume group
+// (so they are behind brume.auth) and answer 404 unless the request carries X-Brume-Fragment: 1.
+Route::get('widgets', WidgetGalleryController::class)->name('brume.widgets');
+// The embedded form submits to this resource (store, remote options, upload); it is not in the menu.
+Route::brumeResource('category-entries', CategoryEntryController::class)->names('brume.category-entries');
+Route::brumePage('category-board', CategoryBoardController::class)->name('brume.category-board');
+Route::brumePage('order-summary', OrderSummaryController::class)->name('brume.order-summary');
+Route::get('fragments/gallery-details', [WidgetGalleryController::class, 'details'])->name('brume.fragments.gallery-details');
+Route::get('fragments/order-history', [WidgetGalleryController::class, 'history'])->name('brume.fragments.order-history');
+Route::get('fragments/order-notes', [OrderSummaryController::class, 'notes'])->name('brume.fragments.order-notes');
+// Workbench only: lazy content that fails on purpose (500, 404, a body that is not a fragment).
+Route::get('fragments/fail/{kind}', [WidgetGalleryController::class, 'fail'])->whereIn('kind', ['server', 'missing', 'invalid'])->name('brume.fragments.fail');
 
 // 元件展示: one registered component (ComponentShowcase.tsx) that renders the whole brume-react kit.
 Route::get('components', fn () => Dashboard::make('元件展示')

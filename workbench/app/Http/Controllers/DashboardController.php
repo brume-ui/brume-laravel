@@ -2,13 +2,19 @@
 
 namespace Workbench\App\Http\Controllers;
 
-use Brume\Dashboard\Dashboard;
+use Brume\Page\Page;
+use Brume\Page\Row;
+use Brume\Widgets\Alert;
+use Brume\Widgets\Card;
+use Brume\Widgets\Component;
+use Brume\Widgets\Text;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Workbench\App\Models\Order;
+use Workbench\App\Models\ShowcaseItem;
 
 /**
- * Workbench home (config brume.home): brume-react's charts fed from the seeded 訂單. Every figure
+ * Workbench home (config brume.home), a Page: an Alert while a showcase item is sold out, then brume-react's charts fed from the seeded 訂單. Every figure
  * is computed here and passed as props to the registered KpiRow and ChartCard components
  * (workbench/resources/js/brume/components/).
  */
@@ -22,7 +28,7 @@ class DashboardController
 
     private const TWD = ['style' => 'currency', 'currency' => 'TWD', 'maximumFractionDigits' => 0];
 
-    public function __invoke(): Dashboard
+    public function __invoke(): Page
     {
         $orders = Order::query()->oldest()->get(['customer', 'amount', 'status', 'category', 'created_at']);
         // Report up to the newest order rather than today, so the seeded demo never goes stale.
@@ -30,48 +36,59 @@ class DashboardController
         $paid = $orders->where('status', '!=', 'cancelled');
         $open = $orders->whereIn('status', ['pending', 'paid'])->count();
 
-        return Dashboard::make('儀表板')
-            ->component('KpiRow', ['cards' => $this->statCards($orders, $latest)])
-            ->component('ChartCard', [
-                'chart' => 'line',
-                'span' => 'wide',
-                'title' => '每週營收',
-                'description' => '近 '.self::WEEKS.' 週，不含已取消的訂單',
-                'data' => $this->weeklyRevenue($paid, $latest),
-                'xKey' => 'week',
-                'xType' => 'time',
-                'series' => [['key' => 'revenue', 'label' => '營收']],
-                'area' => true,
-                'valueFormat' => self::TWD,
-                // Matches the 訂單狀態 card beside it from xl up.
-                'height' => 420,
-            ])
-            ->component('ChartCard', [
-                'chart' => 'donut',
-                'title' => '訂單狀態',
-                'description' => '全部 '.$orders->count().' 筆訂單',
-                'data' => array_map(fn (string $status) => [
-                    'label' => Order::STATUS_LABELS[$status],
-                    'value' => $orders->where('status', $status)->count(),
-                ], Order::STATUSES),
-                'centerLabel' => '筆訂單',
-            ])
-            ->component('ChartCard', [
-                'chart' => 'bar',
-                'title' => '分類營收',
-                'description' => '全部期間，不含已取消的訂單',
-                'data' => array_map(fn (string $category) => [
-                    'category' => $category,
-                    'revenue' => $paid->where('category', $category)->sum('amount'),
-                ], Order::CATEGORIES),
-                'categoryKey' => 'category',
-                // A third of the grid is too narrow to label six vertical bars.
-                'orientation' => 'horizontal',
-                'series' => [['key' => 'revenue', 'label' => '營收']],
-                'valueFormat' => self::TWD,
-            ])
-            ->card('待處理訂單', sprintf('%d 筆待付款或待出貨。', $open))
-            ->card('歡迎使用 Brume', '這是 workbench 的示範後台。左側選單有「訂單」列表、「元件展示」和「系統 → 管理員」。');
+        $page = Page::make('儀表板');
+
+        // Only while the condition holds: the Alert is absent from a page with nothing to report.
+        $soldOut = ShowcaseItem::query()->where('stock', 0)->count();
+        if ($soldOut > 0) {
+            $page->body(Alert::make("Grid 示範中有 {$soldOut} 項商品庫存為 0，請盡快補貨或下架。", '庫存提醒')->warning());
+        }
+
+        return $page
+            ->body(Component::make('KpiRow', ['cards' => $this->statCards($orders, $latest)]))
+            ->row(fn (Row $row) => $row
+                ->column(8, Component::make('ChartCard', [
+                    'chart' => 'line',
+                    'title' => '每週營收',
+                    'description' => '近 '.self::WEEKS.' 週，不含已取消的訂單',
+                    'data' => $this->weeklyRevenue($paid, $latest),
+                    'xKey' => 'week',
+                    'xType' => 'time',
+                    'series' => [['key' => 'revenue', 'label' => '營收']],
+                    'area' => true,
+                    'valueFormat' => self::TWD,
+                    // Matches the 訂單狀態 card beside it.
+                    'height' => 420,
+                ]))
+                ->column(4, Component::make('ChartCard', [
+                    'chart' => 'donut',
+                    'title' => '訂單狀態',
+                    'description' => '全部 '.$orders->count().' 筆訂單',
+                    'data' => array_map(fn (string $status) => [
+                        'label' => Order::STATUS_LABELS[$status],
+                        'value' => $orders->where('status', $status)->count(),
+                    ], Order::STATUSES),
+                    'centerLabel' => '筆訂單',
+                ])))
+            ->row(fn (Row $row) => $row
+                ->column(8, Component::make('ChartCard', [
+                    'chart' => 'bar',
+                    'title' => '分類營收',
+                    'description' => '全部期間，不含已取消的訂單',
+                    'data' => array_map(fn (string $category) => [
+                        'category' => $category,
+                        'revenue' => $paid->where('category', $category)->sum('amount'),
+                    ], Order::CATEGORIES),
+                    'categoryKey' => 'category',
+                    // Horizontal bars label six categories at any width.
+                    'orientation' => 'horizontal',
+                    'series' => [['key' => 'revenue', 'label' => '營收']],
+                    'valueFormat' => self::TWD,
+                ]))
+                ->column(4,
+                    Card::make('待處理訂單', Text::make(sprintf('%d 筆待付款或待出貨。', $open))),
+                    Card::make('歡迎使用 Brume', Text::make('這是 workbench 的示範後台。左側選單有「訂單」列表、「元件展示」、「自訂頁面」和「系統 → 管理員」。')),
+                ));
     }
 
     /**
