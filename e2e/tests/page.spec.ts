@@ -337,6 +337,48 @@ test.describe('Widgets 總覽', () => {
     expect(posts).toEqual(['/admin/category-entries']);
   });
 
+  test('saving an embedded form that declares no after() reloads in place: the tab hash and the page stay', async ({ page }) => {
+    await page.goto('/admin/widgets#gallery=text');
+    const textTab = page.getByRole('tab', { name: '文字', exact: true });
+    await expect(textTab).toHaveAttribute('aria-selected', 'true');
+    const NAME = `E2E 頁面分類 ${Date.now().toString(36)}`;
+    const one = page.locator('section').filter({ has: page.getByLabel('分類名稱') });
+    await one.getByLabel('分類名稱').fill(NAME);
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/admin/category-entries');
+    await one.getByRole('button', { name: '儲存', exact: true }).click();
+    const response = await saved;
+    expect(response.status(), await response.text()).toBe(200);
+    const id = (await response.json()).id as number;
+    try {
+      await expect(one.getByLabel('分類名稱')).toHaveValue('');
+      await expect(one.getByLabel('分類名稱')).toBeEnabled();
+      await settle(page);
+      expect(rel(page)).toBe('/admin/widgets#gallery=text');
+      await expect(textTab).toHaveAttribute('aria-selected', 'true');
+    } finally {
+      const removed = await page.request.post('/admin/category-entries/_brume/actions/delete', { headers: await csrfHeaders(page), data: { target: 'row', ids: [id] } });
+      expect(removed.status()).toBe(200);
+    }
+  });
+
+  test('saving an embedded form that declares after() follows it: the page goes to the menu list', async ({ page }) => {
+    await page.goto('/admin/widgets#gallery=text');
+    const NAME = `E2E 頁面選單 ${Date.now().toString(36)}`;
+    const two = page.locator('section').filter({ has: page.getByLabel('選單名稱') });
+    await two.getByLabel('選單名稱').fill(NAME);
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/admin/nav-menus');
+    await two.getByRole('button', { name: '儲存', exact: true }).click();
+    const response = await saved;
+    expect(response.status(), await response.text()).toBe(200);
+    const id = (await response.json()).id as number;
+    try {
+      await expect(page).toHaveURL(/\/admin\/nav-menus$/);
+    } finally {
+      const removed = await page.request.post('/admin/nav-menus/_brume/actions/delete', { headers: await csrfHeaders(page), data: { target: 'row', ids: [id] } });
+      expect(removed.status()).toBe(200);
+    }
+  });
+
   test.describe('Review Focus 4: lazy content that fails', () => {
     for (const [label, status, hint] of [
       ['伺服器錯誤', 500, '示範用的伺服器錯誤'],
@@ -401,15 +443,28 @@ test.describe('Widgets 總覽', () => {
       await expect.poll(() => calls).toBe(2);
     });
 
-    // Review Focus 4 asks for "a visible error with a retry button" when the route never answers. The
-    // renderer (brume-ui alpha.33, use-fragment.ts) has no timeout: the dialog stays on its title for as long as
-    // the request is open. Unskip when the renderer gives up after a while.
-    test.fixme('a request that never answers ends in a visible error with a retry button', async ({ page }) => {
-      await page.route('**/admin/fragments/gallery-details', () => undefined);
+    // The renderer gives up on a fragment after 30 s (REQUEST_TIMEOUT_MS, not configurable from createBrumeApp).
+    // The page's own timers run on Playwright's fake clock, so the 30 s pass in an instant.
+    test('a request that never answers ends in a visible error with a retry button; retry asks again and succeeds', async ({ page }) => {
+      await page.clock.install();
+      await page.goto('/admin/widgets');
+      await expect(page.getByRole('heading', { name: 'Widgets 總覽', level: 1 })).toBeVisible();
+      let calls = 0;
+      await page.route('**/admin/fragments/gallery-details', (route) => {
+        calls += 1;
+        return calls === 1 ? undefined : route.continue(); // the first request is never answered
+      });
       await page.getByRole('button', { name: '延遲載入', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '延遲載入的內容', exact: true });
-      await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+      await expect.poll(() => calls).toBe(1);
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await page.clock.fastForward(31_000);
+      await expect(dialog.getByRole('alert')).toBeVisible();
       await expect(dialog.getByRole('button', { name: '重試', exact: true })).toBeVisible();
+      await dialog.getByRole('button', { name: '重試', exact: true }).click();
+      await expect(dialog.getByText('這段內容是打開對話框時才向伺服器要的。')).toBeVisible();
+      await expect(dialog.getByRole('button', { name: '重試', exact: true })).toHaveCount(0);
+      expect(calls).toBe(2);
     });
 
     test('a DialogTable whose route answers 500 shows the error and retry; the dialog closes', async ({ page }) => {
@@ -517,12 +572,7 @@ test.describe('訂單摘要', () => {
     await expect(page.locator('tbody tr')).toHaveCount(5);
   });
 
-  // brume-ui alpha.33: sorting on top of a search drops the hash (and so the tab). Inertia re-attaches the
-  // request's hash only when the response URL has the same query string, and Laravel's normalised
-  // `?q=BR&sort=amount` differs from the `?sort=amount&q=BR` the Grid asked for. Repro: open
-  // /admin/order-summary?q=BR#summary=recent, click the 金額 header. Remove `fail` when the renderer is fixed.
   test('Review Focus 1: sorting a searched list keeps the hash', async ({ page }) => {
-    test.fail(true, 'renderer alpha.33 drops the hash when the Grid visit URL is not in Laravel\'s query order');
     await page.goto('/admin/order-summary?q=BR#summary=recent');
     await expect(selected(page)).toHaveText('最近訂單');
     await SORT(page).click();
@@ -530,6 +580,48 @@ test.describe('訂單摘要', () => {
     await settle(page);
     expect(page.url()).toContain('#summary=recent');
     await expect(selected(page)).toHaveText('最近訂單');
+  });
+
+  test('a search with a space, then a sort, keeps the hash', async ({ page }) => {
+    await page.goto('/admin/order-summary#summary=recent');
+    await expect(selected(page)).toHaveText('最近訂單');
+    const search = page.getByRole('searchbox', { name: '搜尋' });
+    await search.fill('BR 2026');
+    await search.press('Enter');
+    await expect(page).toHaveURL(/[?&]q=BR(\+|%20)2026/);
+    await settle(page);
+    expect(page.url()).toContain('#summary=recent');
+    await SORT(page).click();
+    await expect(page).toHaveURL(/sort=amount/);
+    await settle(page);
+    expect(page.url()).toContain('#summary=recent');
+    expect(page.url()).toMatch(/[?&]q=BR(\+|%20)2026/);
+    await expect(selected(page)).toHaveText('最近訂單');
+  });
+
+  test('the status filter keeps the hash and the tab, and filters the rows', async ({ page }) => {
+    await page.goto('/admin/order-summary#summary=recent');
+    await expect(selected(page)).toHaveText('最近訂單');
+    const rows = page.locator('[role="tabpanel"]').filter({ has: page.getByRole('searchbox') }).locator('tbody tr');
+    const before = await rows.allTextContents();
+    expect(before).toHaveLength(5);
+    await page.getByRole('button', { name: '篩選', exact: true }).click();
+    await page.getByRole('combobox', { name: '狀態' }).click();
+    await page.getByRole('option', { name: '已付款' }).click();
+    await page.getByRole('button', { name: '套用篩選' }).click();
+    await expect(page).toHaveURL(/filter(%5B|\[)status(%5D|\])=paid/);
+    await settle(page);
+    expect(page.url()).toContain('#summary=recent');
+    await expect(selected(page)).toHaveText('最近訂單');
+    await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText('已付款');
+    // The status column is not shown, so compare with the server: the same query answers the paid rows only.
+    const paid = await (await page.request.get('/admin/order-summary?filter[status]=paid')).text();
+    const shown = await rows.allTextContents();
+    expect(shown).not.toEqual(before);
+    for (const text of shown) expect(paid).toContain(text.slice(0, 15));
+    await page.reload();
+    await expect(selected(page)).toHaveText('最近訂單');
+    expect(await rows.allTextContents()).toEqual(shown);
   });
 
   test('the tabs: table, card, Markdown, code and a link tab; arrow keys wait for focus', async ({ page }) => {
