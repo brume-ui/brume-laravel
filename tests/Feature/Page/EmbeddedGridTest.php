@@ -285,3 +285,13 @@ it('renders a page on Route::get whose grid declares no endpoint feature', funct
 
     $this->get('/plain-get-simple')->assertOk()->assertInertia(fn ($page) => $page->where('envelope.page.grid.title', 'Simple')->missing('envelope.page.grid.endpoints'));
 });
+
+it('refuses a second grid on a real page, in a column and in a card', function () {
+    $request = request();
+
+    expect(thrownMessage(fn () => Page::make('P')->row(function (Row $row) {
+        $row->column(6, featureGrid('One'));
+        $row->column(6, featureGrid('Two'));
+    })->toSchema($request)))->toContain('最多只能有一個 Grid')
+        ->and(thrownMessage(fn () => Page::make('P')->body(featureGrid('One'), Card::make('c', featureGrid('Two')))->toSchema($request)))->toContain('最多只能有一個 Grid');
+});

@@ -136,7 +136,7 @@ it('redirects only when the form itself says so in a saved hook', function () {
         ->and(JsonSchema::errors($saved->json(), 'FormSubmitResponse'))->toBe([]);
 });
 
-it('refuses a form or grid in a modal or fragment, pointing to DialogForm', function () {
+it('refuses a form in a modal and two forms without distinct ids, pointing to DialogForm and Form::id()', function () {
     $request = request();
 
     expect(thrownMessage(fn () => Page::make('P')->body(Modal::make('Open', 'T')->body(embeddedOrderForm()))->toSchema($request)))->toContain('DialogForm')

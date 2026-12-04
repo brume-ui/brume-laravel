@@ -12,6 +12,7 @@ use Brume\Widgets\Fragment;
 use Brume\Widgets\Markdown;
 use Brume\Widgets\Modal;
 use Brume\Widgets\Table;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 const FRAGMENT = ['X-Brume-Fragment' => '1'];
@@ -30,7 +31,7 @@ beforeEach(function () {
     $this->actingAs(brumeUser(), 'brume');
     Route::prefix('admin')->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class, 'brume.auth'])->group(function () {
         Route::get('fragments/details', fn () => Fragment::make(Alert::make('Loaded lazily')->warning(), Markdown::make('**md**')));
-        Route::get('fragments/history', fn () => historyTable((int) request('page', 1)));
+        Route::get('fragments/history', fn () => historyTable(Fragment::requestedPage()));
         Route::get('fragments/alert', fn () => Alert::make('single widget'));
         Route::get('fragments/plain', fn () => Table::make(['a' => 'A'], [['x']]));
         Route::get('fragments/bad-grid', fn () => Fragment::make(Grid::make(User::query())->title('G')));
@@ -122,3 +123,26 @@ it('refuses grid and lazy modal inside a fragment route answer', function (strin
     'grid' => ['/admin/fragments/bad-grid', 'Grid'],
     'lazy modal as card tool' => ['/admin/fragments/bad-lazy', '延遲'],
 ]);
+
+it('reads a safe page number from the request: anything but a positive integer is page 1', function (string $query, int $expected) {
+    $response = $this->getJson('/admin/fragments/history'.$query, FRAGMENT)->assertOk();
+
+    expect($response->json('page'))->toBe($expected);
+})->with([
+    'missing' => ['', 1],
+    'zero' => ['?page=0', 1],
+    'negative' => ['?page=-1', 1],
+    'very negative' => ['?page=-3', 1],
+    'text' => ['?page=abc', 1],
+    'array' => ['?page[]=2', 1],
+    'empty' => ['?page=', 1],
+    'decimal' => ['?page=2.5', 1],
+    'two' => ['?page=2', 2],
+    'padded' => ['?page=02', 2],
+    'overflow' => ['?page=99999999999999999999999', 1000000],
+]);
+
+it('keeps requestedPage within 1 and a million and works with an explicit request', function () {
+    expect(Fragment::requestedPage(Request::create('/x', 'GET', ['page' => '7'])))->toBe(7)
+        ->and(Fragment::requestedPage(Request::create('/x', 'GET', ['page' => '5000000'])))->toBe(1000000);
+});

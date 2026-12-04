@@ -123,7 +123,6 @@ it('allows a lazy modal inside a static modal outside fragments', function () {
 });
 
 it('forbids grid, form, lazy modal and dialog table in a fragment, also as a card tool', function () {
-    $request = Request::create('/');
     $header = ['HTTP_X_BRUME_FRAGMENT' => '1'];
     $answer = fn (Fragment $fragment) => fn () => $fragment->toResponse(Request::create('/', 'GET', server: $header));
 
@@ -134,8 +133,7 @@ it('forbids grid, form, lazy modal and dialog table in a fragment, also as a car
         ->and(thrownMessage($answer(Fragment::make(Card::make('c')->tools(Modal::make('o', 't')->lazy('/x'))))))->toContain('延遲')
         ->and(thrownMessage($answer(Fragment::make(Card::make('c')->tools(DialogTable::make('h', 't', '/x'))))))->toContain('DialogTable')
         ->and(thrownMessage($answer(Fragment::make(Card::make('c', dialogGrid())))))->toContain('Grid')
-        ->and(thrownMessage($answer(Fragment::make(Modal::make('o', 't')->body(Modal::make('i', 't')->lazy('/x'))))))->toContain('延遲')
-        ->and($request)->not->toBeNull();
+        ->and(thrownMessage($answer(Fragment::make(Modal::make('o', 't')->body(Modal::make('i', 't')->lazy('/x'))))))->toContain('延遲');
 });
 
 it('allows a static modal and a dialog form in a fragment', function () {

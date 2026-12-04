@@ -52,3 +52,16 @@ it('still throws for every other bad URL in any environment', function () {
         ->and(fn () => Tabs::make('t')->link('a', 'A', 'data:text/html,hi'))->toThrow(InvalidArgumentException::class);
     Exceptions::assertNothingReported();
 });
+
+it('keeps reporting new bad link URLs after the report cache is full', function () {
+    Table::forgetReportedLinks();
+    Exceptions::fake();
+
+    foreach (range(1, 150) as $i) {
+        Table::link('x', "javascript:bad({$i})");
+    }
+    // The same URL twice in a row is still reported once.
+    Table::link('x', 'javascript:bad(150)');
+
+    Exceptions::assertReportedCount(150);
+});

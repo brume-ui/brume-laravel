@@ -62,7 +62,7 @@ class Table implements DisplayWidget
 
     /**
      * A link cell. Link cells are often record data, so a URL the renderer would refuse throws in the
-     * `local` environment only; elsewhere it is report()ed (once per URL and process) and the cell
+     * `local` environment only; elsewhere it is report()ed (once per URL and process, the set is reset every 100 URLs) and the cell
      * degrades to its plain text.
      *
      * @return array<string, mixed>|string
@@ -75,7 +75,9 @@ class Table implements DisplayWidget
             if (app()->environment('local')) {
                 throw $e;
             }
-            if (! isset(self::$reportedLinks[$url]) && count(self::$reportedLinks) < 100) {
+            if (! isset(self::$reportedLinks[$url])) {
+                // Bounded: when full, start over so new bad URLs keep being reported.
+                count(self::$reportedLinks) >= 100 && self::$reportedLinks = [];
                 self::$reportedLinks[$url] = true;
                 report($e);
             }
@@ -94,7 +96,7 @@ class Table implements DisplayWidget
 
     /**
      * Paging of a Table answered from a DialogTable route: this is page $page (1-based) and the server
-     * has $hasMore after it. Without it the dialog shows no pager. Ignored in a page body.
+     * has $hasMore after it. Without it the dialog shows no pager. Ignored in a page body. In a route use `->page(Fragment::requestedPage(), ...)`, which never fails on a bad `?page=`.
      */
     public function page(int $page, bool $hasMore): static
     {
