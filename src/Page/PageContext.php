@@ -25,6 +25,8 @@ final class PageContext
 
     private int $grids = 0;
 
+    private int $gridToolbar = 0;
+
     /** @var array<string, mixed>|null the list schema of the embedded Grid, without its `type` */
     private ?array $gridSchema = null;
 
@@ -66,6 +68,12 @@ final class PageContext
     public function inFragment(): bool
     {
         return $this->fragment > 0;
+    }
+
+    /** Directly in a Grid's toolbar (not inside a toolbar modal's content): a Dropdown may hold actions. */
+    public function inGridToolbar(): bool
+    {
+        return $this->gridToolbar > 0;
     }
 
     public function gridCount(): int
@@ -118,6 +126,17 @@ final class PageContext
             return $walk();
         } finally {
             $this->fragment--;
+        }
+    }
+
+    /** One entry of a Grid's toolbar while $walk runs (Grid::toSchema() wraps each Dropdown in it). */
+    public function withinGridToolbar(Closure $walk): mixed
+    {
+        $this->gridToolbar++;
+        try {
+            return $walk();
+        } finally {
+            $this->gridToolbar--;
         }
     }
 
@@ -175,7 +194,9 @@ final class PageContext
         if ($this->capture) {
             return ['type' => 'grid'];
         }
-        $schema = $grid->toSchema($this->request);
+        // The grid's toolbar walks its static modal content in this context, so the page-wide
+        // checks (tabs keys, rows depth) cover it too.
+        $schema = $grid->toSchema($this->request, $this);
         unset($schema['type']);
         $this->gridSchema = $schema;
 
