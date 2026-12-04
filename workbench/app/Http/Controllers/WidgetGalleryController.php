@@ -84,7 +84,9 @@ class WidgetGalleryController
     {
         $form = Form::make(NavMenu::class)->id('gallery-menu')->name('選單')
             ->submitTo('post', route('brume.nav-menus.store', [], false))
-            ->urls(fn (NavMenu $saved) => ['list' => route('brume.nav-menus.index', [], false), 'edit' => route('brume.nav-menus.edit', ['_brume_record' => $saved->getKey()], false), 'create' => route('brume.widgets', [], false)]);
+            ->urls(fn (NavMenu $saved) => ['list' => route('brume.nav-menus.index', [], false), 'edit' => route('brume.nav-menus.edit', ['_brume_record' => $saved->getKey()], false), 'create' => route('brume.widgets', [], false)])
+            // Declared on purpose: this form follows its after choice (to the menu list); 表單一 does not and reloads in place.
+            ->after(['list'], 'list');
         $form->text('name', '選單名稱')->required()->maxLength(80);
 
         return $form;

@@ -164,6 +164,8 @@ class Form implements Renderable, Responsable
 
     protected string $afterDefault = 'list';
 
+    protected bool $afterDeclared = false;
+
     public function creating(Closure $fn): static
     {
         $this->hooks['creating'] = $fn;
@@ -248,8 +250,15 @@ class Form implements Renderable, Responsable
         }
         $this->afterOptions = array_values(array_unique($options));
         $this->afterDefault = $default;
+        $this->afterDeclared = true;
 
         return $this;
+    }
+
+    /** Whether after() was called explicitly (an embedded form only follows its after choice then). */
+    public function afterDeclared(): bool
+    {
+        return $this->afterDeclared;
     }
 
     public function afterSchema(): array

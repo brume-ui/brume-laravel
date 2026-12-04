@@ -192,6 +192,8 @@ final class PageContext
         }
         $this->forms[] = $form;
 
-        return ['type' => 'form'] + ($this->capture ? [] : ['form' => $form->toSchema($this->request)]);
+        return ['type' => 'form']
+            + ($this->capture ? [] : ['form' => $form->toSchema($this->request)])
+            + ($form->afterDeclared() ? ['followAfter' => true] : []);
     }
 }

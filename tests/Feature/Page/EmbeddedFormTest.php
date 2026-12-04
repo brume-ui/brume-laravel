@@ -144,3 +144,14 @@ it('refuses a form in a modal and two forms without distinct ids, pointing to Di
         ->and(thrownMessage(fn () => Page::make('P')->body(embeddedOrderForm('same'), embeddedOrderForm('same'))->toSchema($request)))->toContain('same')
         ->and(fn () => Page::make('P')->body(DialogForm::make('Add', '/admin/embedded-orders/create'), embeddedOrderForm())->toSchema($request))->not->toThrow(Throwable::class);
 });
+
+it('emits followAfter only when the embedded form declared after() explicitly', function () {
+    $plain = Page::make('P')->body(embeddedOrderForm('plain'))->toSchema(request());
+    $declared = Page::make('P')->body(embeddedOrderForm('declared')->after(['list', 'edit'], 'edit'))->toSchema(request());
+    $node = fn (array $schema) => $schema['body'][0]['columns'][0]['children'][0];
+
+    expect($node($plain))->not->toHaveKey('followAfter')
+        ->and($node($declared)['followAfter'])->toBeTrue()
+        ->and(JsonSchema::errors(['schemaVersion' => '0.4.0', 'page' => $plain], 'PageEnvelope'))->toBe([])
+        ->and(JsonSchema::errors(['schemaVersion' => '0.4.0', 'page' => $declared], 'PageEnvelope'))->toBe([]);
+});
