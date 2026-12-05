@@ -353,7 +353,8 @@ $grid->deletable();   // 刪除 for rows and the selection, with the confirm cop
 ```
 
 - Row actions sit in each row's ⋯ menu (and its right-click menu); up to two `exposed()` ones
-  also show as buttons. Batch actions show while rows are selected; tools sit in the toolbar.
+  also show as buttons. Batch actions show while rows are selected; tools sit in the toolbar. Links,
+  dropdowns and dialogs can join both the toolbar and the row menu: see [列表工具](#列表工具-list-tools).
 - `handle(fn (Collection $models, Request $request): ?Feedback)` gets one model for a row action,
   the selection for a batch, none for a tool. `danger()`, `confirm($title, $description,
   $confirmLabel)` (`{count}` is the number of rows), `shortcut('c')` and `icon()` style it.
@@ -489,7 +490,8 @@ A controller can return a `Brume\Page\Page`: a page laid out freely in rows and 
 widgets, any number of forms and **at most one Grid**. The workbench has three demos under the menu
 group 「自訂頁面」: `WidgetGalleryController` (every widget in each state), `CategoryBoardController`
 (a tree Grid next to an embedded create form with an upload and a remote select) and
-`OrderSummaryController` (tabs, a Grid in a tab, a dialog form, a paged dialog table and a lazy modal).
+`OrderSummaryController` (tabs, a Grid in a tab whose toolbar has a dropdown with an action, a dialog form, a paged dialog
+table and a lazy modal).
 The workbench home is a `Page` too (`DashboardController`: an Alert while a showcase item is sold
 out, then the `KpiRow` and `ChartCard` components).
 
@@ -532,8 +534,8 @@ cell shows as characters. HTML enters a page only through `Html::make()`, which 
 | `Code::make($code)` | A code block: `language()`, `lineNumbers()`, with a copy button. |
 | `Text::make($text)` | A paragraph; `tooltip($text)`. |
 | `Html::make($html)` | Sanitised HTML. |
-| `Button::make($label, $url)` | A link styled as a button: `variant('primary' / 'secondary' / 'outline' / 'ghost' / 'danger')`, `newTab()`, `tooltip()`. |
-| `Dropdown::make($label)` | A menu of links: `link()`, `divider()`, `disabled($label)`, `icon()`, `variant()`, `tooltip()`. It runs no server action. |
+| `Button::make($label, $url)` | A link styled as a button: `variant('primary' / 'secondary' / 'outline' / 'ghost' / 'danger')`, `icon()`, `newTab()`, `tooltip()`. |
+| `Dropdown::make($label)` | A menu of links: `link()`, `divider()`, `disabled($label)`, `icon()`, `variant()`, `tooltip()`. On a page it runs no server action; in a Grid's toolbar it may also hold actions (`action()`, see [列表工具](#列表工具-list-tools)). |
 | `Divider::make($label = null)` | A rule, optionally with a label. |
 | `Component::make($name, $props)` | A component registered in `resources/js/brume/components.ts`, the same reference `Dashboard::component()` uses. |
 | `Modal::make($label, $title)` | A trigger button and a dialog. `body(...$nodes)` is **static** (sent with the page); `lazy($url)` is fetched when the dialog opens. Exactly one of them. |
@@ -649,7 +651,7 @@ timeout now also applies to the forms in the Grid's modals, which used to wait f
 | `Alert`, `Callout` | `Alert`, `Callout` |
 | `Tab` | `Tabs` (selection in the URL hash; link tabs via `link()`) |
 | `Table` | `Table` (cells are plain text, `Table::badge`, `Table::link`) |
-| `Dropdown` | `Dropdown` (links only) |
+| `Dropdown` | `Dropdown` (links; actions too in a Grid's toolbar) |
 | `Modal` with a body, or with a lazy `LazyRenderable` | `Modal::body()` (static) and `Modal::lazy($url)` |
 | a form shown in a modal | `DialogForm::make($label, $url)` |
 | a lazily loaded, paged table | `DialogTable::make($label, $title, $url)` |
@@ -657,6 +659,140 @@ timeout now also applies to the forms in the Grid's modals, which used to wait f
 
 What is different: strings are never HTML; a page has one Grid; a form never sits in a modal's static children; URLs are
 checked at declaration time; lazy content answers a JSON `Fragment` rather than HTML.
+
+## 列表工具 (list tools)
+
+Next to actions, a Grid's toolbar and row menus can hold links, dropdowns and the dialog widgets of the custom pages
+(`Button`, `Dropdown`, `Modal`, `DialogForm`, `DialogTable`); a Grid can also keep its first and last columns in place
+while the table scrolls sideways (`fixColumns()`) and put adjacent columns under one header (`combine()`). All of it
+works the same on a list page and on the Grid embedded in a `Page`. The workbench demos: **Grid 示範**
+(`GridShowcaseController`: 品名 and 上市日 fixed, the groups 銷售 and 人氣, a toolbar with a 常用檢視 dropdown, a link,
+a CSV import form and its log, and the exposed 調整庫存 row form), **商品分類** (`ProductCategoryController`: a lazy
+dialog, two links and a form on each row's ⋯ menu) and **訂單摘要** (`OrderSummaryController`: a dropdown with an
+action on the Grid in the 最近訂單 tab).
+
+### Toolbar
+
+```php
+use Brume\Grid\Actions\{Action, Feedback};
+use Brume\Widgets\{Button, DialogForm, DialogTable, Dropdown, Markdown, Modal};
+
+$grid->tools(
+    Dropdown::make('常用檢視')->icon('list-filter')
+        ->link('廚房用品', route('brume.grid-showcase.index', ['filter' => ['category' => 'kitchen']], false))
+        ->link('燈具', route('brume.grid-showcase.index', ['filter' => ['category' => 'lighting']], false))
+        ->divider()
+        ->action(Action::make('count_sold_out', '檢查缺貨')->handle(fn () => Feedback::toast('info', '...')->refresh())),
+    Button::make('商品分類', route('brume.product-categories.index', [], false))->icon('folder-tree'),
+    DialogForm::make('匯入庫存', route('brume.stock-imports.create', [], false))->icon('upload'),
+    DialogTable::make('匯入紀錄', '匯入紀錄', route('brume.fragments.stock-imports', [], false)),
+    Modal::make('格式說明', '匯入格式')->body(Markdown::make('每行一筆「貨號,庫存」。')),
+);
+```
+
+- `tools()` takes `Action`, `Button`, `Dropdown`, `Modal`, `DialogForm` and `DialogTable`; every call adds to the
+  toolbar. On screen the built-in 「調整順序」 button (`orderable()`) comes first, then the tools in declaration order,
+  then 匯出 Excel. The Tab order is the same.
+- `Dropdown::action(Action)` puts a tool action in the menu. It runs like any tool action (same endpoint, `confirm()`,
+  `form()`, feedback); its key must be unique across the whole toolbar, dropdowns included. A dropdown that holds an
+  action is accepted only in a Grid's toolbar; on a page or a card it is a declaration error. There are no nested
+  dropdowns. Dropdown links are real links, so Ctrl-click and middle-click open a new tab.
+- A toolbar `Modal` takes static `body()` content (the page rules apply: no Grid, no form in it) or `lazy($url)`.
+  The URL rules of the widgets apply unchanged (see [Widgets](#widgets)); a Closure URL is a declaration error here
+  (only row tools choose a URL per row).
+- After a toolbar `DialogForm` saves, the Grid reloads the page it shows, keeping the search, filters, sort, page and
+  URL hash, unless the form's `saved` hook redirects or the form declares going to the view page.
+- Tool actions need the Grid's action endpoint (`Route::brumeGrid`, `brumeResource` or `brumePage`). On a plain
+  `Route::get` outside `local` the toolbar leaves out its actions and the dropdowns' action items, as before.
+- When an action has a `form()`, the form dialog is what the user confirms: a `confirm()` on the same action is not
+  asked.
+
+### Row tools
+
+```php
+$grid->rowActions(
+    Modal::make('分類商品', '分類商品')->lazy(fn (ProductCategory $category) => $category->products_count > 0
+        ? route('brume.fragments.category-products', $category, false)
+        : null),                                                                   // absent on an empty category
+    Button::make('查看商品', fn (ProductCategory $category) => route('brume.products.index', ['filter' => ['category_id' => $category->getKey()]], false)),
+    Button::make('上層分類', fn (ProductCategory $category) => $category->parent_id === null
+        ? null
+        : route('brume.product-categories.edit', $category->parent_id, false))->key('parent'),
+    DialogForm::make('分類資料', fn (ProductCategory $category) => route('brume.category-entries.edit', $category, false)),
+);
+```
+
+- `rowActions()` takes `Action`, `Button`, `Modal`, `DialogForm` and `DialogTable`. They share the row's ⋯ menu and
+  right-click menu in declaration order; 新增子項 and 刪除 stay last. Row tools work on tree views and orderable Grids.
+- The URL of a row tool is a string (the same for every row) or a Closure `fn (Model $row): ?string` called for each
+  row. **`null` leaves the tool off that row.** A URL the widget refuses (`Button` takes what `Guard::href` takes,
+  the dialog widgets only a path on this site) or a Closure that throws: an exception in the `local` environment;
+  elsewhere it is reported once per tool and request and the tool is left off that row, the rest of the row unaffected
+  (the `Table::link()` rule).
+- **A row `Modal` must be `lazy()`**: the content would otherwise be sent once per row, so `body()` is a declaration
+  error. Row dialogs load when they open, one at a time, and closing one returns focus to what opened it (the row's ⋯
+  button or its exposed button).
+- Every tool has a key, `<kind>-<n>` by default (`link-1`, `modal-0`, ...; `n` is the position among all the
+  `rowActions()` entries) or `key('...')`. A key may not repeat another tool's or an action's (`delete` and the
+  新增子項 action included).
+- `exposed()` shows a tool as a button in the actions column, like an exposed action, with `icon()` and the label.
+  Row tools have no `variant()`. **At most two entries per row are exposed, actions and tools counted together.**
+  The actions column grows to fit its exposed buttons; on a 390 px phone one 「icon + label」 button already takes
+  about half the visible table, so keep exposed buttons for lists that are mostly used on a desktop.
+- After a row `DialogForm` saves, the Grid reloads the page it shows (search, filters, sort and hash kept), with the
+  same exceptions as in the toolbar. After an inline cell edit or a row action the refreshed row keeps its tools.
+- `icon()`, `tooltip()` and `size()` work as on a page; `Button::newTab()` opens the link in a new tab.
+
+### Fixed columns and grouped headers
+
+```php
+$grid->fixColumns(1, 1);                          // the first and the last declared column
+$grid->combine('銷售', ['price', 'stock']);
+$grid->combine('人氣', ['rating', 'views']);
+```
+
+- `fixColumns(int $left, int $right = 0)` keeps the first `$left` and the last `$right` declared columns in place
+  while the table scrolls sideways (hidden-by-default columns count). The selection checkbox and the drag handle
+  stay with the left part; the actions column stays on the right as before. A fixed column the user hides is gone,
+  not replaced by its neighbour. Fixed cells are opaque in every row state, light and dark.
+- `combine(string $label, array $keys)` puts the columns `$keys` under one header cell (one level). The keys must be
+  declared, adjacent, in one group only and all fixed or all not fixed; a mistake is a declaration error naming the
+  Grid and the key. Sorting and column filters stay on the column headers. The group header is
+  `th scope="colgroup"` and every cell is announced with group and column name. Hiding a grouped column narrows the
+  group; hiding all of them removes it.
+- The Excel export keeps one header row: a grouped column is headed 「群組名／欄名」 (`銷售／售價（NT$）`), the others keep
+  their label; the column order is unchanged.
+- **A tree view (`treeView()`) takes neither `fixColumns()` nor `combine()`**: either one is a declaration error.
+
+### Narrow screens
+
+The toolbar wraps onto more lines; there is no 「more」 menu. Fixed columns switch off below a 640 px wide window,
+when together they would take more than half of the table's visible width, and when they would reach the actions
+column. Grouped headers always render, on phones too. Exposed row buttons cost width (see above).
+
+**Known limitation.** When a save makes the current page disappear (on the last page of a filtered list the saved row
+no longer matches, say), the server answers with the last page that exists and the pager shows it, but the URL keeps
+the old `page=` number until the next visit.
+
+**Behaviour changes in brume-ui 0.1.0-alpha.35.** A confirm dialog returns focus to what opened it (the button or the
+row's ⋯ button). Dropdown link items are real links (Ctrl-click and middle-click work).
+
+### Coming from Dcat
+
+| Dcat | Brume |
+| --- | --- |
+| `$grid->tools(...)` with an HTML string or a `Tools\AbstractTool` | `tools(Button, Dropdown, Modal, DialogForm, DialogTable, Action)` |
+| a dropdown of links or actions in the toolbar | `Dropdown::make()->link()->action()` |
+| a row action that opens a modal (`Modal` + `LazyRenderable`) | `rowActions(Modal::make(...)->lazy(fn ($row) => ...))` |
+| a row link (`$actions->append('<a ...>')`) | `rowActions(Button::make($label, fn ($row) => ...))` |
+| `$grid->fixColumns(2, 1)` | `fixColumns(2, 1)` |
+| `$grid->combine('金額', [...])` | `combine('金額', [...])` |
+
+What is different: no raw HTML or custom JS in the toolbar or the row menu (register a component instead); one level
+of grouped headers, no column resizing or dragging columns into another order; a row dialog is always lazy (no static
+content per row); batch actions are actions only (they can still take a `form()`), they open no dialog; no
+`header()` / `footer()` area on a Grid (put the Grid in a `Page` with widgets around it); no `setActionClass()`
+(row actions are the ⋯ menu plus `exposed()`).
 
 ## Not yet available
 
@@ -712,7 +848,12 @@ What's in it:
   upload) and `map` (Leaflet; the Google provider is not demoed, it needs a key); the e2e server answers the map
   search from a fixed fake geocoder (`BRUME_FAKE_GEOCODER=1`, set by `e2e/serve.sh`, not by `composer serve`, which
   would use the real Nominatim). Uploaded demo files use `brume_demo`
-  (`public/uploads`, URL `/uploads`) and need no `storage:link`.
+  (`public/uploads`, URL `/uploads`) and need no `storage:link`. The list itself shows the
+  [列表工具](#列表工具-list-tools): 品名 and 上市日 stay put while it scrolls sideways (`fixColumns(1, 1)`), 售價 and 庫存
+  sit under 銷售 and 評分 and 瀏覽數 under 人氣 (`combine()`, also in the Excel export), and the toolbar has a 常用檢視
+  dropdown (two filter links and a 檢查缺貨 action), a link to 商品分類, 匯入庫存 (a `DialogForm` whose CSV of
+  `貨號,庫存` lines sets the stock, `StockImportController`) and 匯入紀錄 (a `DialogTable` of the imports). Each row has
+  an exposed 調整庫存 button, a small form on its own resource (`ShowcaseStockController`).
 - **元件展示**: every public brume-react component (buttons, inputs, Field, Card, EmptyState,
   Skeleton, DataTable + Pagination, Dialog, confirm, toasts, PageHeader, the charts; breadcrumbs
   come from the shell) in the real shell, as one registered component
@@ -741,7 +882,10 @@ What's in it:
     「無（頂層）」 empty choice. The edit page assigns products with a remote picker. A product
     picked here moves out of its old category; a deselected product becomes uncategorised and is
     not deleted. A category with sub-categories cannot be deleted; deleting one leaves its products
-    uncategorised. A product that is a bundle component or a live gift cannot be deleted.
+    uncategorised. A product that is a bundle component or a live gift cannot be deleted. Each row's ⋯ menu also
+    holds the row tools 分類商品 (a lazy dialog of the category's products, absent while it has none), 查看商品 (the
+    商品 list filtered by the category), 上層分類 (absent on a top-level category) and 分類資料 (the 分類管理 form in a
+    dialog).
   - **滿額贈** (`/admin/promotions`, `PromotionController`): one promotion with the thresholds
     NT$500 (all gifts) and NT$1,000 (choose 1 of 2 limited gifts with historical counters).
     Thresholds → actions → gifts save as one graph, with duplicate amounts (`500` and `500.00`)
@@ -762,7 +906,9 @@ What's in it:
 - Not in the menu, used by the e2e suite: `/admin/_demo/toast` (flashes the same toast every
   time), `/admin/_demo/missing-component` (the guidance shown for an unregistered component) and
   `/admin/_demo/rich-text/{reset,legacy/{id},raw/{id}}` (restore the seeded 商品 rich text, write
-  HTML straight into a description as a legacy import would, read what is stored).
+  HTML straight into a description as a legacy import would, read what is stored) and `POST /admin/_demo/list-tools/reset`
+  (puts back the 41 `LT-001`…`LT-041` Grid 示範 items the list-tools e2e pages through, `ListToolsSeeder`, and forgets
+  the stock imports). The resources `stock-imports` and `showcase-stock` only serve the Grid 示範 dialogs.
 
 The demo menu, routes and dashboard live in `workbench/` and are only active on the dev server,
 not under Pest (`tests/Feature/WorkbenchGridsTest.php` registers the two grids itself). Laravel
@@ -797,7 +943,8 @@ and puts every row it moves back. `rich-text.spec.ts` (the `rich-text` project, 
 product editors against the real backend: the seeded sample and its stylesheet, untouched and
 edited round trips, image paste/upload and refusals, hostile legacy HTML, the required FAQ answer,
 the read-only view, the save shortcut, axe and screenshots. It restores the seeded rich text before
-every test. The `precompiled` project (last) runs against a second server on `E2E_PORT + 2`
+every test. `list-tools.spec.ts` (the `list-tools` project, after `page`) covers the 列表工具 on Grid 示範, 商品分類
+and 訂單摘要 against the real stack; it resets its own `LT-` items before each test that writes. The `precompiled` project (last) runs against a second server on `E2E_PORT + 2`
 (`E2E_PRECOMPILED_PORT`; same database, committed `dist/` frontend) and checks in the browser that
 the lazy editor chunk and its CSS load and the editor is themed.
 
