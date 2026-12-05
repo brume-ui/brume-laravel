@@ -22,10 +22,13 @@ use Workbench\App\Http\Controllers\ProductCategoryController;
 use Workbench\App\Http\Controllers\ProductCategoryTreeController;
 use Workbench\App\Http\Controllers\ProductController;
 use Workbench\App\Http\Controllers\PromotionController;
+use Workbench\App\Http\Controllers\ShowcaseStockController;
+use Workbench\App\Http\Controllers\StockImportController;
 use Workbench\App\Http\Controllers\WidgetGalleryController;
 use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\ShowcaseItem;
 use Workbench\Database\Seeders\CatalogSeeder;
+use Workbench\Database\Seeders\ListToolsSeeder;
 
 Route::get('users', AdminUserController::class)->name('brume.users.index');
 Route::brumeResource('compositions', CompositionController::class)->names('brume.compositions');
@@ -50,6 +53,12 @@ Route::get('fragments/gallery-details', [WidgetGalleryController::class, 'detail
 Route::get('fragments/order-history', [WidgetGalleryController::class, 'history'])->name('brume.fragments.order-history');
 Route::get('fragments/order-notes', [OrderSummaryController::class, 'notes'])->name('brume.fragments.order-notes');
 // Workbench only: lazy content that fails on purpose (500, 404, a body that is not a fragment).
+// 列表工具 (Grid 示範 toolbar and row tools, 商品分類 row tools): two small resources the dialogs open, not in the menu,
+// and the fragments the lazy dialogs fetch.
+Route::brumeResource('stock-imports', StockImportController::class)->names('brume.stock-imports');
+Route::brumeResource('showcase-stock', ShowcaseStockController::class)->names('brume.showcase-stock');
+Route::get('fragments/stock-imports', [StockImportController::class, 'log'])->name('brume.fragments.stock-imports');
+Route::get('fragments/category-products/{category}', [ProductCategoryController::class, 'products'])->name('brume.fragments.category-products');
 Route::get('fragments/fail/{kind}', [WidgetGalleryController::class, 'fail'])->whereIn('kind', ['server', 'missing', 'invalid'])->name('brume.fragments.fail');
 
 // 元件展示: one registered component (ComponentShowcase.tsx) that renders the whole brume-react kit.
@@ -88,6 +97,14 @@ Route::get('_demo/tile/{z}/{x}/{y}.png', fn () => response(base64_decode('iVBORw
     'Content-Type' => 'image/png',
     'Cache-Control' => 'public, max-age=31536000, immutable',
 ]))->whereNumber(['z', 'x', 'y'])->name('brume.demo.tile');
+
+// Workbench only (e2e, not in the menu): puts back the 41 `LT-` Grid 示範 items the list-tools e2e pages through
+// and forgets the stock imports (ListToolsSeeder).
+Route::post('_demo/list-tools/reset', function () {
+    (new ListToolsSeeder)->run();
+
+    return response()->json(['ok' => true]);
+})->name('brume.demo.list-tools.reset');
 
 // Workbench only (e2e, not in the menu): the 商品 rich text columns. `reset` puts the seeded values
 // back on every DEMO product, `legacy` writes HTML straight into the database (as a

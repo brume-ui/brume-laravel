@@ -8,6 +8,12 @@ use Brume\Grid\Grid;
 use Brume\Options\OptionContext;
 use Brume\Options\OptionSource;
 use Brume\Resource\Resource;
+use Brume\Widgets\Button;
+use Brume\Widgets\DialogForm;
+use Brume\Widgets\Fragment;
+use Brume\Widgets\Modal;
+use Brume\Widgets\Table;
+use Brume\Widgets\Text;
 use Illuminate\Database\Eloquent\Builder;
 use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\ProductCategory;
@@ -31,6 +37,41 @@ class ProductCategoryController extends Resource
         // treeOrder() returns each parent right before its children, as tree() needs.
         $grid->column('name', '分類名稱')->primary()->tree('tree_depth');
         $grid->column('products_count', '商品數')->numeric();
+
+        // 列表工具 on each row's ⋯ menu: a lazy dialog (absent while the category is empty), two links
+        // (上層分類 is absent on a top-level category) and the 分類資料 form in a dialog.
+        $grid->rowActions(
+            Modal::make('分類商品', '分類商品')->icon('package')->size('lg')
+                ->lazy(fn (ProductCategory $category) => $category->products_count > 0
+                    ? route('brume.fragments.category-products', $category, false)
+                    : null),
+            Button::make('查看商品', fn (ProductCategory $category) => route('brume.products.index', ['filter' => ['category_id' => $category->getKey()]], false))
+                ->icon('shopping-bag'),
+            Button::make('上層分類', fn (ProductCategory $category) => $category->parent_id === null
+                ? null
+                : route('brume.product-categories.edit', $category->parent_id, false))
+                ->key('parent')->icon('corner-left-up'),
+            DialogForm::make('分類資料', fn (ProductCategory $category) => route('brume.category-entries.edit', $category, false))
+                ->icon('pencil')->size('lg'),
+        );
+    }
+
+    /** The 分類商品 dialog: the category's products, at most 20 (lazy, fetched when the dialog opens). */
+    public function products(ProductCategory $category): Fragment
+    {
+        $products = $category->products()->orderBy('identifier')->take(20)->get();
+
+        return Fragment::make(
+            Text::make(sprintf('「%s」共有 %d 件商品。', $category->name, $category->products()->count())),
+            Table::make(
+                ['identifier' => '商品編號', 'name' => '名稱', 'price' => '價格'],
+                $products->map(fn (CatalogProduct $product) => [
+                    $product->identifier,
+                    $product->name,
+                    number_format((float) $product->price),
+                ])->all(),
+            )->align('price', 'end')->striped(),
+        );
     }
 
     protected function form(Form $form): void

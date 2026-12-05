@@ -17,6 +17,7 @@ beforeEach(function () {
     Route::prefix('admin')->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])->group(function () {
         Route::brumeResource('orders', OrderController::class)->names('brume.orders');
         Route::brumeResource('grid-showcase', GridShowcaseController::class)->names('brume.grid-showcase');
+        gridShowcaseToolRoutes();
     });
 });
 

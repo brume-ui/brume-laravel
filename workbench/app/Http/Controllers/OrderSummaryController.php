@@ -2,6 +2,9 @@
 
 namespace Workbench\App\Http\Controllers;
 
+use Brume\Form\Form;
+use Brume\Grid\Actions\Action;
+use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Grid;
 use Brume\Page\Page;
 use Brume\Page\Row;
@@ -11,6 +14,7 @@ use Brume\Widgets\Card;
 use Brume\Widgets\Code;
 use Brume\Widgets\DialogForm;
 use Brume\Widgets\DialogTable;
+use Brume\Widgets\Dropdown;
 use Brume\Widgets\Fragment;
 use Brume\Widgets\Markdown;
 use Brume\Widgets\Modal;
@@ -18,11 +22,14 @@ use Brume\Widgets\Table;
 use Brume\Widgets\Tabs;
 use Brume\Widgets\Text;
 use Carbon\CarbonInterface;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Workbench\App\Models\Order;
 
 /**
  * 訂單摘要: tabs over the orders (a table, the page's one Grid, a card, Markdown, code and a link tab), and a title bar with
- * a DialogForm (new order, the 訂單 resource's create route), a paginated DialogTable and a lazy Modal.
+ * a DialogForm (new order, the 訂單 resource's create route), a paginated DialogTable and a lazy Modal. The Grid's
+ * toolbar has a Dropdown of two links and an action with a confirm and a form.
  */
 class OrderSummaryController
 {
@@ -72,6 +79,18 @@ class OrderSummaryController
         $grid->column('customer', '客戶')->sortable();
         $grid->column('amount', '金額（NT$）')->numeric()->sortable();
         $grid->column('created_at', '建立時間')->sortable()->display(fn (?CarbonInterface $value) => $value?->format('Y-m-d H:i'));
+
+        // A toolbar dropdown on the embedded Grid: two filter links that keep this tab, and an action that
+        // asks first, then takes a short note; afterwards the Grid reloads with its query and the tab hash.
+        $status = fn (string $code) => route('brume.order-summary', ['filter' => ['status' => $code]], false).'#summary=recent';
+        $grid->tools(Dropdown::make('交接')->icon('clipboard-list')
+            ->link('只看待付款', $status('pending'))
+            ->link('只看已付款', $status('paid'))
+            ->divider()
+            ->action(Action::make('handover', '寫交接備註')->icon('notebook-pen')
+                ->confirm('要寫一則交接備註嗎？', '備註只會出現在通知裡，不會改動任何訂單。', '開始寫')
+                ->form(fn (Form $form) => $form->text('memo', '備註')->required()->maxLength(100), '交接備註', '送出')
+                ->handle(fn (Collection $orders, Request $request, array $input) => Feedback::toast('success', '已記下交接備註：'.$input['memo'])->refresh())));
 
         return $grid;
     }

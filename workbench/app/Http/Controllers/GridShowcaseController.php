@@ -3,11 +3,17 @@
 namespace Workbench\App\Http\Controllers;
 
 use Brume\Form\Form;
+use Brume\Grid\Actions\Action;
+use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Content;
 use Brume\Grid\Editor;
 use Brume\Grid\Grid;
 use Brume\Models\User;
 use Brume\Resource\Resource;
+use Brume\Widgets\Button;
+use Brume\Widgets\DialogForm;
+use Brume\Widgets\DialogTable;
+use Brume\Widgets\Dropdown;
 use Illuminate\Database\Eloquent\Builder;
 use Workbench\App\Models\ShowcaseItem;
 
@@ -41,7 +47,44 @@ class GridShowcaseController extends Resource
 
         $this->columns($grid);
         $this->filters($grid);
+        $this->listTools($grid);
+    }
 
+    /**
+     * 列表工具: the first and last columns stay put, two header groups, the toolbar (a dropdown of
+     * two filter links and an action, a link button, the CSV import form, the import log) and a row
+     * form that adjusts the stock. Export writes the grouped headers as 「群組／欄名」.
+     */
+    private function listTools(Grid $grid): void
+    {
+        $list = fn (array $filter) => route('brume.grid-showcase.index', ['filter' => $filter], false);
+
+        $grid->fixColumns(1, 1)
+            ->combine('銷售', ['price', 'stock'])
+            ->combine('人氣', ['rating', 'views'])
+            ->exportable();
+
+        $grid->tools(
+            Dropdown::make('常用檢視')->icon('list-filter')
+                ->link('廚房用品', $list(['category' => 'kitchen']))
+                ->link('燈具', $list(['category' => 'lighting']))
+                ->divider()
+                ->action(Action::make('count_sold_out', '檢查缺貨')->icon('package-search')
+                    ->handle(function () {
+                        $count = ShowcaseItem::query()->where('stock', 0)->count();
+
+                        return Feedback::toast($count > 0 ? 'warning' : 'success', $count > 0 ? "有 {$count} 項商品缺貨" : '沒有缺貨的商品')->refresh();
+                    })),
+            Button::make('商品分類', route('brume.product-categories.index', [], false))->icon('folder-tree')->variant('ghost'),
+            DialogForm::make('匯入庫存', route('brume.stock-imports.create', [], false))->icon('upload'),
+            DialogTable::make('匯入紀錄', '匯入紀錄', route('brume.fragments.stock-imports', [], false))->icon('history'),
+        );
+
+        // The one exposed row entry: a small form on its own resource (庫存調整), opened for that row.
+        $grid->rowActions(
+            DialogForm::make('調整庫存', fn (ShowcaseItem $item) => route('brume.showcase-stock.edit', $item, false))
+                ->key('adjust_stock')->icon('boxes')->exposed()->size('sm'),
+        );
     }
 
     /** Workbench-only focused examples; every condition uses the public Grid builder. */

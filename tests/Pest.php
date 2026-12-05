@@ -3,7 +3,11 @@
 use Brume\Models\User;
 use Brume\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\AssertionFailedError;
+use Workbench\App\Http\Controllers\ProductCategoryController;
+use Workbench\App\Http\Controllers\ShowcaseStockController;
+use Workbench\App\Http\Controllers\StockImportController;
 
 uses(TestCase::class)->in('Feature');
 uses(RefreshDatabase::class)->in('Feature');
@@ -16,6 +20,18 @@ function brumeUser(array $attributes = []): User
         'name' => '管理員',
         ...$attributes,
     ]);
+}
+
+/**
+ * The routes Grid 示範's list tools point at (toolbar link and dialogs, the row form), for a test that registers
+ * Grid 示範 on its own. Call it inside the test's `admin` route group.
+ */
+function gridShowcaseToolRoutes(): void
+{
+    Route::brumeResource('product-categories', ProductCategoryController::class)->names('brume.product-categories');
+    Route::brumeResource('stock-imports', StockImportController::class)->names('brume.stock-imports');
+    Route::brumeResource('showcase-stock', ShowcaseStockController::class)->names('brume.showcase-stock');
+    Route::get('fragments/stock-imports', [StockImportController::class, 'log'])->name('brume.fragments.stock-imports');
 }
 
 /**

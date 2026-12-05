@@ -10,6 +10,7 @@ beforeEach(function () {
     $this->actingAs(brumeUser(), 'brume');
     Route::prefix('admin')->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])->group(function () {
         Route::brumeResource('grid-showcase', GridShowcaseController::class)->names('brume.grid-showcase');
+        gridShowcaseToolRoutes();
     });
     $owner = brumeUser(['username' => 'focused-owner', 'name' => '林負責']);
     foreach ([['Ada_50%', 10, 'kitchen', '2026-01-05 09:30:59'], ['ada king', 20, 'stationery', '2026-02-14 09:31:00'], ['Grace', 30, 'kitchen', '2026-02-28 23:00:00'], ['Linus', 40, 'textile', '2025-12-31 18:00:00']] as $i => [$name, $stock, $category, $created]) {
