@@ -784,6 +784,19 @@ pager all show that page, with the search, filters, sort and URL hash kept. This
 **Behaviour changes in brume-ui 0.1.0-alpha.35.** A confirm dialog returns focus to what opened it (the button or the
 row's ⋯ button). Dropdown link items are real links (Ctrl-click and middle-click work).
 
+**Behaviour changes in brume-ui 0.1.0-alpha.36 and 0.1.0-alpha.37.** A modal form opens without validation errors;
+they show after you leave a field or when you save. An action with both `confirm()` and `form()` asks the confirm
+first, then opens the form. Clicking 取消 or × on a modal form no longer validates the field you left. A dialog closed
+from its discard confirm returns focus to what opened it. Host tests or screenshots that expect an error on open
+need updating.
+
+**Upgrading.** `Grid::toSchema()` takes an optional second parameter, `?PageContext $context = null`
+(`toSchema(Request $request, ?PageContext $context = null): array`). A host subclass that overrides `toSchema()` must
+add it to its signature, or the class no longer loads. On a routed GET whose `page` is past the last page,
+`toSchema()` throws an `HttpResponseException` that carries the redirect to the last page. Code that calls
+`toSchema()` directly inside a route should let that exception propagate; a host test that calls it on a routed
+request with a high `page` gets the exception instead of an envelope.
+
 ### Coming from Dcat
 
 | Dcat | Brume |
