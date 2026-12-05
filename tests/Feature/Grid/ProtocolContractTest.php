@@ -56,7 +56,8 @@ it('emits schema 0.3', function () {
 });
 
 it('validates a brumeGrid page against PageEnvelope', function (array $query) {
-    Order::factory()->count(20)->create();
+    // Enough for a second page at per_page=50: a page past the last one now redirects.
+    Order::factory()->count(60)->create();
 
     $envelope = $this->get('/admin/orders?'.http_build_query($query))->assertOk()
         ->viewData('page')['props']['envelope'];
