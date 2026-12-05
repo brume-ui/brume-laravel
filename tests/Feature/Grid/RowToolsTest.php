@@ -353,6 +353,31 @@ it('emits the same row tool data on a tree grid', function () {
     expectValidList($envelope);
 });
 
+it('leaves a tool out of the tree rows its Closure returns null for', function () {
+    $root = TreeNode::query()->create(['shop_id' => 1, 'name' => '根', 'order' => 1]);
+    $child = TreeNode::query()->create(['shop_id' => 1, 'name' => '子', 'parent_id' => $root->id, 'order' => 1]);
+    Route::prefix('admin')
+        ->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class, 'brume.auth'])
+        ->group(fn () => Route::brumeGrid('tree', function () {
+            $grid = Grid::make(TreeNode::query()->where('shop_id', 1))->title('樹');
+            $grid->column('name', '名稱')->primary();
+
+            return $grid->treeView()->rowActions(
+                Button::make('查看', fn (TreeNode $row) => $row->name === '根' ? "/admin/tree/{$row->id}" : null),
+            );
+        }));
+
+    $envelope = $this->get('/admin/tree')->assertOk()->viewData('page')['props']['envelope'];
+    $rows = array_column($envelope['page']['rows'], null, 'id');
+
+    expect($envelope['page']['rowTools'])->toBe([['key' => 'link-0', 'kind' => 'link', 'label' => '查看']])
+        ->and($envelope['page']['rowOrder'])->toBe(['link-0'])
+        ->and($rows[$root->id]['_meta'])->toBe(['tools' => ['link-0' => "/admin/tree/{$root->id}"], 'parent' => null])
+        ->and($rows[$child->id]['_meta'])->toBe(['parent' => $root->id])
+        ->and($rows[$child->id]['_meta'])->not->toHaveKey('tools');
+    expectValidList($envelope);
+});
+
 it('emits the same row tool data on an orderable grid', function () {
     $item = SortItem::query()->create(['shop_id' => 1, 'name' => '一', 'sort' => 1]);
     Route::prefix('admin')
