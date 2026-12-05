@@ -195,7 +195,9 @@ $grid->editUrl(fn (Order $order) => route('brume.orders.edit', $order));
   with a case-insensitive "contains" on each column, joined with OR;
   `quickSearchPlaceholder('搜尋訂單編號或客戶')` sets the hint.
 - `perPage(15)` and `perPageOptions([15, 50, 100])` (`?per_page=`). Invalid paging, sort or
-  per-page values fall back to the defaults instead of failing.
+  per-page values fall back to the defaults instead of failing. A `?page=` past the last page
+  redirects to the same URL at the last page (every other parameter kept), so the address and
+  the pager agree.
 - `emptyState('還沒有訂單', '建立第一筆訂單後會顯示在這裡。', '新增訂單', route(...))` replaces the
   empty list's copy.
 
@@ -736,7 +738,11 @@ $grid->rowActions(
   `rowActions()` entries) or `key('...')`. A key may not repeat another tool's or an action's (`delete` and the
   新增子項 action included).
 - `exposed()` shows a tool as a button in the actions column, like an exposed action, with `icon()` and the label.
-  Row tools have no `variant()`. **At most two entries per row are exposed, actions and tools counted together.**
+  `variant()` is ignored on a row tool: the method exists (the widgets share it with the page) but a row tool does
+  not send it. **At most two entries per row are exposed, actions and tools counted together.** More than two is a
+  declaration error in the `local` environment only, checked when `rowActions()` is called; elsewhere nothing is
+  thrown or logged, every entry keeps its `exposed` flag, and the row shows the first two exposed entries it has as
+  buttons (in menu order) while every entry stays in the ⋯ menu.
   The actions column grows to fit its exposed buttons; on a 390 px phone one 「icon + label」 button already takes
   about half the visible table, so keep exposed buttons for lists that are mostly used on a desktop.
 - After a row `DialogForm` saves, the Grid reloads the page it shows (search, filters, sort and hash kept), with the
@@ -770,9 +776,10 @@ The toolbar wraps onto more lines; there is no 「more」 menu. Fixed columns sw
 when together they would take more than half of the table's visible width, and when they would reach the actions
 column. Grouped headers always render, on phones too. Exposed row buttons cost width (see above).
 
-**Known limitation.** When a save makes the current page disappear (on the last page of a filtered list the saved row
-no longer matches, say), the server answers with the last page that exists and the pager shows it, but the URL keeps
-the old `page=` number until the next visit.
+**When the page disappears.** When a save makes the current page disappear (on the last page of a filtered list the
+saved row no longer matches, say), the reload is redirected to the last page that exists: the URL, the rows and the
+pager all show that page, with the search, filters, sort and URL hash kept. This holds for every Grid
+(`brumeGrid`, `brumeResource`, the Grid on a `brumePage`); tree views have one page and are not affected.
 
 **Behaviour changes in brume-ui 0.1.0-alpha.35.** A confirm dialog returns focus to what opened it (the button or the
 row's ⋯ button). Dropdown link items are real links (Ctrl-click and middle-click work).

@@ -52,13 +52,13 @@ Route::brumePage('order-summary', OrderSummaryController::class)->name('brume.or
 Route::get('fragments/gallery-details', [WidgetGalleryController::class, 'details'])->name('brume.fragments.gallery-details');
 Route::get('fragments/order-history', [WidgetGalleryController::class, 'history'])->name('brume.fragments.order-history');
 Route::get('fragments/order-notes', [OrderSummaryController::class, 'notes'])->name('brume.fragments.order-notes');
-// Workbench only: lazy content that fails on purpose (500, 404, a body that is not a fragment).
 // 列表工具 (Grid 示範 toolbar and row tools, 商品分類 row tools): two small resources the dialogs open, not in the menu,
 // and the fragments the lazy dialogs fetch.
 Route::brumeResource('stock-imports', StockImportController::class)->names('brume.stock-imports');
 Route::brumeResource('showcase-stock', ShowcaseStockController::class)->names('brume.showcase-stock');
 Route::get('fragments/stock-imports', [StockImportController::class, 'log'])->name('brume.fragments.stock-imports');
 Route::get('fragments/category-products/{category}', [ProductCategoryController::class, 'products'])->name('brume.fragments.category-products');
+// Workbench only: lazy content that fails on purpose (500, 404, a body that is not a fragment).
 Route::get('fragments/fail/{kind}', [WidgetGalleryController::class, 'fail'])->whereIn('kind', ['server', 'missing', 'invalid'])->name('brume.fragments.fail');
 
 // 元件展示: one registered component (ComponentShowcase.tsx) that renders the whole brume-react kit.
