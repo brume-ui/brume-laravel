@@ -217,3 +217,13 @@ it('runs the 訂單摘要 dropdown action on the page route only with its form f
     $this->postJson('/admin/order-summary/_brume/actions/handover', ['target' => 'tool', 'ids' => [], 'input' => ['memo' => '三號倉盤點']])->assertOk()
         ->assertJsonPath('feedback.toast.message', '已記下交接備註：三號倉盤點');
 });
+
+it('redirects Grid 示範 (a resource index) past its last page to the last page, search and sort kept', function () {
+    (new ListToolsSeeder)->run();
+
+    $this->get('/admin/grid-showcase?q=LT-&sort=price&page=7')->assertRedirect('http://localhost/admin/grid-showcase?q=LT-&sort=price&page=3');
+
+    $page = listToolsPage('/admin/grid-showcase?q=LT-&sort=price&page=3');
+    expect($page['pagination']['page'])->toBe(3)
+        ->and(array_column($page['rows'], 'sku'))->toBe(['LT-041']);
+});

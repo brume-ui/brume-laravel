@@ -23,6 +23,7 @@ use Closure;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Route;
@@ -904,8 +905,14 @@ class Grid implements Renderable, Responsable
             $rows = array_map(fn (string $id) => $this->treeRow($tree, $id, $actions['row'], $rowTools), $tree->order());
             $pagination = ['page' => 1, 'perPage' => max(1, count($rows)), 'total' => count($rows), 'lastPage' => 1];
         } else {
-            // Past the end: answer with the last page and report it as the current one.
-            $paginator = $this->currentPage($state);
+            $paginator = $this->paginate($state, $state->page);
+
+            if ($paginator->currentPage() > $paginator->lastPage()) {
+                // Past the end (a save or delete emptied the last page and the client reloaded the
+                // same URL): a page view goes to the last page's URL; else, the last page is answered.
+                $this->redirectToPage($request, $paginator->lastPage());
+                $paginator = $this->paginate($state, $paginator->lastPage());
+            }
             $rows = $paginator->getCollection()->map(fn (Model $row) => $this->row($row, $actions['row'], $rowTools))->all();
             $pagination = [
                 'page' => $paginator->currentPage(),
@@ -1569,6 +1576,38 @@ class Grid implements Renderable, Responsable
         $row['_meta'] = ($row['_meta'] ?? []) + ['parent' => $parent !== null ? $tree->row($parent)['key'] : null];
 
         return $row;
+    }
+
+    /**
+     * On a routed GET (the list page, the page holding the grid, or the Inertia partial reload the
+     * client sends after a save), throws a redirect to the same URL at $page: the raw query string
+     * is kept, only its `page` key changes, so filters, sort and search come back byte for byte. A
+     * plain 302, which the browser follows inside the Inertia request with its headers. Otherwise
+     * (a request built by hand, another method) it returns and the caller answers $page itself.
+     */
+    protected function redirectToPage(Request $request, int $page): void
+    {
+        if ($request->route() === null || ! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+            return;
+        }
+
+        $parts = [];
+        $placed = false;
+
+        foreach (explode('&', (string) $request->server->get('QUERY_STRING', '')) as $part) {
+            if ($part === '') {
+                continue;
+            }
+
+            if (urldecode(explode('=', $part, 2)[0]) !== 'page') {
+                $parts[] = $part;
+            } elseif (! $placed) {
+                $parts[] = 'page='.$page;
+                $placed = true;
+            }
+        }
+
+        throw new HttpResponseException(redirect()->to($request->url().'?'.implode('&', $parts)));
     }
 
     protected function paginate(GridQuery $state, int $page): LengthAwarePaginator

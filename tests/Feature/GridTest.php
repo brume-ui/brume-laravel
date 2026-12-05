@@ -50,12 +50,24 @@ it('page param is clamped', function (mixed $page, int $expectedPage, string $fi
     expect($envelope['pagination']['page'])->toBe($expectedPage)
         ->and($envelope['rows'][0]['username'])->toBe($firstUsername);
 })->with([
-    'beyond last' => ['999', 3, 'user21'],
-    'huge number' => ['99999999999999999999999', 3, 'user21'],
     'not a number' => ['abc', 1, 'user1'],
     'negative' => ['-1', 1, 'user1'],
     'zero' => ['0', 1, 'user1'],
     'decimal' => ['2.5', 1, 'user1'],
+]);
+
+// Past the end, the page view goes to the last page's URL (it used to answer the last page under
+// the asked-for URL, so the address and the pager disagreed).
+it('redirects a page param past the end to the last page', function (string $page) {
+    seedUsers(25);
+    $this->actingAs(brumeUser(['username' => 'admin']), 'brume');
+    Route::middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])->get('/grid-clamp', fn () => userGrid());
+
+    $this->get('/grid-clamp?page='.$page)->assertRedirect('http://localhost/grid-clamp?page=3');
+    expect($this->get('/grid-clamp?page=3')->assertOk()->viewData('page')['props']['envelope']['page']['rows'][0]['username'])->toBe('user21');
+})->with([
+    'beyond last' => ['999'],
+    'huge number' => ['99999999999999999999999'],
 ]);
 
 it('clamps an array page param to page 1', function () {
