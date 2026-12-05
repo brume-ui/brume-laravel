@@ -247,14 +247,20 @@ test.describe('Grid 示範 toolbar', () => {
     await expect(rows(page).first()).toContainText('LT-021');
   });
 
-  test('a toolbar DialogForm opens without showing errors before anything was typed', async ({ page }) => {
-    test.fail(true, 'brume-ui 0.1.0-alpha.35: an opened modal form focuses its first field, blurs it and focuses it again, so the required-field error shows at once (also on the 3a DialogForm and the Grid create modal)');
+  test('a toolbar DialogForm opens without errors; leaving its empty required field then shows the error', async ({ page }) => {
     await page.goto(LT);
     await page.getByRole('button', { name: '匯入庫存', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '新增庫存匯入' });
     await expect(dialog.getByRole('textbox', { name: '備註' })).toBeVisible();
     await animationsDone(dialog);
+    await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(0);
     await expect(dialog.getByText('需要修正')).toHaveCount(0);
+    // The first field (the required CSV) is focused; leaving it empty is what raises its error.
+    const file = dialog.locator('input[type=file]');
+    await file.focus();
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator('[aria-invalid="true"]').first()).toBeVisible();
+    await expect(dialog.getByRole('textbox', { name: '備註' })).not.toHaveAttribute('aria-invalid', 'true');
   });
 
   test('the toolbar DialogForm uploads a CSV, the list reloads on the same page, sort and hash; 匯入紀錄 lists it', async ({ page }) => {
@@ -547,6 +553,7 @@ test.describe('訂單摘要 dropdown', () => {
 
     await page.getByRole('button', { name: '交接', exact: true }).click();
     await page.getByRole('menu', { name: '交接' }).getByRole('menuitem', { name: '寫交接備註' }).click();
+    await page.getByRole('alertdialog', { name: '要寫一則交接備註嗎？' }).getByRole('button', { name: '開始寫', exact: true }).click();
     const form = page.getByRole('dialog', { name: '交接備註' });
     // An empty required field is refused before anything is sent.
     await form.getByRole('button', { name: '送出', exact: true }).click();
@@ -568,18 +575,33 @@ test.describe('訂單摘要 dropdown', () => {
     expect(await gridRows.allTextContents()).toEqual(before);
   });
 
-  test('Review Focus 3: a dropdown action with confirm() and form() asks the confirm question as well as showing the form', async ({ page }) => {
-    test.fail(true, 'the renderer\'s runAction shows only the form when an action has form(); its confirm() is never asked (pre-existing, not specific to dropdowns)');
+  test('Review Focus 3: a dropdown action with confirm() and form() asks the confirm first; cancelling sends nothing and shows no form', async ({ page }) => {
     await page.goto('/admin/order-summary#summary=recent');
-    await page.getByRole('button', { name: '交接', exact: true }).click();
-    await page.getByRole('menu', { name: '交接' }).getByRole('menuitem', { name: '寫交接備註' }).click();
+    const sent: string[] = [];
+    page.on('request', (r) => new URL(r.url()).pathname.endsWith('/_brume/actions/handover') && sent.push(r.method()));
+    const open = async () => {
+      await page.getByRole('button', { name: '交接', exact: true }).click();
+      await page.getByRole('menu', { name: '交接' }).getByRole('menuitem', { name: '寫交接備註' }).click();
+    };
+    const ask = page.getByRole('alertdialog', { name: '要寫一則交接備註嗎？' });
     const form = page.getByRole('dialog', { name: '交接備註' });
-    await form.getByRole('textbox', { name: '備註' }).fill('只看確認');
-    let ran = false;
-    page.on('request', (r) => new URL(r.url()).pathname.endsWith('/_brume/actions/handover') && (ran = true));
-    await form.getByRole('button', { name: '送出', exact: true }).click();
-    await expect(page.getByRole('alertdialog', { name: '要寫一則交接備註嗎？' })).toBeVisible({ timeout: 3000 });
-    expect(ran).toBe(false);
+
+    await open();
+    await expect(ask).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await ask.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(form).toHaveCount(0);
+    expect(sent).toEqual([]);
+
+    await open();
+    await expect(ask).toBeVisible();
+    await ask.getByRole('button', { name: '開始寫', exact: true }).click();
+    await expect(form).toBeVisible();
+    await expect(form.getByRole('textbox', { name: '備註' })).toBeVisible();
+    await animationsDone(form);
+    await expect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
+    expect(sent).toEqual([]);
   });
 
   test('a dropdown link on the embedded Grid keeps the tab in its hash', async ({ page }) => {
@@ -605,4 +627,24 @@ test.describe('訂單摘要 dropdown', () => {
       expect(found.map((r) => r.status), number).toEqual(['pending']);
     }
   });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// 訂單: the Grid's own create modal
+// ---------------------------------------------------------------------------------------------------
+
+test('the 訂單 Grid\'s 新增訂單 modal opens without errors; leaving its empty required 客戶 then shows the error', async ({ page }) => {
+  await page.goto('/admin/orders');
+  await page.getByRole('button', { name: '新增訂單', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '新增訂單', exact: true });
+  const customer = dialog.getByRole('textbox', { name: '客戶', exact: true });
+  await expect(customer).toBeVisible();
+  await animationsDone(dialog);
+  await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(dialog.getByText('需要修正')).toHaveCount(0);
+  await customer.focus();
+  await page.keyboard.press('Tab');
+  await expect(customer).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 });
