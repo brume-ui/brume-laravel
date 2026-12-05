@@ -25,6 +25,30 @@ function outOfRangeOrders(): void
     }
 }
 
+/** Host middleware that puts `page` into the query bag without it being in the URL. */
+class OutOfRangeInjectPage
+{
+    public function handle($request, $next)
+    {
+        $request->query->set('page', '9');
+
+        return $next($request);
+    }
+}
+
+/** Host middleware that records the `flashed` session key every request sees. */
+class OutOfRangeSeeFlash
+{
+    public static array $seen = [];
+
+    public function handle($request, $next)
+    {
+        self::$seen[] = $request->session()->get('flashed');
+
+        return $next($request);
+    }
+}
+
 function outOfRangeGrid(): Grid
 {
     $grid = Grid::make(Order::class)->title('Orders')->perPage(10)->quickSearch('customer');
@@ -120,4 +144,50 @@ it('leaves the `_brume` export alone', function () {
     $export = $this->get('/admin/orders/_brume/export?export_scope=page&page=99')->assertOk();
 
     expect($export->headers->get('content-disposition'))->toContain('orders');
+});
+
+it('never redirects to the URL that was asked for: keys PHP normalises to `page` are answered with the last page', function (string $query) {
+    outOfRangeOrders();
+
+    // PHP's query parser trims leading spaces and cuts a key at a NUL byte, so these parse to `page`
+    // while no raw segment is called `page`: a redirect would point at the very same URL.
+    $grid = $this->get('/admin/orders?'.$query)->assertOk()->viewData('page')['props']['envelope']['page'];
+
+    expect($grid['pagination']['page'])->toBe(3)
+        ->and($grid['pagination']['lastPage'])->toBe(3)
+        ->and($grid['rows'][0]['number'])->toBe('OR0021');
+})->with(['+page=9', '%20page=9', 'page%00x=9']);
+
+it('answers the last page when a middleware put `page` into the query bag but the URL has none', function () {
+    outOfRangeOrders();
+    Route::prefix('admin')->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])->group(
+        fn () => Route::brumeGrid('injected', fn () => outOfRangeGrid())->name('brume.injected.index')->middleware(OutOfRangeInjectPage::class),
+    );
+
+    $grid = $this->get('/admin/injected')->assertOk()->viewData('page')['props']['envelope']['page'];
+
+    expect($grid['pagination']['page'])->toBe(3);
+});
+
+it('lets the redirect target answer when asked again', function () {
+    outOfRangeOrders();
+
+    $target = $this->get('/admin/orders?'.OUT_OF_RANGE_QUERY.'&page=9')->assertStatus(302)->headers->get('Location');
+
+    expect($this->get($target)->assertOk()->viewData('page')['props']['envelope']['page']['pagination']['page'])->toBe(3);
+});
+
+it('keeps a host\'s one-time flash across the redirect hop', function () {
+    outOfRangeOrders();
+    OutOfRangeSeeFlash::$seen = [];
+    Route::prefix('admin')->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])->group(
+        fn () => Route::brumeGrid('watched', fn () => outOfRangeGrid())->name('brume.watched.index')->middleware(OutOfRangeSeeFlash::class),
+    );
+
+    // The host's controller flashed, then redirected here: `flashed` is "old" data on this request.
+    $target = $this->withSession(['flashed' => 'hello', '_flash' => ['old' => ['flashed'], 'new' => []]])
+        ->get('/admin/watched?page=9')->assertStatus(302)->headers->get('Location');
+    $this->get($target)->assertOk();
+
+    expect(OutOfRangeSeeFlash::$seen)->toBe(['hello', 'hello']);
 });

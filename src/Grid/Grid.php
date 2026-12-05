@@ -1594,7 +1594,9 @@ class Grid implements Renderable, Responsable
         $parts = [];
         $placed = false;
 
-        foreach (explode('&', (string) $request->server->get('QUERY_STRING', '')) as $part) {
+        $raw = (string) $request->server->get('QUERY_STRING', '');
+
+        foreach (explode('&', $raw) as $part) {
             if ($part === '') {
                 continue;
             }
@@ -1607,7 +1609,21 @@ class Grid implements Renderable, Responsable
             }
         }
 
-        throw new HttpResponseException(redirect()->to($request->url().'?'.implode('&', $parts)));
+        $target = $request->url().'?'.implode('&', $parts);
+
+        // Never send the browser to the URL it asked for (a `page` PHP's parser normalised, or one a
+        // middleware put into the query bag, has no raw segment to rewrite): that would loop. The
+        // caller answers the last page directly instead.
+        if (! $placed || $target === $request->url().'?'.$raw || $target === $request->fullUrl()) {
+            return;
+        }
+
+        // The extra hop must not eat a host's one-time flash (a toast set just before redirecting here).
+        if ($request->hasSession()) {
+            $request->session()->reflash();
+        }
+
+        throw new HttpResponseException(redirect()->to($target));
     }
 
     protected function paginate(GridQuery $state, int $page): LengthAwarePaginator
