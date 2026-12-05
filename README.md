@@ -706,8 +706,8 @@ $grid->tools(
   URL hash, unless the form's `saved` hook redirects or the form declares going to the view page.
 - Tool actions need the Grid's action endpoint (`Route::brumeGrid`, `brumeResource` or `brumePage`). On a plain
   `Route::get` outside `local` the toolbar leaves out its actions and the dropdowns' action items, as before.
-- When an action has a `form()`, the form dialog is what the user confirms: a `confirm()` on the same action is not
-  asked.
+- An action with both `confirm()` and `form()` asks the confirm first, then shows the form. Cancelling the confirm
+  sends nothing and opens no form.
 
 ### Row tools
 
