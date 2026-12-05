@@ -615,8 +615,13 @@ test.describe('訂單摘要 dropdown', () => {
     await expect(gridRows.first()).toBeVisible();
     // The rows shown are the filtered ones. This Grid has no status column, so each order number shown is looked up on
     // the 訂單 list (which has one) through an Inertia request: every one must be pending.
-    const numbers = (await gridRows.locator('td').filter({ hasText: /^BR-[0-9-]+$/ }).allTextContents()).map((n) => n.trim());
+    // Read by column, not by the text's shape: orders other specs create carry a ULID in their number.
+    const headers = (await panel(page).locator('thead th').allTextContents()).map((h) => h.trim());
+    const column = headers.findIndex((h) => h.startsWith('訂單編號'));
+    expect(column, `headers: ${headers.join(' | ')}`).toBeGreaterThanOrEqual(0);
+    const numbers = (await gridRows.locator(`td:nth-child(${column + 1})`).allTextContents()).map((n) => n.trim());
     expect(numbers.length).toBe(await gridRows.count());
+    expect(numbers.every((n) => n !== '')).toBe(true);
     const version = await page.evaluate(() => JSON.parse(document.querySelector('[data-page]')?.getAttribute('data-page') ?? '{}').version ?? '');
     for (const number of numbers) {
       const answer = await page.request.get(`/admin/orders?q=${encodeURIComponent(number)}`, {
