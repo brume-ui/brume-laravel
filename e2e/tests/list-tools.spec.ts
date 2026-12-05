@@ -196,22 +196,28 @@ test.describe('Grid 示範 toolbar', () => {
 
   test('the declared tools sit in declaration order, before 匯出 Excel', async ({ page }) => {
     await page.goto(LT);
-    const names = ['常用檢視', '商品分類', '匯入庫存', '匯入紀錄', '匯出 Excel'];
-    const tools = [
-      page.getByRole('button', { name: '常用檢視', exact: true }),
-      page.getByRole('link', { name: '商品分類', exact: true }),
-      page.getByRole('button', { name: '匯入庫存', exact: true }),
-      page.getByRole('button', { name: '匯入紀錄', exact: true }),
-      page.getByRole('button', { name: '匯出 Excel', exact: true }),
-    ];
-    const order = await Promise.all(tools.map((tool) => tool.evaluate((el) => el)));
-    // DOM order is the Tab order.
-    const positions = await page.evaluate((elements) => {
-      const all = [...document.querySelectorAll('a, button')];
-      return elements.map((el) => all.indexOf(el as Element));
-    }, order);
-    expect(positions, names.join(' → ')).toEqual([...positions].sort((a, b) => a - b));
-    await expect(tools[1]!).toHaveAttribute('href', '/admin/product-categories');
+    await expect(page.getByRole('button', { name: '匯出 Excel', exact: true })).toBeVisible();
+    // 調整順序 (an orderable Grid's button) comes first when the Grid has it; Grid 示範 is not orderable.
+    const expected = ['調整順序', '常用檢視', '商品分類', '匯入庫存', '匯入紀錄', '匯出 Excel'];
+    // One read of the DOM order (the Tab order) of the toolbar's focusable elements, by accessible name: -1 = absent.
+    const index = await page.evaluate((names) => {
+      const exportButton = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '匯出 Excel');
+      let toolbar: Element | null | undefined = exportButton;
+      while (toolbar && !toolbar.querySelector('input[type="search"], [role="searchbox"]')) toolbar = toolbar.parentElement;
+      if (!toolbar) return null;
+      const focusable = [...toolbar.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')].filter(
+        (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled,
+      );
+      const nameOf = (el: HTMLElement) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      return Object.fromEntries(names.map((name) => [name, focusable.findIndex((el) => nameOf(el) === name)]));
+    }, expected);
+    expect(index, 'the toolbar holding 匯出 Excel and the search box').not.toBeNull();
+    const present = expected.filter((name) => name !== '調整順序' || index![name] !== -1);
+    for (const name of present.filter((n) => n !== '調整順序')) expect(index![name], `${name} in the toolbar`).not.toBe(-1);
+    const positions = present.map((name) => index![name]!);
+    expect(positions, present.join(' → ')).toEqual([...positions].sort((a, b) => a - b));
+    expect(new Set(positions).size).toBe(positions.length);
+    await expect(page.getByRole('link', { name: '商品分類', exact: true })).toHaveAttribute('href', '/admin/product-categories');
   });
 
   test('a dropdown link is a real link and navigates with its query', async ({ page }) => {
@@ -400,10 +406,9 @@ test.describe('Grid 示範 row form', () => {
     await expect(row(page, 'LT-030')).toContainText('12');
   });
 
-  test('Review Focus 4: saved on page 3 of a filtered, sorted list, the row leaves the filter and page 3 no longer exists → a valid page with the same filter and sort, focus on the table', async ({ page }) => {
-    test.fail(true, 'the server answers the out-of-range page=3 with the last page (2) and the pager says 2, but the URL keeps page=3');
+  test('Review Focus 4: saved on page 3 of a filtered, sorted list, the row leaves the filter and page 3 no longer exists → redirected to page 2, same filter, sort and hash, focus on the table', async ({ page }) => {
     // 庫存 > 50 matches all 41 LT items; sorted by price, page 3 holds only LT-041.
-    await page.goto(`${LT}&filter%5Bstock%5D=50&sort=price&page=3`);
+    await page.goto(`${LT}&filter%5Bstock%5D=50&sort=price&page=3#adjust`);
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first()).toContainText('LT-041');
     const reload = listVisit(page, '/admin/grid-showcase');
@@ -411,33 +416,18 @@ test.describe('Grid 示範 row form', () => {
     await reload;
     await settle(page);
 
-    // What the real stack does, recorded for the report before the expectations below.
+    // The reload asked for page=3, which no longer exists; the server redirected it to page=2.
     const pager = page.getByRole('navigation', { name: '分頁' });
-    test.info().annotations.push({
-      type: 'observed',
-      description: JSON.stringify({
-        url: rel(page),
-        rows: await rows(page).count(),
-        first: (await rows(page).first().locator('td').nth(2).textContent())?.trim(),
-        current: await pager.locator('[aria-current="page"]').allTextContents(),
-        active: await page.evaluate(() => {
-          const el = document.activeElement;
-          return el ? `${el.tagName.toLowerCase()}${el.getAttribute('aria-label') ? ` ${el.getAttribute('aria-label')}` : ''}${el.closest('table') ? ' (in table)' : ''}` : null;
-        }),
-      }),
-    });
-
-    const params = query(page);
-    expect(params.q).toBe('LT-');
-    expect(params['filter[stock]']).toBe('50');
-    expect(params.sort).toBe('price');
-    // A valid page: the last one (2) or the first, and the URL and the pager agree. (Soft, so the checks below still
-    // run and show what does hold.)
-    expect.soft(['2', '1', undefined]).toContain(params.page);
+    await expect(page).toHaveURL(/[?&]page=2(&|#|$)/);
+    expect(query(page)).toEqual({ q: 'LT-', 'filter[stock]': '50', sort: 'price', page: '2' });
+    expect(new URL(page.url()).hash).toBe('#adjust');
+    await expect(pager.locator('[aria-current="page"]')).toHaveText(/^\s*2\s*$/);
+    // Page 2 of the same filter and sort: LT-021 … LT-040 by price; LT-041 left the filter.
     await expect(rows(page)).toHaveCount(20);
+    await expect(rows(page).first()).toContainText('LT-021');
+    await expect(rows(page).last()).toContainText('LT-040');
     await expect(rows(page).filter({ hasText: 'LT-041' })).toHaveCount(0);
-    await expect(pager.locator('[aria-current="page"]')).toHaveText(params.page === '1' || params.page === undefined ? /1/ : /2/);
-    // Focus is on the table (or inside it), not on body.
+    // Focus is on the Grid (or inside it), not on body.
     expect(await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body && !!document.activeElement.closest('[role="region"], table'))).toBe(true);
   });
 
@@ -599,7 +589,20 @@ test.describe('訂單摘要 dropdown', () => {
     await expect(page).toHaveURL(/\/admin\/order-summary\?filter%5Bstatus%5D=pending#summary=recent$/);
     await expect(selected(page)).toHaveText('最近訂單');
     await settle(page);
-    const statuses = panel(page).locator('tbody tr');
-    await expect(statuses.first()).toBeVisible();
+    const gridRows = panel(page).locator('tbody tr');
+    await expect(gridRows.first()).toBeVisible();
+    // The rows shown are the filtered ones. This Grid has no status column, so each order number shown is looked up on
+    // the 訂單 list (which has one) through an Inertia request: every one must be pending.
+    const numbers = (await gridRows.locator('td').filter({ hasText: /^BR-[0-9-]+$/ }).allTextContents()).map((n) => n.trim());
+    expect(numbers.length).toBe(await gridRows.count());
+    const version = await page.evaluate(() => JSON.parse(document.querySelector('[data-page]')?.getAttribute('data-page') ?? '{}').version ?? '');
+    for (const number of numbers) {
+      const answer = await page.request.get(`/admin/orders?q=${encodeURIComponent(number)}`, {
+        headers: { 'X-Inertia': 'true', 'X-Inertia-Version': version, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      expect(answer.status()).toBe(200);
+      const found = ((await answer.json()).props.envelope.page.rows as { number: string; status: string }[]).filter((r) => r.number === number);
+      expect(found.map((r) => r.status), number).toEqual(['pending']);
+    }
   });
 });
