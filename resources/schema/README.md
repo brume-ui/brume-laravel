@@ -1,15 +1,15 @@
 # Vendored schema provenance
 
 The committed `v0.json` is copied byte-for-byte from the actual npm package
-`@brume-ui/brume-schema@0.1.0-alpha.36`, path `schema/v0.json`, installed using the
+`@brume-ui/brume-schema@0.1.0-alpha.37`, path `schema/v0.json`, installed using the
 frozen `frontend/pnpm-lock.yaml`. Its registry tarball is
-`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.36.tgz`.
+`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.37.tgz`.
 Registry integrity:
-`sha512-8tDzO8C4mJOBnwMAK64kpBxrDpOF17FrdCmf5/9AOtyTv8k4ac/44IJmIR9uD31qtRN1b1D5HGMDKGOPG/1gyA==`.
+`sha512-vp5xMoSjBj/Ch423s+I8ZrgHILo7RtkoinR4OkfgYGK5GVcjZ0/uQnXv8zI87y4RwQ6aeYLuj6mqh3C52PTC7A==`.
 Schema SHA-256: `d477111491d760ea5489ab0dd1e1b7350515f3b1d96a4331e0c4b6da1ced8813`.
 
 This is schema `0.4.0` (`BrumeManager::SCHEMA_VERSION`), published from UI commit
-`91a08f17fb8af63bf9e2b971b262307f8336dc29` by the `v0.1.0-alpha.36` release (the same
+`e6abd80dc4355b8894459d410a2077cb440065f4` by the `v0.1.0-alpha.37` release (the same
 commit `.ci/ui-integration.json` pins). Since alpha.14 it has gained, among others, the
 `richText` form field (`height`, `contentCss`, `images { accept, maxSize }`; value
 `string | null`), which is not a plain field: it is rejected in Action forms, quick-create
