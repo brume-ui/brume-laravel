@@ -177,14 +177,21 @@ describe('a bad row URL (Review Focus 2)', function () {
         expectValidList($envelope);
     })->with($cases);
 
-    it('rethrows a throwing Closure in local', function () {
-        rowToolItems();
+    it('wraps a throwing Closure in local, naming the grid, the tool and the row', function () {
+        [$a] = rowToolItems();
         app()->detectEnvironment(fn () => 'local');
+        $original = new RuntimeException('route missing');
 
-        rowToolRoutes(fn (Grid $grid) => $grid->rowActions(Button::make('查看', fn () => throw new RuntimeException('route missing'))));
+        rowToolRoutes(fn (Grid $grid) => $grid->rowActions(Button::make('查看', fn () => throw $original)));
         $this->withoutExceptionHandling();
 
-        expect(fn () => $this->get('/admin/rowed'))->toThrow(RuntimeException::class, 'route missing');
+        try {
+            $this->get('/admin/rowed');
+            $this->fail('Expected the Closure\'s exception to be rethrown.');
+        } catch (RuntimeException $e) {
+            expect($e->getMessage())->toContain('列表「列工具」')->toContain('「link-0」')->toContain("id 為 {$a->id} 的列")->toContain('route missing')
+                ->and($e->getPrevious())->toBe($original);
+        }
     });
 
     it('reports a throwing Closure once and leaves the tool out elsewhere', function () {
@@ -232,10 +239,30 @@ it('keeps the tools on the rows the list reloads after a row action', function (
     ));
 
     $this->postJson('/admin/rowed/_brume/actions/close', ['target' => 'row', 'ids' => [$a->id]])->assertOk()->assertJsonPath('feedback.refresh', true);
-    $rows = array_column($this->get('/admin/rowed')->viewData('page')['props']['envelope']['page']['rows'], null, 'id');
+    $envelope = $this->get('/admin/rowed')->viewData('page')['props']['envelope'];
+    $rows = array_column($envelope['page']['rows'], null, 'id');
 
     expect($rows[$a->id]['status'])->toBe('done')
         ->and($rows[$a->id]['_meta']['tools'])->toBe(['link-1' => "/admin/items/{$a->id}"]);
+    expectValidList($envelope);
+});
+
+it('gives the same widget passed twice one key per entry, in the order and the exposed count', function () {
+    [$a] = rowToolItems();
+    $view = Button::make('查看', fn (ActionItem $row) => "/admin/items/{$row->id}");
+    $envelope = rowToolEnvelope(fn (Grid $grid) => $grid->rowActions(rowNoop('close', '結案'), $view, $view));
+    $rows = array_column($envelope['page']['rows'], null, 'id');
+
+    expect(array_column($envelope['page']['rowTools'], 'key'))->toBe(['link-1', 'link-2'])
+        ->and($envelope['page']['rowOrder'])->toBe(['close', 'link-1', 'link-2'])
+        ->and($rows[$a->id]['_meta']['tools'])->toBe(['link-1' => "/admin/items/{$a->id}", 'link-2' => "/admin/items/{$a->id}"]);
+    expectValidList($envelope);
+
+    app()->detectEnvironment(fn () => 'local');
+    $adjust = DialogForm::make('調整', '/x')->exposed();
+
+    expect(thrownMessage(fn () => Grid::make(ActionItem::class)->title('列工具')->rowActions(rowNoop('close', '結案')->exposed(), $adjust, $adjust), LogicException::class))
+        ->toContain('close、dialogForm-1、dialogForm-2');
 });
 
 it('refuses a row modal with static content, explaining lazy()', function (Closure $modal) {

@@ -135,6 +135,16 @@ it('refuses a group straddling the fixed boundary, naming the grid', function ()
     expect(fn () => $this->get('/admin/layout'))->toThrow(LogicException::class, '「訂單」');
 });
 
+it('refuses a group straddling the right fixed boundary, naming the grid, the group and the column', function () {
+    // status and category are fixed on the right; amount is not.
+    layoutRoutes(fn (Grid $grid) => $grid->fixColumns(0, 2)->combine('跨右', ['amount', 'status']));
+
+    $this->withoutExceptionHandling();
+
+    expect(thrownMessage(fn () => $this->get('/admin/layout'), LogicException::class))
+        ->toContain('「訂單」')->toContain('「跨右」')->toContain('跨過了固定欄位的邊界')->toContain('欄位「status」');
+});
+
 it('refuses fixColumns() or combine() on a treeView() grid, in either order', function (bool $treeFirst, string $method) {
     Route::prefix('admin')
         ->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class, 'brume.auth'])

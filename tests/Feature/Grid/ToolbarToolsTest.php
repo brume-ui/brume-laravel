@@ -293,3 +293,35 @@ it('renders a widget-only toolbar on Route::get, and leaves the action reference
     app()->detectEnvironment(fn () => 'local');
     expect($plain->toSchema(Request::create('/admin/x'))['toolbar'])->toHaveCount(1);
 });
+
+it('leaves no stray divider and no empty dropdown once the action items are left out', function () {
+    app()->detectEnvironment(fn () => 'production');
+    Log::spy();
+    $action = fn (string $key) => Action::make($key, $key);
+    $grid = Grid::make(ActionItem::query())->title('工具列表 on Route::get');
+    $grid->column('name');
+    $grid->tools(
+        Dropdown::make('開頭')->action($action('a1'))->divider()->link('a', '/a'),
+        Dropdown::make('結尾')->link('b', '/b')->divider()->action($action('b1')),
+        Dropdown::make('中間')->link('c', '/c')->divider()->action($action('c1'))->divider()->link('d', '/d'),
+        Dropdown::make('只有操作')->action($action('e1'))->divider()->action($action('e2')),
+    );
+
+    $page = $grid->toSchema(Request::create('/admin/x'));
+    $link = fn (string $label) => ['type' => 'link', 'label' => $label, 'href' => '/'.$label];
+
+    expect($page['toolbar'])->toBe([
+        ['type' => 'dropdown', 'trigger' => ['label' => '開頭'], 'items' => [$link('a')]],
+        ['type' => 'dropdown', 'trigger' => ['label' => '結尾'], 'items' => [$link('b')]],
+        ['type' => 'dropdown', 'trigger' => ['label' => '中間'], 'items' => [$link('c'), ['type' => 'divider'], $link('d')]],
+    ])
+        ->and(ListRules::errors($page))->toBe([])
+        ->and(JsonSchema::errors(['schemaVersion' => '0.4.0', 'page' => $page], 'PageEnvelope'))->toBe([]);
+
+    // A toolbar of action-only dropdowns: nothing is left, so no toolbar is sent.
+    $bare = Grid::make(ActionItem::query())->title('只有操作');
+    $bare->column('name');
+    $bare->tools(Dropdown::make('更多')->action($action('x1')));
+
+    expect($bare->toSchema(Request::create('/admin/x')))->not->toHaveKey('toolbar');
+});

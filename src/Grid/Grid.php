@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use Throwable;
 
 class Grid implements Renderable, Responsable
@@ -326,12 +327,12 @@ class Grid implements Renderable, Responsable
             $this->rowEntries[] = $entry;
         }
 
-        $tools = $this->rowTools();
+        $this->rowTools();
 
         $exposed = [];
-        foreach ($this->rowEntries as $entry) {
+        foreach ($this->rowEntries as $position => $entry) {
             if ($entry instanceof Action ? $entry->isExposed() : $entry->isExposedRowTool()) {
-                $exposed[] = $entry instanceof Action ? $entry->key() : array_search($entry, $tools, true);
+                $exposed[] = $this->rowEntryKey($position);
             }
         }
 
@@ -490,11 +491,17 @@ class Grid implements Renderable, Responsable
                 throw new LogicException("列表{$title}的複合表頭「{$label}」的欄位（".implode('、', $group['keys']).'）在欄位順序裡不相鄰。請調整欄位宣告的順序讓它們相鄰，或拆成不同群組。');
             }
 
-            $sides = array_unique(array_map(fn (int $i) => $fixed[$i] ?? 'none', $at));
+            // The first column whose side differs from the group's first column.
+            $straddling = null;
 
-            if (count($sides) > 1) {
-                $straddling = $this->columns[$at[array_key_first(array_filter($at, fn (int $i) => ($fixed[$i] ?? 'none') !== ($fixed[$at[0]] ?? 'none')))]]->key();
+            foreach ($at as $i) {
+                if (($fixed[$i] ?? 'none') !== ($fixed[$at[0]] ?? 'none')) {
+                    $straddling = $this->columns[$i]->key();
+                    break;
+                }
+            }
 
+            if ($straddling !== null) {
                 throw new LogicException("列表{$title}的複合表頭「{$label}」跨過了固定欄位的邊界（欄位「{$straddling}」和其他欄位的固定狀態不同）。請調整 fixColumns() 或 combine()，讓群組整組固定或整組不固定。");
             }
 
@@ -1271,7 +1278,8 @@ class Grid implements Renderable, Responsable
     /**
      * The toolbar nodes, or null when tools() was given only Actions (the renderer then lists
      * actions.tools). An Action is a reference to actions.tools; without $withActions (no action
-     * endpoint) the references are left out, with the actions.
+     * endpoint) the references are left out, with the actions, and so is a dropdown left with no
+     * items (null when nothing is left at all).
      *
      * @return list<array<string, mixed>>|null
      */
@@ -1295,7 +1303,12 @@ class Grid implements Renderable, Responsable
             if ($tool instanceof Dropdown) {
                 $node = $context->withinGridToolbar(fn () => $tool->toNode($context));
                 if (! $withActions) {
-                    $node['items'] = array_values(array_filter($node['items'], fn (array $item) => $item['type'] !== 'action'));
+                    $node['items'] = $this->withoutActionItems($node['items']);
+
+                    // Nothing left to choose: the dropdown goes too.
+                    if ($node['items'] === []) {
+                        continue;
+                    }
                 }
                 $nodes[] = $node;
 
@@ -1309,7 +1322,32 @@ class Grid implements Renderable, Responsable
             $nodes[] = $tool->toNode($context);
         }
 
-        return $nodes;
+        return $nodes !== [] ? $nodes : null;
+    }
+
+    /**
+     * A dropdown's items without its action items, and without the dividers that leaves at the
+     * start, at the end or next to another divider. Empty when only dividers would be left.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    protected function withoutActionItems(array $items): array
+    {
+        $kept = [];
+
+        foreach ($items as $item) {
+            if ($item['type'] === 'action' || ($item['type'] === 'divider' && ($kept === [] || end($kept)['type'] === 'divider'))) {
+                continue;
+            }
+            $kept[] = $item;
+        }
+
+        while ($kept !== [] && end($kept)['type'] === 'divider') {
+            array_pop($kept);
+        }
+
+        return $kept;
     }
 
     /**
@@ -1329,7 +1367,7 @@ class Grid implements Renderable, Responsable
             }
 
             $actionKeys ??= array_map(fn (Action $action) => $action->key(), $this->actionsOf('row'));
-            $key = $entry->rowToolKey() ?? $entry->rowToolKind().'-'.$position;
+            $key = $this->rowEntryKey($position);
             $named = "{$entry->widgetName()}「{$entry->toolLabel()}」";
 
             if (isset($tools[$key]) || in_array($key, $actionKeys, true)) {
@@ -1347,6 +1385,17 @@ class Grid implements Renderable, Responsable
     }
 
     /**
+     * The key of the rowActions() entry at $position: an Action's key, a tool's key() or else
+     * "<kind>-<position>". By position, so the same widget passed twice gets one key per entry.
+     */
+    protected function rowEntryKey(int $position): string
+    {
+        $entry = $this->rowEntries[$position];
+
+        return $entry instanceof Action ? $entry->key() : ($entry->rowToolKey() ?? $entry->rowToolKind().'-'.$position);
+    }
+
+    /**
      * The menu order: the declared row actions and tools as declared, then 新增子項 and delete.
      * Only the actions the list sends ($rowActions) are named.
      *
@@ -1359,8 +1408,8 @@ class Grid implements Renderable, Responsable
         $sent = array_map(fn (Action $action) => $action->key(), $rowActions);
         $order = [];
 
-        foreach ($this->rowEntries as $entry) {
-            $order[] = $entry instanceof Action ? $entry->key() : array_search($entry, $rowTools, true);
+        foreach (array_keys($this->rowEntries) as $position) {
+            $order[] = $this->rowEntryKey($position);
         }
 
         $order = array_values(array_intersect($order, [...$sent, ...array_keys($rowTools)]));
@@ -1381,31 +1430,48 @@ class Grid implements Renderable, Responsable
         $urls = [];
 
         foreach ($rowTools as $key => $tool) {
+            $where = "列表「{$this->title}」的列操作「{$key}」對 id 為 {$model->getKey()} 的列";
+
             try {
                 $url = $tool->rowUrlFor($model);
-
-                if ($url === null) {
-                    continue;
-                }
-
-                try {
-                    $urls[$key] = $tool->checkRowUrl($url);
-                } catch (InvalidArgumentException $e) {
-                    throw new InvalidArgumentException("列表「{$this->title}」的列操作「{$key}」對 id 為 {$model->getKey()} 的列：{$e->getMessage()}", previous: $e);
-                }
             } catch (Throwable $e) {
-                if (app()->environment('local')) {
-                    throw $e;
-                }
+                // In local, wrapped so the message names the grid, the tool and the row.
+                $this->refuseRowToolUrl($key, $e, fn () => new RuntimeException("{$where}：網址的 Closure 丟出了例外（".$e::class."）：{$e->getMessage()}", previous: $e));
 
-                if (! isset($this->reportedRowTools[$key])) {
-                    $this->reportedRowTools[$key] = true;
-                    report($e);
-                }
+                continue;
+            }
+
+            if ($url === null) {
+                continue;
+            }
+
+            try {
+                $urls[$key] = $tool->checkRowUrl($url);
+            } catch (InvalidArgumentException $e) {
+                $wrapped = new InvalidArgumentException("{$where}：{$e->getMessage()}", previous: $e);
+                $this->refuseRowToolUrl($key, $wrapped, fn () => $wrapped);
             }
         }
 
         return $urls;
+    }
+
+    /**
+     * A row tool URL that could not be had: in local, throws $local(); elsewhere report()s $e once
+     * per tool key and grid (i.e. per request), and the caller leaves the tool off the row.
+     *
+     * @param  Closure(): Throwable  $local
+     */
+    protected function refuseRowToolUrl(string $key, Throwable $e, Closure $local): void
+    {
+        if (app()->environment('local')) {
+            throw $local();
+        }
+
+        if (! isset($this->reportedRowTools[$key])) {
+            $this->reportedRowTools[$key] = true;
+            report($e);
+        }
     }
 
     /**
