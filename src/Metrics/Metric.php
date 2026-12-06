@@ -186,21 +186,19 @@ abstract class Metric implements PageNode
     }
 
     /**
-     * Whether a range switch asks for one of $values. No `metric[<key>]` at all asks for the default
-     * (the client leaves the default out of the URL); anything else that is not one of the options
-     * (`?metric=7`, `metric[<key>][]=…`, an unknown value) is refused, unlike on a page load.
+     * Whether a range switch asks for one of $values. Only a non-empty string `metric[<key>]` that
+     * is not an option is refused (422); anything else (none, `?metric=7`, `metric[<key>][]=…`, an
+     * empty value) asks for the default, as on a page load and as the client reads the URL: it
+     * builds the switch URL from the current one, so such leftovers ride along.
      *
      * @param  list<string>  $values
      */
     private function switchAsksOffered(PageContext $context, string $key, array $values): bool
     {
         $query = $context->request()->query('metric');
-        if ($query === null || (is_array($query) && ! array_key_exists($key, $query))) {
-            return true;
-        }
-        $asked = is_array($query) ? $query[$key] : null;
+        $asked = is_array($query) ? ($query[$key] ?? null) : null;
 
-        return is_string($asked) && in_array($asked, $values, true);
+        return ! is_string($asked) || $asked === '' || in_array($asked, $values, true);
     }
 
     /** @return list<array{value: string, label: string}> */

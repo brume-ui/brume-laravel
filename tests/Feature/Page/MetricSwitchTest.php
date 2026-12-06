@@ -159,7 +159,16 @@ it('answers a range that is not among the options with a JSON 422', function (st
         ->assertJsonStructure(['message']);
 
     expect($this->calls->getArrayCopy())->toBe([]);
-})->with(['metric[revenue]=999', 'metric[revenue][]=30', 'metric[revenue]=', 'metric=7']);
+})->with(['metric[revenue]=999']);
+
+it('answers the default range for a malformed metric query the page URL may carry', function (string $query) {
+    $this->get('/admin/report?'.$query, switchHeaders('revenue'))
+        ->assertOk()
+        ->assertJsonPath('node.range', '7')
+        ->assertJsonPath('node.props.value', 700);
+
+    expect($this->calls->getArrayCopy())->toBe(['revenue' => ['7']]);
+})->with(['metric=7', 'metric[revenue][]=30', 'metric[revenue]=', 'metric[other]=30']);
 
 it('answers a closure that throws with a 500, reports it and leaks no detail', function () {
     Exceptions::fake();
