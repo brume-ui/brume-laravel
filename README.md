@@ -908,7 +908,8 @@ search, filters, sort and page. The Grid's own visits (paging, sorting, filterin
 last one) keep `metric[...]` too. A hand-edited value (an unknown key or range, `?metric=7`, `metric[key][]=…`) is
 ignored: the card shows its default range, the page never fails. After a switch, a full page reload may add one history
 entry (the browser or Inertia re-encodes the brackets in the query); Back to an entry whose address names a range
-switches the card to it, so the card always shows the range its URL says.
+asks for the card at that range, like a switch. If that request fails, the card keeps the range it has and shows the
+error toast, and the address still names the other range until the next switch.
 
 The switch itself is `GET <page URL>?metric[<key>]=<range>` with the header `X-Brume-Metric: <key>`; `Page::toResponse()`
 answers `{ schemaVersion, node }` with the card's node at that range. A key the page does not have, or a card without
