@@ -5,6 +5,7 @@ return [
     'orders' => 'Orders',
     'grid_showcase' => 'Grid showcase',
     'components' => 'Components',
+    'metrics' => 'Metrics',
     'catalog' => 'Catalog',
     'products' => 'Products',
     'product_categories' => 'Product categories',

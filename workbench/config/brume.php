@@ -31,6 +31,7 @@ return [
         ['title' => 'workbench::menu.grid_showcase', 'icon' => 'table-properties', 'url' => '/grid-showcase'],
         ['title' => 'workbench::menu.compositions', 'icon' => 'layers', 'url' => '/compositions'],
         ['title' => 'workbench::menu.components', 'icon' => 'blocks', 'url' => '/components'],
+        ['title' => 'workbench::menu.metrics', 'icon' => 'gauge', 'url' => '/metrics'],
         ['title' => 'workbench::menu.catalog', 'icon' => 'package', 'children' => [
             ['title' => 'workbench::menu.products', 'icon' => 'shopping-bag', 'url' => '/products'],
             ['title' => 'workbench::menu.product_categories', 'icon' => 'folder-tree', 'url' => '/product-categories'],

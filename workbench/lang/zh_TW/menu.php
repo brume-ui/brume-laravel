@@ -5,6 +5,7 @@ return [
     'orders' => '訂單',
     'grid_showcase' => 'Grid 示範',
     'components' => '元件展示',
+    'metrics' => '指標卡',
     'catalog' => '商品管理',
     'products' => '商品',
     'product_categories' => '商品分類',

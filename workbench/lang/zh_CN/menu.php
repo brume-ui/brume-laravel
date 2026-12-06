@@ -5,6 +5,7 @@ return [
     'orders' => '订单',
     'grid_showcase' => 'Grid 示范',
     'components' => '组件展示',
+    'metrics' => '指标卡',
     'catalog' => '商品管理',
     'products' => '商品',
     'product_categories' => '商品分类',

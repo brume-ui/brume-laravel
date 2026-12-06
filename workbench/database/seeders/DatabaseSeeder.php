@@ -175,9 +175,10 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * One order every three days for the ~6 months before LAST_ORDER_AT, oldest first.
+     * One order every three days for the ~6 months before LAST_ORDER_AT, oldest first. Public for the e2e-only
+     * /admin/_demo/orders/reset route, which puts these orders back after other specs shipped, deleted and added some.
      */
-    private function seedOrders(): void
+    public function seedOrders(): void
     {
         // OrderFactory draws from this shared zh_TW Faker instance; seed it for stable data.
         app(Generator::class, ['locale' => 'zh_TW'])->seed(20261028);

@@ -15,6 +15,7 @@ use Workbench\App\Http\Controllers\CategoryEntryController;
 use Workbench\App\Http\Controllers\CompositionController;
 use Workbench\App\Http\Controllers\GridShowcaseController;
 use Workbench\App\Http\Controllers\HomeBannerController;
+use Workbench\App\Http\Controllers\MetricsShowcaseController;
 use Workbench\App\Http\Controllers\NavMenuController;
 use Workbench\App\Http\Controllers\OrderController;
 use Workbench\App\Http\Controllers\OrderSummaryController;
@@ -26,8 +27,10 @@ use Workbench\App\Http\Controllers\ShowcaseStockController;
 use Workbench\App\Http\Controllers\StockImportController;
 use Workbench\App\Http\Controllers\WidgetGalleryController;
 use Workbench\App\Models\CatalogProduct;
+use Workbench\App\Models\Order;
 use Workbench\App\Models\ShowcaseItem;
 use Workbench\Database\Seeders\CatalogSeeder;
+use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
 
 Route::get('users', AdminUserController::class)->name('brume.users.index');
@@ -65,6 +68,9 @@ Route::get('fragments/fail/{kind}', [WidgetGalleryController::class, 'fail'])->w
 Route::get('components', fn () => Dashboard::make('元件展示')
     ->component('ComponentShowcase', ['dashboardUrl' => route('brume.home')]))
     ->name('brume.components');
+
+// 指標卡: every kind of metric card, six with a range switch, a card that fails on purpose and the orders Grid below.
+Route::brumePage('metrics', MetricsShowcaseController::class)->name('brume.metrics');
 
 // Workbench only: flashes the same toast every time, for the "identical flash twice" check.
 Route::get('_demo/toast', function () {
@@ -105,6 +111,15 @@ Route::post('_demo/list-tools/reset', function () {
 
     return response()->json(['ok' => true]);
 })->name('brume.demo.list-tools.reset');
+
+// Workbench only (e2e, not in the menu): puts the 60 seeded orders back exactly as a fresh seed writes them (other specs
+// ship, delete and add orders), so the metrics e2e and its screenshots read the same figures on any day.
+Route::post('_demo/orders/reset', function () {
+    Order::query()->delete();
+    (new DatabaseSeeder)->seedOrders();
+
+    return response()->json(['ok' => true]);
+})->name('brume.demo.orders.reset');
 
 // Workbench only (e2e, not in the menu): the 商品 rich text columns. `reset` puts the seeded values
 // back on every DEMO product, `legacy` writes HTML straight into the database (as a

@@ -1,6 +1,4 @@
-import { ChartCard } from "./components/ChartCard";
 import { ComponentShowcase } from "./components/ComponentShowcase";
-import { KpiRow } from "./components/KpiRow";
 import { OrderStatus } from "./components/OrderStatus";
 
 /**
@@ -8,8 +6,6 @@ import { OrderStatus } from "./components/OrderStatus";
  * (see the README, "Register a custom component"). PHP references them by these names.
  */
 export const components = {
-  KpiRow,
-  ChartCard,
   ComponentShowcase,
   OrderStatus,
 };
