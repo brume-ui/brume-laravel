@@ -67,7 +67,7 @@ class Page implements Renderable, Responsable
 
     public function toSchema(Request $request): array
     {
-        $context = new PageContext($request);
+        $context = new PageContext($request, title: $this->title);
         $body = array_map(fn (PageNode $row) => $row->toNode($context), $this->rows);
         $context->finish();
 
@@ -82,7 +82,7 @@ class Page implements Renderable, Responsable
      */
     public function embeddedGrid(Request $request): ?Grid
     {
-        $context = new PageContext($request, capture: true);
+        $context = new PageContext($request, capture: true, title: $this->title);
         foreach ($this->rows as $row) {
             $row->toNode($context);
         }

@@ -10,8 +10,8 @@ use InvalidArgumentException;
 
 /**
  * State of one Page::toSchema() walk: where the walk is (row depth, modal, fragment) and what has
- * been seen so far (the one Grid, the forms, the tabs keys), so a declaration error is thrown at the
- * place it is made. Rows nest at most MAX_ROW_DEPTH deep.
+ * been seen so far (the one Grid, the forms, the tabs and metric keys), so a declaration error is
+ * thrown at the place it is made. Rows nest at most MAX_ROW_DEPTH deep.
  */
 final class PageContext
 {
@@ -36,13 +36,23 @@ final class PageContext
     /** @var array<string, true> */
     private array $tabsKeys = [];
 
+    /** @var array<string, true> */
+    private array $metricKeys = [];
+
     private ?Grid $embeddedGrid = null;
 
     /**
      * $capture: walk only to find the Grid (an endpoint request). The Grid is recorded without being
-     * serialised and forms are not serialised, so nothing but the Grid's own endpoint work is done.
+     * serialised, forms are not serialised and metric cards resolve no data, so nothing but the
+     * Grid's own endpoint work is done. $title: the page's, named by metric declaration errors.
      */
-    public function __construct(private readonly Request $request, private readonly bool $capture = false) {}
+    public function __construct(private readonly Request $request, private readonly bool $capture = false, private readonly ?string $title = null) {}
+
+    /** A capture walk: nodes are only found, not filled (no metric data is resolved). */
+    public function capturing(): bool
+    {
+        return $this->capture;
+    }
 
     /** The Grid met by the walk (in capture mode, or after a normal walk), or null. */
     public function embeddedGrid(): ?Grid
@@ -147,6 +157,40 @@ final class PageContext
             throw new InvalidArgumentException("Tabs 的 key「{$key}」在同一頁出現了兩次；網址 hash 用它分辨分頁組，每組要不同。");
         }
         $this->tabsKeys[$key] = true;
+    }
+
+    /**
+     * A metric card's key: /^[a-z0-9-]+$/ (it stands in the `metric[<key>]` query parameter) and
+     * once per page, Tabs and Cards included. A card with ranges may not sit in a modal or lazy
+     * fragment, whose URL is not the page's, so its range could not be switched or kept.
+     */
+    public function registerMetric(string $key, bool $ranged): void
+    {
+        if (preg_match('/^[a-z0-9-]+$/', $key) !== 1) {
+            throw $this->metricError($key, '的 key 只能用小寫英文字母、數字和連字號（它會出現在網址的 metric[<key>] 參數裡）。');
+        }
+        if (isset($this->metricKeys[$key])) {
+            throw $this->metricError($key, '的 key 在同一頁重複了（Tabs、Card 裡的也算），每張指標卡的 key 要不同。');
+        }
+        if ($ranged && $this->inFragment()) {
+            throw $this->metricError($key, '有切換區間，不能放在延遲載入的片段裡（那裡的網址不是頁面網址）；請拿掉 ranges()，或把卡片放在頁面本身。');
+        }
+        if ($ranged && $this->inModal()) {
+            throw $this->metricError($key, '有切換區間，不能放在 Modal 裡；請拿掉 ranges()，或把卡片放在頁面本身。');
+        }
+        $this->metricKeys[$key] = true;
+    }
+
+    /** A declaration error of the metric card $key, naming where it stands: "<page>的指標卡「<key>」<problem>". */
+    public function metricError(?string $key, string $problem): InvalidArgumentException
+    {
+        $where = match (true) {
+            $this->title !== null => "頁面「{$this->title}」",
+            $this->inFragment() => '延遲載入片段裡',
+            default => '這個頁面',
+        };
+
+        return new InvalidArgumentException("{$where}的指標卡".($key !== null ? "「{$key}」" : '').$problem);
     }
 
     /** One child of a row column, card or content tab, as its schema node. */
