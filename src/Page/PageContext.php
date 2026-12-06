@@ -41,17 +41,53 @@ final class PageContext
 
     private ?Grid $embeddedGrid = null;
 
+    /** @var array{ranged: bool, offered: bool, fill: Closure(): array<string, mixed>}|null */
+    private ?array $metric = null;
+
     /**
-     * $capture: walk only to find the Grid (an endpoint request). The Grid is recorded without being
-     * serialised, forms are not serialised and metric cards resolve no data, so nothing but the
-     * Grid's own endpoint work is done. $title: the page's, named by metric declaration errors.
+     * $capture: walk only to find the Grid (an endpoint request) or the metric card $metricTarget
+     * (a range switch). The Grid is recorded without being serialised, forms are not serialised and
+     * metric cards resolve no data, so nothing but the endpoint's or the one card's own work is done.
+     * $title: the page's, named by metric declaration errors.
      */
-    public function __construct(private readonly Request $request, private readonly bool $capture = false, private readonly ?string $title = null) {}
+    public function __construct(
+        private readonly Request $request,
+        private readonly bool $capture = false,
+        private readonly ?string $title = null,
+        private readonly ?string $metricTarget = null,
+    ) {}
 
     /** A capture walk: nodes are only found, not filled (no metric data is resolved). */
     public function capturing(): bool
     {
         return $this->capture;
+    }
+
+    /** The key of the metric card a range-switch capture walk looks for, or null. */
+    public function metricTarget(): ?string
+    {
+        return $this->metricTarget;
+    }
+
+    /**
+     * The card named by metricTarget(), met by a capture walk: whether it has ranges, whether the
+     * request asks for one of them, and its node filled with data, deferred until called.
+     *
+     * @param  Closure(): array<string, mixed>  $fill
+     */
+    public function captureMetric(bool $ranged, bool $offered, Closure $fill): void
+    {
+        $this->metric = ['ranged' => $ranged, 'offered' => $offered, 'fill' => $fill];
+    }
+
+    /**
+     * What captureMetric() recorded, or null when the walk met no card with that key.
+     *
+     * @return array{ranged: bool, offered: bool, fill: Closure(): array<string, mixed>}|null
+     */
+    public function capturedMetric(): ?array
+    {
+        return $this->metric;
     }
 
     /** The Grid met by the walk (in capture mode, or after a normal walk), or null. */

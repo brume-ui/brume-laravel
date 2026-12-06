@@ -21,6 +21,9 @@ use UnexpectedValueException;
  */
 abstract class Metric implements PageNode
 {
+    /** Request header of a range switch, naming the card; Page::toResponse() answers it. */
+    public const HEADER = 'X-Brume-Metric';
+
     /** Unique within the page; /^[a-z0-9-]+$/, as it stands in the `metric[<key>]` query parameter. */
     protected string $key;
 
@@ -145,13 +148,20 @@ abstract class Metric implements PageNode
             + ($this->hint !== null ? ['hint' => $this->hint] : [])
             + ($ranged ? ['ranges' => $options, 'range' => $range, 'defaultRange' => $this->defaultRange] : []);
         if ($context->capturing()) {
+            if ($key === $context->metricTarget()) {
+                // A range switch: hand over the filling, deferred, so only this card's data runs.
+                $context->captureMetric(
+                    ranged: $ranged,
+                    offered: $ranged && $this->switchAsksOffered($context, $key, array_column($options, 'value')),
+                    fill: fn (): array => $node + ['props' => $this->resolvedProps($range)],
+                );
+            }
+
             return $node;
         }
 
         try {
-            $props = $this->props($this->resolve($range));
-            // The page is JSON: anything that cannot be encoded fails this card, not the page.
-            json_encode($props, JSON_THROW_ON_ERROR);
+            $props = $this->resolvedProps($range);
         } catch (Throwable $e) {
             report($e);
 
@@ -159,6 +169,38 @@ abstract class Metric implements PageNode
         }
 
         return $node + ['props' => $props];
+    }
+
+    /**
+     * The node's `props` for $range; throws when the data fails or has the wrong shape.
+     *
+     * @return array<string, mixed>
+     */
+    private function resolvedProps(?string $range): array
+    {
+        $props = $this->props($this->resolve($range));
+        // The page is JSON: anything that cannot be encoded fails this card, not the page.
+        json_encode($props, JSON_THROW_ON_ERROR);
+
+        return $props;
+    }
+
+    /**
+     * Whether a range switch asks for one of $values. No `metric[<key>]` at all asks for the default
+     * (the client leaves the default out of the URL); anything else that is not one of the options
+     * (`?metric=7`, `metric[<key>][]=…`, an unknown value) is refused, unlike on a page load.
+     *
+     * @param  list<string>  $values
+     */
+    private function switchAsksOffered(PageContext $context, string $key, array $values): bool
+    {
+        $query = $context->request()->query('metric');
+        if ($query === null || (is_array($query) && ! array_key_exists($key, $query))) {
+            return true;
+        }
+        $asked = is_array($query) ? $query[$key] : null;
+
+        return is_string($asked) && in_array($asked, $values, true);
     }
 
     /** @return list<array{value: string, label: string}> */

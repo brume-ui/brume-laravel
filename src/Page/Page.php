@@ -2,15 +2,19 @@
 
 namespace Brume\Page;
 
+use Brume\BrumeManager;
 use Brume\Contracts\Renderable;
 use Brume\Facades\Brume;
 use Brume\Form\Form;
 use Brume\Grid\Grid;
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Http\ErrorResponse;
+use Brume\Metrics\Metric;
 use Closure;
 use Illuminate\Contracts\Support\Responsable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Throwable;
 
 /**
  * A page laid out freely in rows and columns: any number of widgets and forms and at most one Grid.
@@ -82,26 +86,62 @@ class Page implements Renderable, Responsable
      */
     public function embeddedGrid(Request $request): ?Grid
     {
-        $context = new PageContext($request, capture: true, title: $this->title);
-        foreach ($this->rows as $row) {
-            $row->toNode($context);
-        }
-
-        return $context->embeddedGrid();
+        return $this->capture($request)->embeddedGrid();
     }
 
     /**
-     * The page, or, on a Route::brumePage `_brume` endpoint (which runs the page action too), the
-     * embedded Grid's answer to it; a page without a Grid answers those with a 404.
+     * The page; on a Route::brumePage `_brume` endpoint (which runs the page action too), the
+     * embedded Grid's answer to it (a page without a Grid answers those with a 404); on a range
+     * switch (`X-Brume-Metric: <key>`), that one metric card. Every answer varies on the header.
      */
     public function toResponse($request)
     {
         if (GridRouteRegistrar::isEndpointRequest($request)) {
             $grid = $this->embeddedGrid($request);
+            $response = $grid !== null ? $grid->toResponse($request) : ErrorResponse::make(__('brume::error.not_found.message'), 404);
+        } elseif ($request->hasHeader(Metric::HEADER)) {
+            $response = $this->metricResponse($request, (string) $request->header(Metric::HEADER));
+        } else {
+            $response = Brume::render($this)->toResponse($request);
+        }
+        $response->setVary(Metric::HEADER, false);
 
-            return $grid !== null ? $grid->toResponse($request) : ErrorResponse::make(__('brume::error.not_found.message'), 404);
+        return $response;
+    }
+
+    /**
+     * A range switch: `{ schemaVersion, node }` with only card $key's data resolved, at the range
+     * `metric[<key>]` asks (none: the default). 404 for no such card or one without ranges, 422 for
+     * a range it does not offer, 500 (reported, no detail) when its data fails.
+     */
+    protected function metricResponse(Request $request, string $key): JsonResponse
+    {
+        $metric = $this->capture($request, $key)->capturedMetric();
+        if ($metric === null || ! $metric['ranged']) {
+            return ErrorResponse::make(__('brume::error.not_found.message'), 404);
+        }
+        if (! $metric['offered']) {
+            return ErrorResponse::make(__('brume::metric.invalid_range'), 422);
+        }
+        try {
+            $node = ($metric['fill'])();
+        } catch (Throwable $e) {
+            report($e);
+
+            return ErrorResponse::make(__('brume::metric.failed'), 500);
         }
 
-        return Brume::render($this)->toResponse($request);
+        return new JsonResponse(['schemaVersion' => BrumeManager::SCHEMA_VERSION, 'node' => $node]);
+    }
+
+    /** A capture walk of the whole page (declaration checks included), looking for $metric if given. */
+    private function capture(Request $request, ?string $metric = null): PageContext
+    {
+        $context = new PageContext($request, capture: true, title: $this->title, metricTarget: $metric);
+        foreach ($this->rows as $row) {
+            $row->toNode($context);
+        }
+
+        return $context;
     }
 }

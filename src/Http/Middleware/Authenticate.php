@@ -4,6 +4,7 @@ namespace Brume\Http\Middleware;
 
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Http\ErrorResponse;
+use Brume\Metrics\Metric;
 use Brume\Resource\ResourceRouteRegistrar;
 use Closure;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Requires a user on the brume guard (not the project's default guard). Pages redirect to the
- * login; JSON requests get a 401.
+ * login; JSON requests (and form / metric range requests by their header) get a 401.
  */
 class Authenticate
 {
@@ -25,8 +26,9 @@ class Authenticate
         $guard = config('brume.auth.guard');
 
         if (! Auth::guard($guard)->check()) {
-            // A JSON call (the grid's `_brume` endpoints) gets a 401 ErrorResponse, not a login page.
-            if ($request->hasHeader('X-Brume-Form') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+            // A JSON call (the grid's `_brume` endpoints, a form or metric range request) gets a 401
+            // ErrorResponse, not a login page.
+            if ($request->hasHeader('X-Brume-Form') || $request->hasHeader(Metric::HEADER) || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
                 return $this->vary($request, ErrorResponse::make(__('brume::auth.unauthenticated'), 401));
             }
 
@@ -48,6 +50,9 @@ class Authenticate
     {
         if ($request->hasHeader('X-Brume-Form') || $request->route()?->getAction(ResourceRouteRegistrar::ACTION_KEY) !== null) {
             $response->setVary('X-Brume-Form', false);
+        }
+        if ($request->hasHeader(Metric::HEADER)) {
+            $response->setVary(Metric::HEADER, false);
         }
 
         return $response;
