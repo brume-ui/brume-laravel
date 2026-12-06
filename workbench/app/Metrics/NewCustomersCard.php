@@ -3,7 +3,7 @@
 namespace Workbench\App\Metrics;
 
 use Brume\Metrics\StatCard;
-use Workbench\App\Http\Controllers\MetricsShowcaseController;
+use Carbon\CarbonImmutable;
 use Workbench\App\Models\Order;
 
 /**
@@ -17,7 +17,7 @@ class NewCustomersCard extends StatCard
 
     protected string $title = '新客戶';
 
-    protected array $ranges = MetricsShowcaseController::RANGES;
+    protected array $ranges = DemoRanges::RANGES;
 
     protected ?string $defaultRange = '7';
 
@@ -25,11 +25,15 @@ class NewCustomersCard extends StatCard
 
     protected function resolve(?string $range): mixed
     {
-        [$from, $to] = MetricsShowcaseController::window($range);
-        $firstOrders = Order::query()->selectRaw('customer, min(created_at) as first_at')->groupBy('customer')->pluck('first_at');
-        $count = fn ($start, $end) => $firstOrders->filter(fn (string $at) => $at > $start && $at <= $end)->count();
-        $current = $count($from->toDateTimeString(), $to->toDateTimeString());
-        $previous = $count($from->subDays((int) $range)->toDateTimeString(), $from->toDateTimeString());
+        $firstOrders = Order::query()->selectRaw('customer, min(created_at) as first_at')->groupBy('customer')->pluck('first_at')
+            ->map(fn (string $at) => CarbonImmutable::parse($at));
+        $count = function (int $before) use ($firstOrders, $range): int {
+            [$from, $until] = DemoRanges::window($range, $before);
+
+            return $firstOrders->filter(fn (CarbonImmutable $at) => $at->gte($from) && $at->lt($until))->count();
+        };
+        $current = $count(0);
+        $previous = $count(1);
 
         return StatCard::values(value: $current, delta: $previous > 0 ? $current / $previous - 1 : null);
     }

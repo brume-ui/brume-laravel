@@ -152,13 +152,32 @@ it('shows every kind on 指標卡, six ranged cards whose figures differ by rang
     }
 });
 
+it('makes 營收走勢 add up to 營收 at every range: whole days, the first day included', function () {
+    (new DatabaseSeeder)->seedOrders();
+    // Either side of the 近 30 天 boundary (the newest order is on 2026-10-27): the first counts, the second does not.
+    Order::factory()->create(['status' => 'paid', 'amount' => 1000, 'created_at' => '2026-09-28 00:00:00']);
+    Order::factory()->create(['status' => 'paid', 'amount' => 7, 'created_at' => '2026-09-27 23:59:59']);
+
+    foreach (['7' => 7, '30' => 30, '365' => 13] as $range => $points) {
+        $cards = metricsByKey(customPage($this, "/admin/metrics?metric[revenue]={$range}&metric[revenue-trend]={$range}"));
+        $trend = $cards['revenue-trend']['props']['data'];
+
+        expect($trend)->toHaveCount($points)
+            ->and(array_sum(array_column($trend, 'revenue')))->toBe($cards['revenue']['props']['value'], "range {$range}");
+    }
+    $daily = metricsByKey(customPage($this, '/admin/metrics?metric[revenue-trend]=30'))['revenue-trend']['props']['data'];
+    expect($daily[0])->toBe(['date' => '2026-09-28', 'revenue' => 1000])
+        ->and(end($daily)['date'])->toBe('2026-10-27');
+});
+
 it('switches one 指標卡 card through the page URL, the Grid and the other cards untouched', function () {
     (new DatabaseSeeder)->seedOrders();
 
     $answer = $this->getJson('/admin/metrics?metric[orders]=30', ['X-Brume-Metric' => 'orders'])->assertOk()->json();
 
+    // 近 30 天 = 2026-09-28 to 10-27, whole days: ten orders (one every three days).
     expect($answer['node'])->toMatchArray(['type' => 'metric', 'key' => 'orders', 'range' => '30'])
-        ->and($answer['node']['props']['value'])->toBe(11)
+        ->and($answer['node']['props']['value'])->toBe(10)
         ->and($answer['node']['props']['trend'])->toHaveCount(10);
     $this->getJson('/admin/metrics?metric[order-status]=30', ['X-Brume-Metric' => 'order-status'])->assertOk()->assertJsonPath('node.range', '30');
     $this->getJson('/admin/metrics', ['X-Brume-Metric' => 'refund-rate'])->assertNotFound();

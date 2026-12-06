@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use RuntimeException;
+use Workbench\App\Metrics\DemoRanges;
 use Workbench\App\Metrics\NewCustomersCard;
 use Workbench\App\Models\Order;
 
@@ -22,13 +23,12 @@ use Workbench\App\Models\Order;
  * 指標卡 (Route::brumePage('metrics')): every kind of metric card over the seeded 訂單, six of them with a 統計區間
  * switch (近 7 天 / 近 30 天 / 近一年; two of those in the tabs of a Tabs widget, 訂單狀態 in the second), a class-based card
  * (NewCustomersCard), RadialCards with one and three rings, a card whose data closure throws (錯誤示範) and the orders
- * Grid below. Ranges count back from the newest order, not from today, so the seeded demo never goes stale. Every
- * query sits inside a card's data closure: a range switch runs only that card's.
+ * Grid below. Ranges are whole days counted back from the newest order's day (DemoRanges). Every query sits inside a
+ * card's data closure: a range switch runs only that card's.
  */
 class MetricsShowcaseController
 {
-    /** @var array<string, string> range value (days) => label */
-    public const RANGES = ['7' => '近 7 天', '30' => '近 30 天', '365' => '近一年'];
+    private const RANGES = DemoRanges::RANGES;
 
     private const TWD = ['style' => 'currency', 'currency' => 'TWD', 'maximumFractionDigits' => 0];
 
@@ -87,31 +87,12 @@ class MetricsShowcaseController
             ->row(fn (Row $row) => $row->column(12, $this->grid()));
     }
 
-    /**
-     * [from, to] of a range: the $range days up to the newest order (to), from excluded.
-     *
-     * @return array{CarbonImmutable, CarbonImmutable}
-     */
-    public static function window(?string $range): array
-    {
-        $to = self::newest();
-
-        return [$to->subDays((int) $range), $to];
-    }
-
-    /** When the newest order was placed: where every range ends. */
-    private static function newest(): CarbonImmutable
-    {
-        return CarbonImmutable::parse(Order::query()->max('created_at') ?? 'now');
-    }
-
     /** The orders of $range, or of the $before-th range before it (1 = the range just before). */
     private function ordersIn(?string $range, int $before = 0): Builder
     {
-        [$from, $to] = self::window($range);
-        $days = (int) $range * $before;
+        [$from, $until] = DemoRanges::window($range, $before);
 
-        return Order::query()->where('created_at', '>', $from->subDays($days))->where('created_at', '<=', $to->subDays($days));
+        return Order::query()->where('created_at', '>=', $from)->where('created_at', '<', $until);
     }
 
     /** @return array{value: int, delta?: float, trend: list<int>} */
@@ -135,24 +116,31 @@ class MetricsShowcaseController
      */
     private function buckets(?string $range, callable $measure): array
     {
-        [$from, $to] = self::window($range);
+        [$from, $until] = DemoRanges::window($range);
         $slices = ['7' => 7, '30' => 10, '365' => 12][$range] ?? 7;
-        $seconds = intdiv((int) $from->diffInSeconds($to, true), $slices);
+        $seconds = intdiv((int) $from->diffInSeconds($until, true), $slices);
 
         return array_map(fn (int $i) => $measure(Order::query()
-            ->where('created_at', '>', $from->addSeconds($seconds * $i))
-            ->where('created_at', '<=', $i === $slices - 1 ? $to : $from->addSeconds($seconds * ($i + 1)))), range(0, $slices - 1));
+            ->where('created_at', '>=', $from->addSeconds($seconds * $i))
+            ->where('created_at', '<', $i === $slices - 1 ? $until : $from->addSeconds($seconds * ($i + 1)))), range(0, $slices - 1));
     }
 
-    /** @return list<array{date: string, revenue: int}> daily for 7 and 30 days, monthly for a year */
+    /**
+     * Daily for 7 and 30 days, monthly for a year: one point per day (or month) the window touches, so the points add
+     * up to what the stat cards count (a year's first month is a partial one).
+     *
+     * @return list<array{date: string, revenue: int}>
+     */
     private function revenueTrend(?string $range): array
     {
-        [$from, $to] = self::window($range);
+        [$from, $until] = DemoRanges::window($range);
         $paid = $this->ordersIn($range)->where('status', '!=', 'cancelled')->get(['amount', 'created_at']);
         $monthly = $range === '365';
-        $points = $monthly
-            ? array_map(fn (int $i) => $to->startOfMonth()->subMonths(11 - $i), range(0, 11))
-            : array_map(fn (int $i) => $to->startOfDay()->subDays((int) $range - 1 - $i), range(0, (int) $range - 1));
+        $points = [];
+        $last = $until->subDay();
+        for ($point = $monthly ? $from->startOfMonth() : $from; $point->lte($last); $point = $monthly ? $point->addMonth() : $point->addDay()) {
+            $points[] = $point;
+        }
 
         return array_map(fn (CarbonImmutable $point) => [
             'date' => $point->toDateString(),
@@ -165,7 +153,7 @@ class MetricsShowcaseController
     /** Revenue of the newest order's month. */
     private function monthRevenue(): int
     {
-        $to = self::newest();
+        $to = DemoRanges::newest();
 
         return (int) Order::query()->where('status', '!=', 'cancelled')
             ->where('created_at', '>=', $to->startOfMonth())->where('created_at', '<=', $to)->sum('amount');

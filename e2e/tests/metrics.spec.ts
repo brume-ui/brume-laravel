@@ -182,7 +182,8 @@ test('指標卡 draws every kind; the failing card shows 資料載入失敗 alon
   for (const ring of ['已付款', '已出貨', '已完成']) await expect(card(page, '訂單進度')).toContainText(ring);
 
   const broken = card(page, '退款率（錯誤示範）');
-  await expect(broken.getByRole('alert')).toHaveText('資料載入失敗');
+  // A polite status from @brume-ui 0.1.0-alpha.40 on (an alert before): match the text, not the role.
+  await expect(broken.locator('[data-metric-body] p')).toHaveText('資料載入失敗');
   await expect(selector(broken)).toHaveCount(0);
   await expect(page.getByText('資料載入失敗')).toHaveCount(1);
   // No exception text reaches the page, even with display_errors on.
@@ -190,7 +191,7 @@ test('指標卡 draws every kind; the failing card shows 資料載入失敗 alon
 
   // The rest works: a switch and the Grid.
   await choose(page, card(page, '訂單數'), '近 30 天');
-  await expect(card(page, '訂單數')).toContainText('11');
+  await expect(card(page, '訂單數')).toContainText('10');
   await expect(gridRows(page)).toHaveCount(5);
 });
 
@@ -301,7 +302,7 @@ test.describe('switching', () => {
       // Still usable once the server answers again.
       await page.unroute(ours, handler);
       await choose(page, orders, '近 30 天');
-      await expect(orders.locator('[data-stat-card]')).toContainText('11');
+      await expect(orders.locator('[data-stat-card]')).toContainText('10');
       expect(param(page, 'metric[orders]')).toBe('30');
       expect(param(page, 'metric[revenue]')).toBe('365');
     });
@@ -318,7 +319,7 @@ test.describe('switching', () => {
     const asked = switches(page);
     await choose(page, status, '近 30 天');
     await expect(selector(status)).toHaveText('近 30 天');
-    await expect(status.getByRole('figure', { name: '訂單狀態' })).toContainText('11');
+    await expect(status.getByRole('figure', { name: '訂單狀態' })).toContainText('10');
     expect(asked).toEqual([`order-status ${METRICS}?metric[order-status]=30`]);
     expect(param(page, 'metric[order-status]')).toBe('30');
     expect(hash(page)).toBe('#breakdown=status');
@@ -351,7 +352,7 @@ test.describe('with the embedded Grid', () => {
     const toPage = pageRequests(page);
     const rows = await gridRows(page).allTextContents();
     await choose(page, card(page, '訂單數'), '近 30 天');
-    await expect(card(page, '訂單數').locator('[data-stat-card]')).toContainText('11');
+    await expect(card(page, '訂單數').locator('[data-stat-card]')).toContainText('10');
     expect(toPage).toHaveLength(1);
     expect(param(page, 'filter[status]')).toBe('paid');
     expect(param(page, 'page')).toBe('2');
