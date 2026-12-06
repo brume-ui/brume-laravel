@@ -22,5 +22,8 @@
         <env name="APP_ENV" value="testing"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
+        <!-- `testbench serve` (e2e/serve.sh) copies workbench/.env, APP_LOCALE=zh_TW, into the testbench skeleton and
+             may leave it there; the suite runs in the default locale whatever that file says. -->
+        <env name="APP_LOCALE" value="en" force="true"/>
     </php>
 </phpunit>
