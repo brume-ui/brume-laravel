@@ -14,6 +14,7 @@ use Closure;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use LogicException;
 use Throwable;
 
 /**
@@ -112,11 +113,20 @@ class Page implements Renderable, Responsable
     /**
      * A range switch: `{ schemaVersion, node }` with only card $key's data resolved, at the range
      * `metric[<key>]` asks (none: the default). 404 for no such card or one without ranges, 422 for
-     * a range it does not offer, 500 (reported, no detail) when its data fails.
+     * a range it does not offer, 500 (reported, no detail) when its data fails or the page's
+     * declaration is wrong.
      */
     protected function metricResponse(Request $request, string $key): JsonResponse
     {
-        $metric = $this->capture($request, $key)->capturedMetric();
+        try {
+            $metric = $this->capture($request, $key)->capturedMetric();
+        } catch (LogicException $e) {
+            // A declaration error (a key used twice, say). The page itself throws it on a full load;
+            // a switch answers it as JSON, like a failing card, so the client reverts with a toast.
+            report($e);
+
+            return ErrorResponse::make(__('brume::metric.failed'), 500);
+        }
         if ($metric === null || ! $metric['ranged']) {
             return ErrorResponse::make(__('brume::error.not_found.message'), 404);
         }

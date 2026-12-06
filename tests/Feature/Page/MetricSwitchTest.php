@@ -84,9 +84,18 @@ beforeEach(function () {
         Route::get('boom', fn () => Page::make('報表')->body(StatCard::make('revenue', '營收')
             ->ranges(['7' => '7', '30' => '30'], '7')
             ->data(fn (?string $range) => throw new RuntimeException('secret detail'))));
-        Route::get('bad-shape', fn () => Page::make('報表')->body(StatCard::make('revenue', '營收')
+        Route::get('bad-shape/{shape}', fn (string $shape) => Page::make('報表')->body(StatCard::make('revenue', '營收')
             ->ranges(['7' => '7', '30' => '30'], '7')
-            ->data(fn (?string $range) => ['value' => NAN])));
+            ->data(fn (?string $range) => match ($shape) {
+                'nan' => ['value' => NAN],
+                'inf' => ['value' => INF],
+                'string' => ['value' => 'many'],
+                'missing' => ['trend' => [1, 2]],
+            })));
+        // The same key in two Tabs: a declaration error the switch's capture walk runs into.
+        Route::get('duplicate', fn () => Page::make('報表')->body(Tabs::make('tabs')
+            ->tab('first', '一', countedCard('revenue', $calls))
+            ->tab('second', '二', countedCard('revenue', $calls))));
         Route::get('guarded', fn () => switchPage($calls))->middleware('can:see-report');
     });
 });
@@ -180,12 +189,31 @@ it('answers a closure that throws with a 500, reports it and leaks no detail', f
     Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'secret detail');
 });
 
-it('answers data of the wrong shape with a 500 and reports it', function () {
+it('answers data of the wrong shape with a 500 and reports it once', function (string $shape) {
     Exceptions::fake();
 
-    $this->get('/admin/bad-shape?metric[revenue]=30', switchHeaders('revenue'))->assertStatus(500);
+    $response = $this->get("/admin/bad-shape/{$shape}?metric[revenue]=30", switchHeaders('revenue'))->assertStatus(500);
 
+    expect($response->json('message'))->toBe(__('brume::metric.failed'))
+        ->and($response->headers->get('Vary'))->toContain('X-Brume-Metric');
     Exceptions::assertReportedCount(1);
+})->with(['nan', 'inf', 'string', 'missing']);
+
+it('answers a declaration error met on the switch side (a key in two Tabs) like a failed card: a JSON 500, reported', function () {
+    Exceptions::fake();
+    config(['app.debug' => true]);
+
+    $response = $this->get('/admin/duplicate?metric[revenue]=30', switchHeaders('revenue'))->assertStatus(500);
+
+    expect($response->json('message'))->toBe(__('brume::metric.failed'))
+        ->and($response->headers->get('Content-Type'))->toContain('application/json')
+        ->and($response->headers->get('Vary'))->toContain('X-Brume-Metric');
+    Exceptions::assertReportedCount(1);
+    Exceptions::assertReported(fn (InvalidArgumentException $e) => str_contains($e->getMessage(), '「revenue」')
+        && str_contains($e->getMessage(), '頁面「報表」'));
+    // The page itself still fails loudly for its developer.
+    $this->withoutExceptionHandling();
+    expect(fn () => $this->get('/admin/duplicate'))->toThrow(InvalidArgumentException::class, '「revenue」');
 });
 
 it('answers an expired session like a form XHR: a JSON 401', function () {
