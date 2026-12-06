@@ -495,7 +495,7 @@ group 「自訂頁面」: `WidgetGalleryController` (every widget in each state)
 `OrderSummaryController` (tabs, a Grid in a tab whose toolbar has a dropdown with an action, a dialog form, a paged dialog
 table and a lazy modal).
 The workbench home is a `Page` too (`DashboardController`: an Alert while a showcase item is sold
-out, then the `KpiRow` and `ChartCard` components).
+out, then built-in metric cards, see [指標卡](#指標卡-metric-cards)).
 
 ```php
 use Brume\Page\Page;
@@ -814,6 +814,159 @@ content per row); batch actions are actions only (they can still take a `form()`
 `header()` / `footer()` area on a Grid (put the Grid in a `Page` with widgets around it); no `setActionClass()`
 (row actions are the ⋯ menu plus `exposed()`).
 
+## 指標卡 (metric cards)
+
+A `Page` can hold statistic cards: a figure (`StatCard`) or a chart (`LineCard`, `BarCard`, `DonutCard`, `RadialCard`),
+each with an optional range switch (「統計區間」, e.g. 近 7 天 / 近 30 天 / 近一年). Switching a range asks the page's own URL
+for that one card; the other cards, the Grid and the forms on the page stay as they are. The workbench demos: the home
+page (`DashboardController`: four `StatCard`s, `LineCard` 每週營收, `DonutCard` 訂單狀態 and `BarCard` 分類營收) and
+**指標卡** (`MetricsShowcaseController`: every kind, six ranged cards, two of them in the tabs of a `Tabs` (one in the second tab), a
+class-based card, `RadialCard`s with one and three rings, a card that fails on purpose and the orders Grid below).
+
+### Declaring a card
+
+```php
+use Brume\Metrics\{LineCard, StatCard};
+
+Route::brumePage('metrics', MetricsController::class)->name('brume.metrics');   // or Route::get without a Grid
+
+Page::make('報表')->row(fn (Row $row) => $row
+    ->column(3, StatCard::make('new-members', '新會員')
+        ->ranges(['7' => '近 7 天', '30' => '近 30 天', '365' => '近一年'], '7')
+        ->format(['style' => 'decimal'])
+        ->hint('第一次下單的客戶')
+        ->data(fn (?string $range) => StatCard::values(
+            value: Member::where('created_at', '>', now()->subDays((int) $range))->count(),
+            delta: 0.124,                 // vs the range before: 0.124 = +12.4%
+            trend: [3, 5, 4, 8],          // optional sparkline, oldest first
+        )))
+    ->column(9, LineCard::make('revenue', '營收')
+        ->ranges(['30' => '近 30 天', '365' => '近一年'], '30')
+        ->xKey('date')->xType('time')
+        ->series([['key' => 'revenue', 'label' => '營收']])
+        ->valueFormat(['style' => 'currency', 'currency' => 'TWD', 'maximumFractionDigits' => 0])
+        ->data(fn (?string $range) => Order::revenuePerDay((int) $range))));   // [['date' => '2026-10-01', 'revenue' => 1200], ...]
+```
+
+- **`make(string $key, string $title)`**: the key may use `a-z`, `0-9` and `-` only and is unique within the page (cards
+  in Tabs, Cards and nested Rows included). It is the name in the URL and the one a switch asks for.
+- **`ranges(array $options, string|int $default)`**: value => label, at least two, the default among the values. PHP
+  turns a key like `'7'` into the int `7`; Brume treats every range value as a string (`'7'`, `'30'`), in the schema, in
+  the URL and in what the closure receives. Labels are text, never HTML. Without `ranges()` the card has no selector.
+- **`data(Closure $resolve)`**: `fn (?string $range)` returns the card's data (`null` on a card without ranges). A card
+  without ranges may declare its figure instead: `StatCard::make('stock', '庫存')->value(1234)->delta(-0.05, '上月')->trend([...])`.
+- Settings (`format`, `valueFormat`, `series`, `height`, ...) are methods on the card and stay the same for every range;
+  only the data changes. `description()` and `hint()` (a footer line) work as on a `Card`.
+
+| Card | The closure returns | Settings |
+| --- | --- | --- |
+| `StatCard` | `StatCard::values(value, delta, trend)`, or `['value' => …, 'delta' => ['value' => …, 'period' => '上月', 'good' => 'up'\|'down'\|'none'], 'trend' => [...]]` | `format()` (Intl options of the figure) |
+| `LineCard` | rows: `[['date' => '2026-10-01', 'revenue' => 1200], ...]` | `xKey()`, `xType('time'\|'category')`, `series()`, `area()`, `curve()`, `includeZero()`, `xFormat()`, `valueFormat()`, `axisFormat()`, `height()`, `emptyMessage()` |
+| `BarCard` | rows: `[['category' => '服飾', 'revenue' => 33110], ...]` | `categoryKey()`, `series()`, `orientation('horizontal')`, `layout('stacked')`, `valueFormat()`, `axisFormat()`, `height()`, `emptyMessage()` |
+| `DonutCard` | slices: `[['label' => '已付款', 'value' => 12], ...]` (optional `key`, `color`) | `centerLabel()`, `maxSlices()`, `valueFormat()`, `size()`, `emptyMessage()` |
+| `RadialCard` | 1 to 4 rings: `[['label' => '達成率', 'value' => 72], ...]` (optional `max`, default 100); one ring shows its percentage in the middle | `valueFormat()`, `height()` |
+
+Numbers may be ints, floats or numeric strings (a database `SUM` often is one); `NAN`, `INF` and anything else are an
+error (see [Errors](#errors)). A `series` entry is `['key' => row key, 'label' => legend text]`, optionally
+`'color' => n` (palette slot, 1-based).
+
+### Class-based cards
+
+A card used on several pages can be a class: the key, the title and the ranges are properties, the data is
+`resolve()`. It behaves exactly like the closure form.
+
+```php
+use Brume\Metrics\StatCard;
+
+class NewMembers extends StatCard
+{
+    protected string $key = 'new-members';
+
+    protected string $title = '新會員';
+
+    protected array $ranges = ['7' => '近 7 天', '30' => '近 30 天'];
+
+    protected ?string $defaultRange = '7';      // ?string, as in the base class (a plain `string` is a PHP error)
+
+    protected function resolve(?string $range): mixed
+    {
+        return StatCard::values(value: Member::where('created_at', '>', now()->subDays((int) $range))->count());
+    }
+}
+
+$row->column(3, NewMembers::make());
+```
+
+The workbench's `Workbench\App\Metrics\NewCustomersCard` is one.
+
+### The URL
+
+The selected range is the query parameter `metric[<key>]=<range>`, e.g. `/admin/metrics?metric[new-members]=30`; the
+default range is left out. A switch replaces the address (no history entry: Back leaves the page) and keeps the other
+parameters and the hash, so a reload or a copied link shows the same ranges, and a Grid on the same page keeps its
+search, filters, sort and page. The Grid's own visits (paging, sorting, filtering, the redirect from a page past the
+last one) keep `metric[...]` too. A hand-edited value (an unknown key or range, `?metric=7`, `metric[key][]=…`) is
+ignored: the card shows its default range, the page never fails.
+
+The switch itself is `GET <page URL>?metric[<key>]=<range>` with the header `X-Brume-Metric: <key>`; `Page::toResponse()`
+answers `{ schemaVersion, node }` with the card's node at that range. A key the page does not have, or a card without
+ranges, answers 404; a range the card does not offer, 422; a closure that throws, 500 (reported). Page responses carry
+`Vary: X-Brume-Metric`. The route's middleware applies as for the page; a logged-out switch gets a JSON 401. On a failed
+switch (any of these, a timeout, a network error or an answer that is not the card) the card goes back to its previous
+range and data and a toast says what happened; the address is not touched. Only the last of several quick switches is
+shown. The selector is keyboard-operable and the card is `aria-busy` while it switches.
+
+### Put the queries inside the closure
+
+A switch runs the controller action to build the page, then calls **only the asked card's closure** (no other card,
+no Grid query, no form). Whatever the action computes outside the closures runs on every switch:
+
+```php
+// Every switch runs this query, whichever card was switched.
+$members = Member::count();
+StatCard::make('members', '會員')->value($members);
+
+// Only a switch of this card (and a page load) runs it.
+StatCard::make('members', '會員')->ranges($ranges, '30')->data(fn (?string $range) => StatCard::values(Member::since($range)->count()));
+```
+
+Other widgets on the page (a `Table`, an `Alert` whose text comes from a query) are built on every switch as well; when
+that is expensive and outside every card, skip it for a switch with `if (! request()->hasHeader(\Brume\Metrics\Metric::HEADER)) { ... }`.
+
+**Grid paging recomputes every card.** A Grid visit on the same page (paging, sorting, searching, filtering) reloads the
+whole page schema, so every card's closure runs again, each at the range the URL asks. Keep heavy cards and a busy Grid
+on separate pages, or cache what the closures compute.
+
+### Errors
+
+A closure that throws, or returns data of the wrong shape (a `StatCard` without `value`, a non-numeric string, `NAN` or
+`INF`, a row that is not an array, five rings), fails **only that card**: it shows 「資料載入失敗」 at its usual height,
+the rest of the page renders, and the exception goes to `report()`. No message reaches the page, even with `APP_DEBUG`
+on; read the log. A ranged card in the error state still has its selector, and a successful switch restores it. The
+指標卡 demo's 「退款率（錯誤示範）」 card throws on purpose.
+
+Declaration mistakes throw a `LogicException` naming the page title and the key: a key with other characters or used
+twice (two Tabs included), a default range that is not an option, a single option, a ranged card without a closure,
+a `LineCard` without `xKey()` or `series()`, a `BarCard` without `categoryKey()`.
+
+**Where cards may go.** Metric cards belong to a `Page`: its rows and columns, `Card`s and `Tabs` (a card in a tab that
+is not shown yet works once the tab opens, switching included). **A ranged card may not sit in a `Modal` (static
+`body()` or `lazy()`) or in lazy fragment content**, because a switch asks the page URL, not the fragment's; a card
+without ranges is fine there. Metric cards are not for Grid or Form pages, nor for a `Dashboard`.
+
+### Coming from Dcat
+
+| Dcat | Brume |
+| --- | --- |
+| `Dcat\Admin\Widgets\Metrics\Card` / `Line` | `StatCard` (figure, change, sparkline) or `LineCard` |
+| `Bar`, `Donut` | `BarCard`, `DonutCard` |
+| `RadialBar`, `Round`, `SingleRound` | `RadialCard` (one to four rings) |
+| `dropdown([...])` and `handle(Request $request)` reading `$request->get('option')` | `ranges([...], $default)` and `data(fn (?string $range) => ...)` |
+| a card subclass with `init()` and `handle()` | a class with `$key`, `$title`, `$ranges`, `$defaultRange` and `resolve()` |
+
+What is different: a card returns data, never HTML or chart options; the selected range is in the page URL; a switch
+calls the page route with a header instead of a separate metrics route; there is no per-card JavaScript.
+
 ## Not yet available
 
 These are planned for later sub-plans and phases:
@@ -843,9 +996,10 @@ serves it. After editing the workbench's `.tsx` files, run `composer build-front
 
 What's in it:
 
-- **儀表板**: brume-react's chart components (`StatCard`, `LineChart`, `DonutChart`,
-  `BarChart`) fed from the seeded orders: `DashboardController` computes the figures and passes
-  them as props to the registered `KpiRow` and `ChartCard` components (`components/`).
+- **儀表板**: the built-in metric cards (`Brume\Metrics\StatCard`, `LineCard`, `DonutCard`,
+  `BarCard`) fed from the seeded orders by `DashboardController`.
+- **指標卡**: every kind of metric card with range switches over the seeded orders, a card that fails on purpose and
+  the orders Grid below (`MetricsShowcaseController`, `Route::brumePage`; see [指標卡](#指標卡-metric-cards)).
 - **訂單**: the phase-2 Grid set up like an everyday list (`OrderController`, `Route::brumeResource`)
   over 60 seeded orders: newest first (`defaultSort`), quick search on number and customer,
   sortable 金額 and 建立時間, filters (狀態 select, 分類 multipleSelect, 金額 and 建立時間 ranges,
