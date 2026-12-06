@@ -128,7 +128,9 @@ Route::post('_demo/orders/reset', function () {
 // Workbench only (e2e, not in the menu): the 商品 rich text columns. `reset` puts the seeded values
 // back on every DEMO product, `legacy` writes HTML straight into the database (as a
 // migration from an older system would, skipping the sanitiser), and `raw` returns what is stored.
+// `reset` and `legacy` answer 404 outside the e2e suite (E2e::only): they overwrite product data.
 Route::post('_demo/rich-text/reset', function () {
+    E2e::only();
     // Every DEMO product (legacy HTML may have been written to any of them), without touching updated_at.
     CatalogProduct::withoutTimestamps(function () {
         for ($i = 1; $i <= CatalogSeeder::PRODUCTS; $i++) {
@@ -140,6 +142,7 @@ Route::post('_demo/rich-text/reset', function () {
 })->name('brume.demo.rich-text.reset');
 
 Route::post('_demo/rich-text/legacy/{product}', function (Request $request, CatalogProduct $product) {
+    E2e::only();
     $product->newQuery()->whereKey($product->getKey())->update(['description' => (string) $request->input('html')]);
 
     return response()->json(['ok' => true]);

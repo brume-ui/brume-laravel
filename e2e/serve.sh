@@ -28,7 +28,7 @@ export PHP_INI_SCAN_DIR=":$(pwd)/e2e"
 
 # The map search answers from the workbench's fixed list; no test may reach Nominatim.
 export BRUME_FAKE_GEOCODER=1
-# The /admin/_demo/*/reset routes (they wipe and reseed data) answer 404 without it.
+# The /admin/_demo/* routes that rewrite demo data (resets, rich-text legacy) answer 404 without it.
 export BRUME_E2E=1
 
 exec "${testbench[@]}" serve --host=127.0.0.1 --port="${E2E_PORT:-8100}" --no-reload

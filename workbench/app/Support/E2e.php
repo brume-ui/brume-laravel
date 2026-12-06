@@ -4,7 +4,7 @@ namespace Workbench\App\Support;
 
 /**
  * Whether the workbench runs for the e2e suite: e2e/serve.sh exports BRUME_E2E=1, `composer serve`
- * (a trial with data someone may care about) does not. The demo routes that wipe and reseed data
+ * (a trial with data someone may care about) does not. The demo routes that rewrite demo data
  * answer 404 without it.
  */
 final class E2e

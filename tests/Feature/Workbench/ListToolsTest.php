@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Reader\XLSX\Reader;
 use Workbench\App\Http\Controllers\DashboardController;
+use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\Order;
 use Workbench\App\Models\ProductCategory;
 use Workbench\App\Models\ShowcaseItem;
@@ -201,6 +202,33 @@ it('answers the data-wiping demo resets with a 404 and touches nothing outside t
         ->and(StockImport::query()->count())->toBe(1)
         ->and(Order::query()->where('customer', '試用者自己建的')->exists())->toBeTrue()
         ->and(Order::query()->count())->toBe(DatabaseSeeder::ORDERS + 1);
+});
+
+it('answers the rich-text demo writes with a 404 and touches nothing outside the e2e suite', function () {
+    $this->seed(CatalogSeeder::class);
+    $product = CatalogProduct::query()->where('identifier', 'DEMO-001')->firstOrFail();
+    $product->newQuery()->whereKey($product->getKey())->update(['description' => '<p>試用者自己寫的</p>']);
+    putenv(E2e::FLAG);
+
+    $this->postJson('/admin/_demo/rich-text/reset')->assertNotFound();
+    $this->postJson("/admin/_demo/rich-text/legacy/{$product->id}", ['html' => '<p>legacy</p>'])->assertNotFound();
+    putenv(E2e::FLAG.'=0');
+    $this->postJson('/admin/_demo/rich-text/reset')->assertNotFound();
+    putenv(E2e::FLAG);
+
+    expect($product->fresh()->getRawOriginal('description'))->toBe('<p>試用者自己寫的</p>');
+});
+
+it('writes and resets the rich-text columns through the e2e demo routes', function () {
+    $this->seed(CatalogSeeder::class);
+    $product = CatalogProduct::query()->where('identifier', 'DEMO-001')->firstOrFail();
+    $seeded = $product->getRawOriginal('description');
+
+    asE2e(fn () => $this->postJson("/admin/_demo/rich-text/legacy/{$product->id}", ['html' => '<p>legacy</p>'])->assertOk());
+    expect($product->fresh()->getRawOriginal('description'))->toBe('<p>legacy</p>');
+
+    asE2e(fn () => $this->postJson('/admin/_demo/rich-text/reset')->assertOk());
+    expect($product->fresh()->getRawOriginal('description'))->toBe($seeded);
 });
 
 it('puts the seeded orders back through the e2e reset route', function () {

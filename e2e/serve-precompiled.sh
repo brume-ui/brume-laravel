@@ -15,5 +15,7 @@ testbench=(php vendor/bin/testbench)
 export PHP_INI_SCAN_DIR=":$(pwd)/e2e"
 export WORKBENCH_FRONTEND=precompiled
 export BRUME_FAKE_GEOCODER=1
+# precompiled.spec.ts calls /admin/_demo/rich-text/reset, which answers 404 without it.
+export BRUME_E2E=1
 
 exec "${testbench[@]}" serve --host=127.0.0.1 --port="${E2E_PRECOMPILED_PORT:-8102}" --no-reload
