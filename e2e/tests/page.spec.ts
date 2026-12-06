@@ -2,8 +2,8 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import { axeViolations, login, useScheme } from './support';
 
 // 自訂頁面: Widgets 總覽 (/admin/widgets), 分類管理 (/admin/category-board), 訂單摘要 (/admin/order-summary)
-// and the home Page (/admin, an Alert while a showcase item is sold out, then the KpiRow/ChartCard
-// components). Nothing leaves the origin (every other origin is recorded and aborted) and no page may raise an
+// and the home Page (/admin, an Alert while a showcase item is sold out, then the built-in metric
+// cards). Nothing leaves the origin (every other origin is recorded and aborted) and no page may raise an
 // unhandled error. Seeded data is read only; the tests that write own what they write: the home Alert test puts
 // Grid 示範 item 50's stock back, the category test creates one `E2E 頁面分類` row and deletes it. Linux baselines
 // are generated in CI.
@@ -139,7 +139,7 @@ async function putStock(page: Page, id: number, stock: number) {
 /** The number of sold-out items the home Alert reports, or 0 when there is no Alert. */
 async function soldOut(page: Page): Promise<number> {
   await page.goto('/admin');
-  await expect(page.locator('[data-kpi-row] [data-stat-card]')).toHaveCount(4);
+  await expect(page.locator('[data-metric-card] [data-stat-card]')).toHaveCount(4);
   const alert = page.getByRole('alert').filter({ hasText: '庫存提醒' });
   if ((await alert.count()) === 0) return 0;
   return Number((await alert.innerText()).match(/有 (\d+) 項商品庫存為 0/)?.[1]);
@@ -163,8 +163,8 @@ test('the home Alert appears only while a showcase item has no stock, and its co
     await putStock(page, ID, original);
   }
   expect(await soldOut(page)).toBe(before);
-  // The charts and stat cards are the same component nodes as before the page became a Page.
-  await expect(page.locator('[data-chart-card]')).toHaveCount(3);
+  // The stat cards and the three charts are still there.
+  await expect(page.locator('[data-metric-card] figure')).toHaveCount(3);
 });
 
 // ---------------------------------------------------------------------------------------------------

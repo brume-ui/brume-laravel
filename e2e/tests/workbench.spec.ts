@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 test('the dashboard renders the stat cards and charts from the seeded orders, no missing-component alert', async ({
   page,
 }) => {
-  const stats = page.locator('[data-kpi-row] [data-stat-card]');
+  const stats = page.locator('[data-metric-card] [data-stat-card]');
   await expect(stats).toHaveCount(4);
   for (const [label, hint] of [
     ['營收', '10 月，統計至 10/27'],
@@ -21,19 +21,16 @@ test('the dashboard renders the stat cards and charts from the seeded orders, no
   ]) {
     const card = page.getByRole('group', { name: label, exact: true });
     await expect(card).toBeVisible();
-    await expect(card).toContainText(hint);
     await expect(card).toContainText('上月');
+    // The hint is the metric card's footer, below the figure.
+    await expect(page.locator('[data-metric-card]').filter({ has: card })).toContainText(hint);
   }
   // October: 9 orders, 2 cancelled; the other 7 total NT$39,620.
   await expect(page.getByRole('group', { name: '訂單數', exact: true })).toContainText('9');
   await expect(page.getByRole('group', { name: '營收', exact: true })).toContainText('39,620');
 
-  for (const [chart, title] of [
-    ['line', '每週營收'],
-    ['donut', '訂單狀態'],
-    ['bar', '分類營收'],
-  ]) {
-    await expect(page.locator(`[data-chart-card="${chart}"]`).getByRole('figure', { name: title })).toBeVisible();
+  for (const title of ['每週營收', '訂單狀態', '分類營收']) {
+    await expect(page.locator('[data-metric-card]').getByRole('figure', { name: title })).toBeVisible();
   }
   // The donut's data table lists every status with its count over the 60 seeded orders.
   const donut = page.getByRole('figure', { name: '訂單狀態' });
@@ -135,7 +132,7 @@ test('元件展示 shows the kit and its interactions work', async ({ page }) =>
   await expect(showcase.getByRole('group', { name: '本週營收' })).toBeVisible();
   await showcase.getByRole('link', { name: '儀表板' }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.locator('[data-kpi-row]')).toBeVisible();
+  await expect(page.locator('[data-metric-card] [data-stat-card]')).toHaveCount(4);
 });
 
 // The shell and the grid toolbar in the workbench's own merged stylesheet (react + renderer +

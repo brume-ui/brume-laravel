@@ -55,7 +55,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
     // The dashboard: stat cards and the three charts.
     await expect(page.locator('[data-stat-card]')).toHaveCount(4);
-    await expect(page.locator('[data-chart-card] figure')).toHaveCount(3);
+    await expect(page.locator('[data-metric-card] figure')).toHaveCount(3);
     const violations = await axeViolations(page);
 
     await page.goto('/admin/users');
