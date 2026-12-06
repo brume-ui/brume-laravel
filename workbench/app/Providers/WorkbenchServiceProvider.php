@@ -5,6 +5,7 @@ namespace Workbench\App\Providers;
 use Brume\Map\Geocoder;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\ServiceProvider;
+use Workbench\App\Support\E2e;
 use Workbench\App\Support\FakeGeocoder;
 
 use function Orchestra\Testbench\workbench_path;
@@ -32,6 +33,7 @@ class WorkbenchServiceProvider extends ServiceProvider
         ServeCommand::$passthroughVariables[] = 'WORKBENCH_EMPTY_LIST';
         ServeCommand::$passthroughVariables[] = 'WORKBENCH_FRONTEND';
         ServeCommand::$passthroughVariables[] = 'BRUME_FAKE_GEOCODER';
+        ServeCommand::$passthroughVariables[] = E2e::FLAG;
     }
 
     public function boot(): void

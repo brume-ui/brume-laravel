@@ -12,7 +12,9 @@ use Workbench\App\Models\Order;
 use Workbench\App\Models\ProductCategory;
 use Workbench\App\Models\ShowcaseItem;
 use Workbench\App\Models\StockImport;
+use Workbench\App\Support\E2e;
 use Workbench\Database\Seeders\CatalogSeeder;
+use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
 
 use function Orchestra\Testbench\workbench_path;
@@ -158,16 +160,59 @@ it('saves the 調整庫存 row form on its own resource', function () {
     expect($item->fresh()->stock)->toBe(5);
 });
 
+/** Runs $test with BRUME_E2E=1, as e2e/serve.sh sets it, and unsets it afterwards. */
+function asE2e(Closure $test): void
+{
+    putenv(E2e::FLAG.'=1');
+    try {
+        $test();
+    } finally {
+        putenv(E2e::FLAG);
+    }
+}
+
 it('puts the list-tools rows back on every run of ListToolsSeeder', function () {
     (new ListToolsSeeder)->run();
     ShowcaseItem::query()->where('sku', 'LT-041')->update(['stock' => 1]);
     StockImport::query()->create(['file' => 'x.csv']);
 
-    $this->postJson('/admin/_demo/list-tools/reset')->assertOk();
+    asE2e(fn () => $this->postJson('/admin/_demo/list-tools/reset')->assertOk());
 
     expect(ShowcaseItem::query()->where('sku', 'like', 'LT-%')->count())->toBe(ListToolsSeeder::COUNT)
         ->and(ShowcaseItem::query()->where('sku', 'LT-041')->value('stock'))->toBe(91)
         ->and(StockImport::query()->count())->toBe(0);
+});
+
+it('answers the data-wiping demo resets with a 404 and touches nothing outside the e2e suite', function () {
+    (new ListToolsSeeder)->run();
+    (new DatabaseSeeder)->seedOrders();
+    ShowcaseItem::query()->where('sku', 'LT-041')->update(['stock' => 1]);
+    StockImport::query()->create(['file' => 'x.csv']);
+    Order::factory()->create(['customer' => '試用者自己建的']);
+    putenv(E2e::FLAG);
+
+    $this->postJson('/admin/_demo/list-tools/reset')->assertNotFound();
+    $this->postJson('/admin/_demo/orders/reset')->assertNotFound();
+    putenv(E2e::FLAG.'=0');
+    $this->postJson('/admin/_demo/orders/reset')->assertNotFound();
+    putenv(E2e::FLAG);
+
+    expect(ShowcaseItem::query()->where('sku', 'LT-041')->value('stock'))->toBe(1)
+        ->and(StockImport::query()->count())->toBe(1)
+        ->and(Order::query()->where('customer', '試用者自己建的')->exists())->toBeTrue()
+        ->and(Order::query()->count())->toBe(DatabaseSeeder::ORDERS + 1);
+});
+
+it('puts the seeded orders back through the e2e reset route', function () {
+    (new DatabaseSeeder)->seedOrders();
+    $orders = fn () => Order::query()->orderBy('number')->get(['number', 'customer', 'amount', 'status'])->toArray();
+    $fresh = $orders();
+    Order::query()->limit(5)->delete();
+    Order::factory()->create(['customer' => '別的規格建立的']);
+
+    asE2e(fn () => $this->postJson('/admin/_demo/orders/reset')->assertOk());
+
+    expect($orders())->toBe($fresh);
 });
 
 it('gives 商品分類 its row tools, without 上層分類 on a top-level row or 分類商品 on an empty one', function () {

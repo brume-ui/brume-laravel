@@ -29,6 +29,7 @@ use Workbench\App\Http\Controllers\WidgetGalleryController;
 use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\Order;
 use Workbench\App\Models\ShowcaseItem;
+use Workbench\App\Support\E2e;
 use Workbench\Database\Seeders\CatalogSeeder;
 use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
@@ -105,8 +106,9 @@ Route::get('_demo/tile/{z}/{x}/{y}.png', fn () => response(base64_decode('iVBORw
 ]))->whereNumber(['z', 'x', 'y'])->name('brume.demo.tile');
 
 // Workbench only (e2e, not in the menu): puts back the 41 `LT-` Grid 示範 items the list-tools e2e pages through
-// and forgets the stock imports (ListToolsSeeder).
+// and forgets the stock imports (ListToolsSeeder). 404 outside the e2e suite (E2e::only): it wipes data.
 Route::post('_demo/list-tools/reset', function () {
+    E2e::only();
     (new ListToolsSeeder)->run();
 
     return response()->json(['ok' => true]);
@@ -114,7 +116,9 @@ Route::post('_demo/list-tools/reset', function () {
 
 // Workbench only (e2e, not in the menu): puts the 60 seeded orders back exactly as a fresh seed writes them (other specs
 // ship, delete and add orders), so the metrics e2e and its screenshots read the same figures on any day.
+// 404 outside the e2e suite (E2e::only): it deletes every order.
 Route::post('_demo/orders/reset', function () {
+    E2e::only();
     Order::query()->delete();
     (new DatabaseSeeder)->seedOrders();
 
