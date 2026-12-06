@@ -906,11 +906,14 @@ default range is left out. A switch replaces the address (no history entry: Back
 parameters and the hash, so a reload or a copied link shows the same ranges, and a Grid on the same page keeps its
 search, filters, sort and page. The Grid's own visits (paging, sorting, filtering, the redirect from a page past the
 last one) keep `metric[...]` too. A hand-edited value (an unknown key or range, `?metric=7`, `metric[key][]=…`) is
-ignored: the card shows its default range, the page never fails.
+ignored: the card shows its default range, the page never fails. After a switch, a full page reload may add one history
+entry (the browser or Inertia re-encodes the brackets in the query); Back to an entry whose address names a range
+switches the card to it, so the card always shows the range its URL says.
 
 The switch itself is `GET <page URL>?metric[<key>]=<range>` with the header `X-Brume-Metric: <key>`; `Page::toResponse()`
 answers `{ schemaVersion, node }` with the card's node at that range. A key the page does not have, or a card without
-ranges, answers 404; a range the card does not offer, 422; a closure that throws, 500 (reported). Page responses carry
+ranges, answers 404; a range the card does not offer, 422; a closure that throws, or a declaration error on the page
+(a key used twice), 500 (reported). Page responses carry
 `Vary: X-Brume-Metric`. The route's middleware applies as for the page; a logged-out switch gets a JSON 401. On a failed
 switch (any of these, a timeout, a network error or an answer that is not the card) the card goes back to its previous
 range and data and a toast says what happened; the address is not touched. Only the last of several quick switches is
