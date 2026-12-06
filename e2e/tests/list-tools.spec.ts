@@ -58,9 +58,15 @@ async function reset(page: Page) {
   expect(response.status()).toBe(200);
 }
 
-/** The page after its last visit finished: network idle, Inertia's progress bar gone and two frames painted. */
+/**
+ * The page after its last visit finished: document loaded, web fonts ready, Inertia's progress bar gone and two frames
+ * painted. Not `networkidle`: the CJK web font is ~23 unicode-range files that load lazily as text renders, which on a
+ * slow single-process server keeps the network busy past any timeout. A caller that triggers a visit awaits its
+ * `listVisit(...)` response first.
+ */
 async function settle(page: Page) {
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('load');
+  await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('#nprogress')).toHaveCount(0);
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 }
@@ -225,7 +231,9 @@ test.describe('Grid 示範 toolbar', () => {
     await page.getByRole('button', { name: '常用檢視', exact: true }).click();
     const kitchen = page.getByRole('menu', { name: '常用檢視' }).getByRole('menuitem', { name: '廚房用品' });
     await expect(kitchen).toHaveAttribute('href', '/admin/grid-showcase?filter%5Bcategory%5D=kitchen');
+    const visit = listVisit(page, '/admin/grid-showcase');
     await kitchen.click();
+    await visit;
     await expect(page).toHaveURL(/\/admin\/grid-showcase\?filter%5Bcategory%5D=kitchen$/);
     expect(query(page)).toEqual({ 'filter[category]': 'kitchen' });
     await settle(page);
@@ -607,7 +615,9 @@ test.describe('訂單摘要 dropdown', () => {
   test('a dropdown link on the embedded Grid keeps the tab in its hash', async ({ page }) => {
     await page.goto('/admin/order-summary#summary=recent');
     await page.getByRole('button', { name: '交接', exact: true }).click();
+    const visit = listVisit(page, '/admin/order-summary');
     await page.getByRole('menu', { name: '交接' }).getByRole('menuitem', { name: '只看待付款' }).click();
+    await visit;
     await expect(page).toHaveURL(/\/admin\/order-summary\?filter%5Bstatus%5D=pending#summary=recent$/);
     await expect(selected(page)).toHaveText('最近訂單');
     await settle(page);
