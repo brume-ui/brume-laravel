@@ -1,15 +1,15 @@
 # Vendored schema provenance
 
 The committed `v0.json` is copied byte-for-byte from the actual npm package
-`@brume-ui/brume-schema@0.1.0-alpha.40`, path `schema/v0.json`, installed using the
+`@brume-ui/brume-schema@0.1.0-alpha.41`, path `schema/v0.json`, installed using the
 frozen `frontend/pnpm-lock.yaml`. Its registry tarball is
-`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.40.tgz`.
+`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.41.tgz`.
 Registry integrity:
-`sha512-cWKKFzD53wTrctSnII+KU2ZEs9NQ8elhQDeh8MMvUdSmuV9Ef8X+HZapQhr+80is2880Yiqm8yhtIDdUOPTS4A==`.
-Schema SHA-256: `87d6244f56d4f1bbe8b251c99f124af8fffec7a32df5755eff56f3b73b030432`.
+`sha512-+1AHDC7049/rvpNEkPORkoNmBBRZcxLnNKaS6DivRktv8wPVHlJXE0qh/lEhRR14EF9YRJ9cf/0B9QQvZqYlXQ==`.
+Schema SHA-256: `8a9eaf2df002b9181cc00b6fb1b6065b85d76c9f2d52e2c0e87e0e725b104fe5`.
 
 This is schema `0.4.0` (`BrumeManager::SCHEMA_VERSION`), published from UI commit
-`337f5fef24d0cf4834b1dc4a8f23412a31d21aac` by the `v0.1.0-alpha.40` release (the same
+`6b26f8e055e58ae9b6dfa026ae55736148f81fb8` by the `v0.1.0-alpha.41` release (the same
 commit `.ci/ui-integration.json` pins). Since alpha.14 it has gained, among others, the
 `richText` form field (`height`, `contentCss`, `images { accept, maxSize }`; value
 `string | null`), which is not a plain field: it is rejected in Action forms, quick-create
@@ -20,7 +20,7 @@ Alpha.29 adds the `keyValue`, `list`, `tree` and `autocomplete` fields, the `lis
 `multipleSelect`, the `table` layout of `repeater`, and the `fieldset` and `group` nodes; `keyValue`,
 `list`, `tree` and the listbox are not plain fields. Alpha.31 adds the `markdown` and `map`
 fields, neither plain. Alpha.33 adds the `page` page type (rows, columns and the widget nodes,
-including the display nodes `alert`, `callout`, `markdown`, `code` and `table` inside forms). Alpha.34 adds the optional `followAfter` flag to the embedded form page node. Alpha.35 adds the optional `fixed` column key and `columnGroups` on the `list` schema (fixed columns and compound headers), plus the list tools keys (`toolbar`, `rowTools`, `rowOrder`). Alpha.39 adds the `metric` page node (statistic cards: `kind`, `key`, optional `ranges` / `range` / `defaultRange`, and `props` or `error`) and the `MetricResponse` definition.
+including the display nodes `alert`, `callout`, `markdown`, `code` and `table` inside forms). Alpha.34 adds the optional `followAfter` flag to the embedded form page node. Alpha.35 adds the optional `fixed` column key and `columnGroups` on the `list` schema (fixed columns and compound headers), plus the list tools keys (`toolbar`, `rowTools`, `rowOrder`). Alpha.39 adds the `metric` page node (statistic cards: `kind`, `key`, optional `ranges` / `range` / `defaultRange`, and `props` or `error`) and the `MetricResponse` definition. Alpha.41 adds the `permissions` form field (permission matrix; props `catalog`, optional `locked`; not a plain field).
 
 `tests/fixtures/conditions/evaluation.json` is the shared UI fixture (59 cases),
 byte-identical to `packages/schema/fixtures/conditions/evaluation.json` at that commit.
