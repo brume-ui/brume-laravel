@@ -232,17 +232,28 @@ final class Permissions
         if ($user === null || preg_match('#^([a-z][a-z0-9+.-]*:)?//#i', $url)) {
             return true;
         }
-        $request = app('request');
-        try {
-            $route = app('router')->getRoutes()->match(Request::create($request->getSchemeAndHttpHost().(parse_url($url, PHP_URL_PATH) ?: '/'), 'GET'));
-        } catch (\Throwable) {
-            return true;
-        }
-        if ($route->isFallback || ! in_array('brume.authorize', $route->middleware(), true)) {
+        $route = $this->routeFor(Request::create(app('request')->getSchemeAndHttpHost().(parse_url($url, PHP_URL_PATH) ?: '/'), 'GET'));
+        if ($route === null || $route->isFallback || ! in_array('brume.authorize', $route->middleware(), true)) {
             return true;
         }
 
         return $this->permitsRequired($user, $this->requiredFor($route));
+    }
+
+    /**
+     * The GET route $request would reach, in the router's order (fallback routes last), found with
+     * matches() only. RouteCollection::match() would also bind() the route, overwriting the shared
+     * Route's parameters, which may be the current request's own route.
+     */
+    private function routeFor(Request $request): ?Route
+    {
+        try {
+            $routes = collect(app('router')->getRoutes()->get('GET'))->partition(fn (Route $route) => ! $route->isFallback);
+
+            return $routes->flatten(1)->first(fn (Route $route) => $route->matches($request));
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** The signed-in Brume user, or null. */

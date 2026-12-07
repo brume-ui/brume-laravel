@@ -1,7 +1,11 @@
 <?php
 
 use Brume\BrumeServiceProvider;
+use Brume\Dashboard\Dashboard;
 use Brume\Facades\Brume;
+use Brume\Http\Middleware\HandleBrumeRequests;
+use Illuminate\Support\Facades\Route;
+use Workbench\App\Models\Order;
 
 beforeEach(function () {
     config(['brume.routes.host' => dirname(__DIR__, 2).'/fixtures/permission-routes.php']);
@@ -71,4 +75,28 @@ it('translates the built-in pages\' catalog labels when the catalog is read', fu
 
     app()->setLocale('zh_TW');
     expect(Brume::permissions()->resource('brume.roles')['label'])->toBe('角色');
+});
+
+it('matches menu urls without touching the current request\'s route parameters', function () {
+    $first = Order::factory()->create();
+    Order::factory()->create();
+    $captured = null;
+    Route::prefix('admin')
+        ->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class, 'brume.auth', 'brume.authorize'])
+        ->group(function () use (&$captured) {
+            Route::get('things/{thing}', function (Order $thing) use (&$captured) {
+                $captured = request()->route();
+
+                return Dashboard::make('Thing');
+            })->permission('orders.view');
+        });
+    app('router')->getRoutes()->refreshNameLookups();
+    config(['brume.menu' => [['title' => '另一筆', 'url' => '/things/2']]]);
+    $this->actingAs(brumeUser(), 'brume');
+
+    $menu = menuProps("/admin/things/{$first->id}")['menu'];
+
+    expect(array_column($menu, 'title'))->toBe(['另一筆'])
+        ->and($captured->parameter('thing'))->toBeInstanceOf(Order::class)
+        ->and($captured->parameter('thing')->is($first))->toBeTrue();
 });
