@@ -1,7 +1,7 @@
 <?php
 
 // Workbench admin routes. workbench/config/brume.php points brume.routes.host here, so Brume
-// loads this file inside its route group, behind brume.auth.
+// loads this file inside its route group, behind brume.auth and brume.authorize.
 
 use Brume\Dashboard\Dashboard;
 use Brume\Facades\Brume;

@@ -977,7 +977,7 @@ super admin.
 
 ### Keys and abilities
 
-Every resource, `Route::brumeGrid` and `Route::brumePage` has a **key** and four-plus **abilities**.
+Every resource, `Route::brumeGrid` and `Route::brumePage` has a **key** and abilities: `brumeResource` gets all five built-ins, while `brumeGrid` and `brumePage` get only `view` plus whatever `->abilities([...])` lists.
 The key is the route URI relative to the Brume prefix, `{parameter}` segments dropped, `/` turned
 into `.`, lower case: `orders` -> `orders`, `product-categories` -> `product-categories`,
 `reports/sales` -> `reports.sales`. A permission name is `<key>.<ability>`: `orders.view`. The
@@ -1052,7 +1052,10 @@ Route::post('reports/export', ...)->permission('reports.export');               
 ```
 
 A plain route with `permissionKey()` adds `<key>.view` to the catalog; `permission('key.ability')`
-adds that ability too (and needs `view`, like every other endpoint). The Brume home `/` is open to every signed-in
+adds that ability too when it is one of the five built-ins (and needs `view`, like every other endpoint). A
+custom ability (`reports.refresh`) is not created by a plain route, because it has no label there: declare it with
+`#[Permission]` on a controller or `->permissions([...])` on a resource, Grid or page registered under the same key,
+or the name is not in the catalog and `permission()` throws in `local`/`testing`. The Brume home `/` is open to every signed-in
 user; Brume's own login, logout, upload preview, captcha, geocode and not-found routes are not
 subject to these checks. To change the home page use `config('brume.home')`: a host route that
 redefines `GET /` is an ordinary plain route and is super-only unless you mark it.
@@ -1065,7 +1068,7 @@ hides nothing in the menu and shows every button, while its endpoints answer 403
 ### The Gate
 
 Brume registers a `Gate::before`, so `$user->can('orders.refund')`, `@can` and `Gate::allows()`
-in your own code use the same rules, for the user of the Brume guard:
+in your own code use the same rules, for any user that is an instance of `config('brume.auth.model')`:
 
 - A **disabled** user is denied everything, project gates included.
 - A name **in the catalog**: super admins are allowed; everyone else only through a role.
@@ -1150,7 +1153,7 @@ What's in it:
   Skeleton, DataTable + Pagination, Dialog, confirm, toasts, PageHeader, the charts; breadcrumbs
   come from the shell) in the real shell, as one registered component
   (`components/ComponentShowcase.tsx`). Its 圖表 section links to the dashboard.
-- **系統 → 管理員**: the admins list with 36 seeded admins.
+- **系統管理 → 管理員 and 角色**: the built-in pages (see [Permissions](#permissions)); 管理員 lists the 38 seeded admins (the demo admin, 35 fake ones, and the `support` and `warehouse` demo roles' accounts).
 - **商品, 商品分類, 滿額贈**: the phase-2 acceptance pages, rebuilt from a real Dcat admin with
   public declarations only (no option endpoints, temporary fields, relation-saving hooks or
   JS in PHP strings). `CatalogSeeder` seeds them deterministically:
@@ -1205,8 +1208,7 @@ What's in it:
 The demo menu, routes and dashboard live in `workbench/` and are only active on the dev server,
 not under Pest (`tests/Feature/WorkbenchGridsTest.php` registers the two grids itself). Laravel
 ships English validation messages only, so the workbench adds `workbench/lang/{zh_TW,zh_CN}/validation.php`
-for the common rules: an inline edit that fails validation reads in Chinese. `WORKBENCH_EMPTY_LIST=1 composer serve` empties the 管理員 list, to check its
-empty state. The workbench uses SQLite and the session cookie `brume_workbench_session`, so it
+for the common rules: an inline edit that fails validation reads in Chinese. The workbench uses SQLite and the session cookie `brume_workbench_session`, so it
 does not clash with other local Laravel apps.
 
 Precompiled mode (`dist/`) is what `brume:install` without `--frontend` uses; it is covered by

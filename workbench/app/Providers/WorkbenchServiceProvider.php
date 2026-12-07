@@ -30,7 +30,6 @@ class WorkbenchServiceProvider extends ServiceProvider
         config(['filesystems.disks.brume_demo' => require workbench_path('config', 'filesystems.php')]);
 
         // `serve` only hands an allow-list of env vars to the PHP server it starts.
-        ServeCommand::$passthroughVariables[] = 'WORKBENCH_EMPTY_LIST';
         ServeCommand::$passthroughVariables[] = 'WORKBENCH_FRONTEND';
         ServeCommand::$passthroughVariables[] = 'BRUME_FAKE_GEOCODER';
         ServeCommand::$passthroughVariables[] = E2e::FLAG;

@@ -9,7 +9,7 @@ use Illuminate\Database\Seeder;
 /**
  * Two demo roles and one account each (password as the other demo accounts: `admin1234`), so the
  * permission demo and its e2e have a user who can only refund orders and one who can only ship
- * products. Idempotent, so the e2e suite can run it again to put the roles back.
+ * products. Idempotent: running it again puts the roles and accounts back.
  */
 class PermissionSeeder extends Seeder
 {

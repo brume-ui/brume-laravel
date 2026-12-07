@@ -6,7 +6,6 @@ import { axeViolations, login, SUPPORT, WAREHOUSE } from './support';
 
 const FORBIDDEN = '你沒有權限使用這個功能';
 
-
 /** A menu link by its visible name, wherever the sidebar keeps it (groups are collapsed buttons). */
 async function menuHas(page: Page, name: string): Promise<boolean> {
   return (await page.getByRole('link', { name, exact: true }).count()) > 0;
@@ -20,6 +19,8 @@ test.describe('客服', () => {
   test('sees orders, not products; may refund, may not delete', async ({ page }) => {
     await expect(page.getByRole('link', { name: '訂單', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Grid 示範', exact: true })).toBeVisible();
+    // Not merely collapsed: the whole 商品管理 group is gone, and so is the link.
+    await expect(page.getByRole('button', { name: '商品管理', exact: true })).toHaveCount(0);
     expect(await menuHas(page, '商品')).toBe(false);
     await expect(page.getByRole('button', { name: '系統管理', exact: true })).toHaveCount(0);
 
@@ -59,7 +60,9 @@ test.describe('倉管', () => {
   test('sees products, not orders; may ship', async ({ page }) => {
     await page.getByRole('button', { name: '商品管理', exact: true }).click();
     await expect(page.getByRole('link', { name: '商品', exact: true })).toBeVisible();
-    expect(await menuHas(page, '訂單')).toBe(false);
+    // 訂單 is a top-level link, so it cannot be hidden by a collapsed group.
+    await expect(page.getByRole('link', { name: '訂單', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '系統管理', exact: true })).toHaveCount(0);
 
     await page.goto('/admin/products');
     await expect(page.getByRole('heading', { name: '商品', exact: true })).toBeVisible();
@@ -119,14 +122,19 @@ test.describe('super admin', () => {
     await expect(orders.getByRole('checkbox', { name: '退款' })).toBeChecked();
     await expect(orders.getByRole('checkbox', { name: '匯出' })).not.toBeChecked();
 
-    await orders.getByRole('checkbox', { name: '匯出' }).check();
-    await save();
-    orders = await open();
-    await expect(orders.getByRole('checkbox', { name: '匯出' })).toBeChecked();
-
-    // Put 客服 back as seeded.
-    await orders.getByRole('checkbox', { name: '匯出' }).uncheck();
-    await save();
+    // Whatever happens below, 客服 goes back to the seeded matrix (no export).
+    try {
+      await orders.getByRole('checkbox', { name: '匯出' }).check();
+      await save();
+      orders = await open();
+      await expect(orders.getByRole('checkbox', { name: '匯出' })).toBeChecked();
+    } finally {
+      orders = await open();
+      if (await orders.getByRole('checkbox', { name: '匯出' }).isChecked()) {
+        await orders.getByRole('checkbox', { name: '匯出' }).uncheck();
+        await save();
+      }
+    }
     orders = await open();
     await expect(orders.getByRole('checkbox', { name: '匯出' })).not.toBeChecked();
     await expect(orders.getByRole('checkbox', { name: '退款' })).toBeChecked();
