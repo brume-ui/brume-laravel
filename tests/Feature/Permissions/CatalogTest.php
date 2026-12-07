@@ -203,6 +203,12 @@ it('survives route:cache serialisation and keeps closure-free metadata', functio
 
     expect(CatalogBuilder::build($cached->getRoutes())->toArray())->toBe($expected)
         ->and(CatalogBuilder::build($cached->getRoutes())->has('tools.export'))->toBeTrue();
+
+    // The built-in pages' labels are translation keys kept as strings, read in the current locale.
+    app()->setLocale('en');
+    expect(CatalogBuilder::build($cached->getRoutes())->resource('brume.users')['label'])->toBe('Admins');
+    app()->setLocale('zh_TW');
+    expect(CatalogBuilder::build($cached->getRoutes())->resource('brume.users')['label'])->toBe('管理員');
 });
 
 it('builds a catalog that satisfies the PermissionCatalog schema and its semantic rules', function () {
@@ -230,5 +236,6 @@ it('builds a catalog that satisfies the PermissionCatalog schema and its semanti
 });
 
 it('has only the package\'s own 管理員 and 角色 with no project routes marked', function () {
+    app()->setLocale('zh_TW');
     expect(array_column(Brume::permissions()->toArray()['resources'], 'label', 'key'))->toBe(['brume.users' => '管理員', 'brume.roles' => '角色']);
 });

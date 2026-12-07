@@ -19,7 +19,23 @@ final class Catalog
     /** @return array{resources: list<array{key: string, label: string, abilities: list<array{key: string, label?: string}>}>} */
     public function toArray(): array
     {
-        return ['resources' => $this->resources];
+        return ['resources' => array_map(self::translated(...), $this->resources)];
+    }
+
+    /**
+     * A label written as a translation key (it has "::", e.g. `brume::menu.users`) reads in the current locale. Routes keep the plain key, so
+     * route:cache stores a string and each request's locale applies when the catalog is read.
+     *
+     * @param  array{key: string, label: string, abilities: list<array{key: string, label?: string}>}  $resource
+     * @return array{key: string, label: string, abilities: list<array{key: string, label?: string}>}
+     */
+    private static function translated(array $resource): array
+    {
+        if (str_contains($resource['label'], '::') && is_string($label = __($resource['label']))) {
+            $resource['label'] = $label;
+        }
+
+        return $resource;
     }
 
     /**
@@ -55,7 +71,7 @@ final class Catalog
     {
         foreach ($this->resources as $resource) {
             if ($resource['key'] === $key) {
-                return $resource;
+                return self::translated($resource);
             }
         }
 

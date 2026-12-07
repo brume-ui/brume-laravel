@@ -57,6 +57,7 @@ function raRole(string $name, string $slug, array $permissions = [], int $member
 }
 
 it('registers the role page under brume.auth.roles.* with the reserved brume.roles key', function () {
+    app()->setLocale('zh_TW');
     expect(Route::has('brume.auth.roles.index'))->toBeTrue()
         ->and(route('brume.auth.roles.index', absolute: false))->toBe('/admin/auth/roles')
         ->and(Route::getRoutes()->getByName('brume.auth.roles.update')->gatherMiddleware())->toContain('brume.auth', 'brume.authorize')

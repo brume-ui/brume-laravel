@@ -3,6 +3,7 @@
 namespace Brume\Support;
 
 use Brume\Facades\Brume;
+use Closure;
 
 /**
  * Turns config('brume.menu') into the MenuItem[] the frontend expects (prefixed urls,
@@ -15,10 +16,42 @@ final class Menu
 
     /**
      * @param  list<array<string, mixed>>  $config
+     * @param  (Closure(string): bool)|null  $visible  fn (string $url): bool on each prefixed url; an
+     *                                                 item it refuses is left out, and so is a group
+     *                                                 left with no children
      */
-    public function __construct(array $config)
+    public function __construct(array $config, ?Closure $visible = null)
     {
-        $this->items = array_map(self::normalize(...), $config);
+        $this->items = self::visibleItems(array_map(self::normalize(...), $config), $visible);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private static function visibleItems(array $items, ?Closure $visible): array
+    {
+        if ($visible === null) {
+            return $items;
+        }
+        $kept = [];
+        foreach ($items as $item) {
+            if (isset($item['url']) && ! $visible($item['url'])) {
+                continue;
+            }
+            if (isset($item['children'])) {
+                $item['children'] = self::visibleItems($item['children'], $visible);
+                if ($item['children'] === []) {
+                    unset($item['children']);
+                    if (! isset($item['url'])) {
+                        continue;
+                    }
+                }
+            }
+            $kept[] = $item;
+        }
+
+        return $kept;
     }
 
     /**

@@ -2,7 +2,6 @@
 
 namespace Brume\Admin;
 
-use Brume\Facades\Brume;
 use Brume\Form\Form;
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\Feedback;
@@ -20,9 +19,10 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * 管理員 (`brume.users`, routes brume.auth.users.*), spec §5.7. Admins are disabled and enabled, never
- * deleted. A non-super editor cannot touch super admins (no edit link, no disable/enable, 403 on a
- * direct request), never sees the super switch, and assigns only roles whose permissions they all
- * hold; roles they may not assign stay on the admin as they were.
+ * deleted. A non-super editor cannot touch super admins, nor admins whose roles grant anything the
+ * editor lacks (no edit link, no disable/enable, 403 on a direct request); never sees the super
+ * switch; and assigns only roles whose permissions they all hold. Roles they may not assign stay on
+ * the admin as they were.
  */
 class UserResource extends Resource
 {
@@ -148,17 +148,30 @@ class UserResource extends Resource
         return $editor !== null && $checks->isSuper($editor) ? null : fn (Model $user) => $this->manages($editor, $user);
     }
 
-    /** Whether $editor may edit, disable or enable $user: super admins anyone, others non-super admins only. */
+    /**
+     * Whether $editor may edit, disable or enable $user (R7): a super admin anyone; anyone else only
+     * a non-super admin whose roles grant nothing the editor lacks. Otherwise an editor could set a
+     * broader admin's password and sign in as them. Every stored name counts, including names the
+     * catalog no longer has (they would grant again if the ability came back).
+     */
     protected function manages(?Authenticatable $editor, Model $user): bool
     {
         $checks = app(Permissions::class);
+        if ($editor === null || $checks->isDisabled($editor)) {
+            return false;
+        }
+        if ($checks->isSuper($editor)) {
+            return true;
+        }
 
-        return $editor !== null && ($checks->isSuper($editor) || ! $checks->isSuper($user));
+        return ! $checks->isSuper($user)
+            && $user instanceof Authenticatable
+            && array_diff($checks->namesFor($user), $checks->namesFor($editor)) === [];
     }
 
     /**
      * The roles $editor may assign, key => name: every role for a super admin; for anyone else the
-     * roles whose permissions (those the catalog still has) the editor all holds.
+     * roles whose stored permission names (all of them, stale ones included) the editor all holds.
      *
      * @return array<int|string, string>
      */
@@ -171,12 +184,14 @@ class UserResource extends Resource
         if ($editor !== null && $checks->isSuper($editor)) {
             return $roles->pluck('name', $this->roleKeyName())->all();
         }
+        if ($editor === null || $checks->isDisabled($editor)) {
+            return [];
+        }
 
-        $grantable = $checks->grantableBy($editor);
-        $catalog = Brume::permissions();
+        $own = $checks->namesFor($editor);
 
         return $roles
-            ->filter(fn (Model $role) => array_diff(array_filter($role->permissions(), $catalog->has(...)), $grantable) === [])
+            ->filter(fn (Model $role) => array_diff($role->permissions(), $own) === [])
             ->pluck('name', $this->roleKeyName())
             ->all();
     }

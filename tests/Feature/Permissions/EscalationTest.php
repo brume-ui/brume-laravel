@@ -133,7 +133,9 @@ it('offers a non-super editor only roles whose permissions they all hold, and 42
     expect($amy->roles()->pluck('brume_roles.id')->all())->toBe([$within->id]);
 });
 
-it('keeps roles a non-super editor may not assign when saving that admin', function () {
+it('leaves an admin holding a role the non-super editor may not assign out of their reach (R7)', function () {
+    // A role the editor cannot assign grants something they lack, so its holder is broader than the
+    // editor: no edit at all, and the roles stay as they are.
     $editor = brumeUserWith(ESC_USER_ADMIN, ['username' => 'editor']);
     $within = escRole('訂單檢視', ['orders.view']);
     $beyond = escRole('訂單刪除', ['orders.view', 'orders.delete']);
@@ -141,11 +143,9 @@ it('keeps roles a non-super editor may not assign when saving that admin', funct
     $amy->roles()->attach($beyond->id);
     $this->actingAs($editor, 'brume');
 
-    $edit = $this->getJson("/admin/auth/users/{$amy->id}/edit", ['X-Brume-Form' => '1'])->assertOk()->json('page');
-    expect($edit['values']['roles'])->toBe([]);
-
-    $this->putJson("/admin/auth/users/{$amy->id}", ['values' => ['username' => 'amy', 'name' => 'Amy', 'password' => '', 'roles' => [(string) $within->id]]])->assertOk();
-    expect($amy->roles()->orderBy('brume_roles.id')->pluck('brume_roles.id')->all())->toBe([$within->id, $beyond->id]);
+    $this->getJson("/admin/auth/users/{$amy->id}/edit", ['X-Brume-Form' => '1'])->assertForbidden();
+    $this->putJson("/admin/auth/users/{$amy->id}", ['values' => ['username' => 'amy', 'name' => 'Amy', 'password' => '', 'roles' => [(string) $within->id]]])->assertForbidden();
+    expect($amy->roles()->pluck('brume_roles.id')->all())->toBe([$beyond->id]);
 });
 
 it('lets a super admin assign any role', function () {
@@ -251,4 +251,68 @@ it('lets a super admin edit a role they belong to', function () {
 
     $this->putJson("/admin/auth/roles/{$role->id}", ['values' => ['name' => '主管', 'slug' => 'lead', 'permissions' => ['orders.view', 'orders.delete']]])->assertOk();
     expect($role->fresh()->permissions())->toBe(['orders.delete', 'orders.view']);
+});
+
+// ---------------------------------------------------------------- Fix round 1 (R7): broader admins
+
+it('refuses a non-super editor any edit of an admin whose roles grant more than the editor has (R7)', function () {
+    $editor = brumeUserWith(['brume.users.view', 'brume.users.update', 'orders.view'], ['username' => 'editor']);
+    $broad = brumeUser(['username' => 'broad', 'password' => 'broad-original'], super: false);
+    $broad->roles()->attach(escRole('全權', ['orders.view', 'orders.update', 'orders.delete', 'brume.roles.update'])->id);
+    $this->actingAs($editor, 'brume');
+
+    $rows = array_column(escPage('/admin/auth/users')['rows'], null, 'id');
+    expect($rows[$broad->id]['_meta'] ?? [])->not->toHaveKey('editUrl')
+        ->and($rows[$broad->id]['_meta']['actions'])->toBe([]);
+
+    $this->get("/admin/auth/users/{$broad->id}/edit")->assertForbidden();
+    $this->getJson("/admin/auth/users/{$broad->id}/_brume/form-options?field=roles", ['X-Brume-Form' => '1'])->assertForbidden();
+    $this->postJson("/admin/auth/users/{$broad->id}/_brume/upload", [])->assertForbidden();
+    $this->putJson("/admin/auth/users/{$broad->id}", ['values' => ['username' => 'broad', 'name' => '被接管', 'password' => 'taken-over-pass', 'roles' => []]])->assertForbidden();
+    $this->postJson('/admin/auth/users/_brume/actions/disable', ['target' => 'row', 'ids' => [$broad->id]])->assertForbidden();
+
+    $broad->refresh();
+    expect(Hash::check('broad-original', $broad->password))->toBeTrue()
+        ->and($broad->name)->toBe('管理員')
+        ->and($broad->isDisabled())->toBeFalse()
+        ->and($broad->roles()->count())->toBe(1);
+});
+
+it('lets a non-super editor edit and disable an admin whose roles grant no more than theirs (R7)', function () {
+    $editor = brumeUserWith(['brume.users.view', 'brume.users.update', 'orders.view'], ['username' => 'editor']);
+    $narrow = brumeUser(['username' => 'narrow'], super: false);
+    $narrow->roles()->attach(escRole('檢視', ['orders.view'])->id);
+    $this->actingAs($editor, 'brume');
+
+    $rows = array_column(escPage('/admin/auth/users')['rows'], null, 'id');
+    expect($rows[$narrow->id]['_meta']['editUrl'])->toBe("/admin/auth/users/{$narrow->id}/edit")
+        ->and($rows[$narrow->id]['_meta']['actions'])->toBe(['disable']);
+
+    $this->putJson("/admin/auth/users/{$narrow->id}", ['values' => ['username' => 'narrow', 'name' => '新名字', 'password' => 'narrow-changed', 'roles' => []]])->assertOk();
+    expect(Hash::check('narrow-changed', $narrow->fresh()->password))->toBeTrue();
+    $this->postJson('/admin/auth/users/_brume/actions/disable', ['target' => 'row', 'ids' => [$narrow->id]])->assertOk();
+    expect($narrow->fresh()->isDisabled())->toBeTrue();
+});
+
+it('counts stored names the catalog no longer has when deciding what a non-super editor may assign or edit', function () {
+    $editor = brumeUserWith(ESC_USER_ADMIN, ['username' => 'editor']);
+    $stale = escRole('舊退款', ['orders.view', 'orders.gone']);
+    $holder = brumeUser(['username' => 'holder'], super: false);
+    $holder->roles()->attach($stale->id);
+    $this->actingAs($editor, 'brume');
+
+    $roles = escFields($this->getJson('/admin/auth/users/create', ['X-Brume-Form' => '1'])->json('page.form.nodes'))['roles'];
+    expect(array_column($roles['options'], 'value'))->not->toContain((string) $stale->id);
+    $this->postJson('/admin/auth/users', ['values' => ['username' => 'newbie', 'name' => '新人', 'password' => 'newbie-pass', 'roles' => [(string) $stale->id]]])
+        ->assertUnprocessable()->assertJsonValidationErrors('roles.0');
+    $this->putJson("/admin/auth/users/{$holder->id}", ['values' => ['username' => 'holder', 'name' => 'H', 'password' => 'holder-pass', 'roles' => []]])->assertForbidden();
+});
+
+it('422s a forged role id on store as well as on update', function () {
+    $this->actingAs(brumeUserWith(ESC_USER_ADMIN, ['username' => 'editor']), 'brume');
+    $beyond = escRole('訂單刪除', ['orders.view', 'orders.delete']);
+
+    $this->postJson('/admin/auth/users', ['values' => ['username' => 'forged', 'name' => '偽造', 'password' => 'forged-pass', 'roles' => [(string) $beyond->id]]])
+        ->assertUnprocessable()->assertJsonValidationErrors('roles.0');
+    expect(User::query()->where('username', 'forged')->exists())->toBeFalse();
 });

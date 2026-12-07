@@ -199,6 +199,52 @@ final class Permissions
         return $required === [] ? null : array_values(array_unique($required));
     }
 
+    /**
+     * Whether $user passes what requiredFor() answered, the way brume.authorize decides: disabled
+     * never; null super admins only; otherwise every listed name.
+     *
+     * @param  list<string>|null  $required
+     */
+    public function permitsRequired(Authenticatable $user, ?array $required): bool
+    {
+        if ($this->isDisabled($user)) {
+            return false;
+        }
+        if ($required === null) {
+            return $this->isSuper($user);
+        }
+        foreach ($required as $name) {
+            if (! $this->allows($user, $name)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether $user may open the GET page at $url (a menu item's): the route it matches is checked
+     * like brume.authorize checks it. External links, urls no route answers (or only the fallback),
+     * and routes outside brume.authorize are left alone.
+     */
+    public function opens(?Authenticatable $user, string $url): bool
+    {
+        if ($user === null || preg_match('#^([a-z][a-z0-9+.-]*:)?//#i', $url)) {
+            return true;
+        }
+        $request = app('request');
+        try {
+            $route = app('router')->getRoutes()->match(Request::create($request->getSchemeAndHttpHost().(parse_url($url, PHP_URL_PATH) ?: '/'), 'GET'));
+        } catch (\Throwable) {
+            return true;
+        }
+        if ($route->isFallback || ! in_array('brume.authorize', $route->middleware(), true)) {
+            return true;
+        }
+
+        return $this->permitsRequired($user, $this->requiredFor($route));
+    }
+
     /** The signed-in Brume user, or null. */
     public function user(): ?Authenticatable
     {

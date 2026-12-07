@@ -32,7 +32,8 @@ Route::name('brume.')->group(function () {
 
     // The built-in 管理員 and 角色 pages (spec §5.7). Unlike the routes above they are checked like
     // any resource: brumeResource adds brume.auth and brume.authorize, and the reserved brume.* keys
-    // make them grantable to a role (super admins only until then).
-    Route::brumeResource('auth/users', UserResource::class)->package()->permissionKey('brume.users')->label('管理員');
-    Route::brumeResource('auth/roles', RoleResource::class)->package()->permissionKey('brume.roles')->label('角色');
+    // make them grantable to a role (super admins only until then). The labels are
+    // translation keys, read in the request's locale when the catalog is (route:cache keeps the string).
+    Route::brumeResource('auth/users', UserResource::class)->package()->permissionKey('brume.users')->label('brume::menu.users');
+    Route::brumeResource('auth/roles', RoleResource::class)->package()->permissionKey('brume.roles')->label('brume::menu.roles');
 });

@@ -41,20 +41,7 @@ class Authorize
     /** @param  list<string>|null  $required */
     protected function allowed(Authenticatable $user, ?array $required): bool
     {
-        if ($this->permissions->isDisabled($user)) {
-            return false;
-        }
-        if ($required === null) {
-            return $this->permissions->isSuper($user);
-        }
-
-        foreach ($required as $name) {
-            if (! $this->permissions->allows($user, $name)) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->permissions->permitsRequired($user, $required);
     }
 
     protected function forbidden(Request $request): Response

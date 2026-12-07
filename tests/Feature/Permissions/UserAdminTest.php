@@ -55,6 +55,7 @@ function uaAction(string $key, int $id): TestResponse
 }
 
 it('registers the admin page under brume.auth.users.* with the reserved brume.users key', function () {
+    app()->setLocale('zh_TW');
     expect(Route::has('brume.auth.users.index'))->toBeTrue()
         ->and(Route::has('brume.auth.users.update'))->toBeTrue()
         ->and(route('brume.auth.users.index', absolute: false))->toBe('/admin/auth/users')

@@ -4,6 +4,7 @@ namespace Brume\Http\Middleware;
 
 use Brume\BrumeManager;
 use Brume\Facades\Brume;
+use Brume\Permissions\Permissions;
 use Brume\Resource\ResourceRouteRegistrar;
 use Brume\Support\Assets;
 use Brume\Support\Color;
@@ -69,7 +70,10 @@ class HandleBrumeRequests extends Middleware
      */
     protected function sharedProps(Request $request): array
     {
-        $menu = new Menu(config('brume.menu', []));
+        // The menu follows the same permissions as the urls (spec §5.4): pages the user cannot open are left out.
+        $permissions = app(Permissions::class);
+        $user = $permissions->user();
+        $menu = new Menu(config('brume.menu', []), fn (string $url) => $permissions->opens($user, $url));
 
         return [
             'schemaVersion' => BrumeManager::SCHEMA_VERSION,

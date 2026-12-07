@@ -134,6 +134,10 @@ abstract class Resource extends Controller
      * Which rows the signed-in admin may edit, on top of the route's update permission: null for
      * every row (the default), or fn (Model $record): bool. A row it refuses has no edit link, and
      * its edit form, form options, save and upload answer 403.
+     *
+     * Only those form endpoints. Row actions (delete included), editable cells and reordering do
+     * not consult it: guard them yourself, e.g. with the same rule in Action::visible() (which
+     * also answers 403), or leave them off the grid.
      */
     protected function editableRows(Request $request): ?Closure
     {
