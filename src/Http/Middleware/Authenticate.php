@@ -5,6 +5,7 @@ namespace Brume\Http\Middleware;
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Http\ErrorResponse;
 use Brume\Metrics\Metric;
+use Brume\Models\User;
 use Brume\Resource\ResourceRouteRegistrar;
 use Closure;
 use Illuminate\Http\Request;
@@ -41,9 +42,29 @@ class Authenticate
             return $this->vary($request, redirect()->route('brume.login'));
         }
 
+        $user = Auth::guard($guard)->user();
+
+        if ($user instanceof User && $user->isDisabled()) {
+            return $this->vary($request, $this->refuseDisabled($request, $guard));
+        }
+
         Auth::shouldUse($guard);
 
         return $next($request);
+    }
+
+    /** Disabled while signed in: end the session now. Pages go to the login, XHR gets a 401. */
+    protected function refuseDisabled(Request $request, string $guard): Response
+    {
+        Auth::guard($guard)->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        if ($request->hasHeader('X-Brume-Form') || $request->hasHeader(Metric::HEADER) || $request->header('X-Inertia') || $request->expectsJson()) {
+            return ErrorResponse::make(__('brume::auth.unauthenticated'), 401);
+        }
+
+        return redirect()->route('brume.login');
     }
 
     protected function vary(Request $request, Response $response): Response

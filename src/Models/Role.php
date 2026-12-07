@@ -1,0 +1,46 @@
+<?php
+
+namespace Brume\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
+
+class Role extends Model
+{
+    protected $table = 'brume_roles';
+
+    protected $fillable = ['name', 'slug'];
+
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(config('brume.auth.model', User::class), 'brume_role_user', 'role_id', 'user_id');
+    }
+
+    /** @return list<string> */
+    public function permissions(): array
+    {
+        return DB::table('brume_role_permissions')
+            ->where('role_id', $this->getKey())
+            ->orderBy('permission')
+            ->pluck('permission')
+            ->all();
+    }
+
+    /** @param list<string> $names */
+    public function syncPermissions(array $names): void
+    {
+        $names = array_values(array_unique($names));
+
+        DB::transaction(function () use ($names) {
+            DB::table('brume_role_permissions')->where('role_id', $this->getKey())->delete();
+
+            if ($names !== []) {
+                DB::table('brume_role_permissions')->insert(array_map(
+                    fn (string $name) => ['role_id' => $this->getKey(), 'permission' => $name],
+                    $names,
+                ));
+            }
+        });
+    }
+}

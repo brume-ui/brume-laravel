@@ -411,11 +411,13 @@ class InstallCommand extends Command
             required: true,
         );
 
-        $model::query()->create([
+        $user = new $model([
             'username' => $username,
             'name' => $username,
             'password' => $this->option('password') ?? $this->askNewPassword('管理員密碼（至少 8 碼）'),
         ]);
+        $user->is_super = true;
+        $user->save();
 
         $this->components->task("建立管理員「{$username}」");
     }

@@ -40,6 +40,7 @@ class DatabaseSeeder extends Seeder
             'username' => 'admin',
             'password' => 'admin1234',
             'name' => '系統管理員',
+            'is_super' => true,
             'created_at' => $start,
             'updated_at' => $start,
         ]);
@@ -54,6 +55,7 @@ class DatabaseSeeder extends Seeder
                 'username' => sprintf('%s%02d', $faker->unique()->userName(), $i),
                 'password' => $password,
                 'name' => $faker->name(),
+                'is_super' => true,
                 'created_at' => $createdAt,
                 'updated_at' => $createdAt,
             ]);

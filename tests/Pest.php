@@ -12,12 +12,14 @@ use Workbench\App\Http\Controllers\StockImportController;
 uses(TestCase::class)->in('Feature');
 uses(RefreshDatabase::class)->in('Feature');
 
-function brumeUser(array $attributes = []): User
+/** A signed-in-capable admin. Super by default, so "logged in = everything"; `super: false` for a role-bound user. */
+function brumeUser(array $attributes = [], bool $super = true): User
 {
-    return User::query()->create([
+    return User::query()->forceCreate([
         'username' => 'admin',
         'password' => 'secret-password',
         'name' => '管理員',
+        'is_super' => $super,
         ...$attributes,
     ]);
 }

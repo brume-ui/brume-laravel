@@ -12,6 +12,7 @@ class UserCommand extends Command
     protected $signature = 'brume:user
         {username : 登入用的帳號}
         {--name= : 顯示名稱，預設和帳號相同}
+        {--super : 設為超級管理員（資料表還沒有任何管理員時，第一個帳號一定是超級管理員）}
         {--password= : 密碼（至少 8 碼）；不填就互動輸入}';
 
     protected $description = '建立 Brume 管理員';
@@ -35,13 +36,17 @@ class UserCommand extends Command
             return self::FAILURE;
         }
 
-        $model::query()->create([
+        $isSuper = $this->option('super') || ! $model::query()->exists();
+
+        $user = new $model([
             'username' => $username,
             'name' => $this->option('name') ?? $username,
             'password' => $password ?? $this->askNewPassword('密碼（至少 8 碼）'),
         ]);
+        $user->is_super = $isSuper;
+        $user->save();
 
-        $this->message('info', "已建立管理員「{$username}」。");
+        $this->message('info', "已建立".($isSuper ? '超級' : '')."管理員「{$username}」。");
 
         return self::SUCCESS;
     }

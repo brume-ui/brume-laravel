@@ -44,7 +44,10 @@ class AuthController
             ]);
         }
 
-        if (! $this->guard()->attempt($credentials, $request->boolean('remember'))) {
+        // A disabled account fails exactly like a wrong password, so the form never reveals account state.
+        $enabled = fn ($user) => ! $user->isDisabled();
+
+        if (! $this->guard()->attemptWhen($credentials, $enabled, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
 
             throw ValidationException::withMessages([

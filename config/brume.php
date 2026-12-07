@@ -1,6 +1,7 @@
 <?php
 
 use Brume\Http\Controllers\DashboardController;
+use Brume\Models\Role;
 use Brume\Models\User;
 
 return [
@@ -16,6 +17,7 @@ return [
         'guard' => 'brume',
         'model' => User::class,
         'table' => 'brume_users',
+        'role_model' => Role::class,
     ],
 
     // 'precompiled' | 'vite'
