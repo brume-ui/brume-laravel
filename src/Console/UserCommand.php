@@ -46,7 +46,7 @@ class UserCommand extends Command
         $user->is_super = $isSuper;
         $user->save();
 
-        $this->message('info', "已建立".($isSuper ? '超級' : '')."管理員「{$username}」。");
+        $this->message('info', '已建立'.($isSuper ? '超級' : '')."管理員「{$username}」。");
 
         return self::SUCCESS;
     }

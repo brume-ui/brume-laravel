@@ -2,6 +2,7 @@
 
 use Brume\Models\Role;
 use Brume\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -61,7 +62,7 @@ it('keeps slugs unique', function () {
     Role::query()->create(['name' => 'A', 'slug' => 'same']);
 
     expect(fn () => Role::query()->create(['name' => 'B', 'slug' => 'same']))
-        ->toThrow(Illuminate\Database\QueryException::class);
+        ->toThrow(QueryException::class);
 });
 
 it('syncs permissions, dropping duplicates and replacing the previous set', function () {
