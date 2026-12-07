@@ -150,6 +150,12 @@ it('declares a built-in ability from permission() on a plain route', function ()
         ->and(Brume::permissions()->has('tools.frobnicate'))->toBeFalse();
 });
 
+it('gives a resource created by permission() view as well, since every ability implies view', function () {
+    catalogRoutes(fn () => Route::get('nightly', [OrderGridController::class, 'index'])->permission('nightly.update'));
+
+    expect(abilityKeys('nightly'))->toBe(['view', 'update']);
+});
+
 it('answers has(), resource() and keyForRoute()', function () {
     catalogRoutes(function () {
         Route::brumeResource('orders', PermOrdersResource::class);

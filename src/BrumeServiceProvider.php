@@ -10,12 +10,14 @@ use Brume\Grid\GridRouteRegistrar;
 use Brume\Html\HtmlSanitizer;
 use Brume\Http\Controllers\NotFoundController;
 use Brume\Http\Middleware\Authenticate;
+use Brume\Http\Middleware\Authorize;
 use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Http\Middleware\HandleGridEndpoint;
 use Brume\Http\Middleware\RedirectIfAuthenticated;
 use Brume\Map\Geocoder;
 use Brume\Map\NominatimGeocoder;
 use Brume\Permissions\CatalogBuilder;
+use Brume\Permissions\Permissions;
 use Brume\Permissions\RouteMeta;
 use Brume\Resource\ResourceRouteRegistrar;
 use Brume\Support\Assets;
@@ -23,10 +25,12 @@ use Brume\Support\Color;
 use Brume\Uploads\Support\UploadTransactions;
 use Closure;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -44,6 +48,8 @@ class BrumeServiceProvider extends ServiceProvider
 
         $this->app->singleton(BrumeManager::class);
         $this->app->singleton(UploadTransactions::class);
+        // Scoped: a user's permission names are read once per request, never kept across requests.
+        $this->app->scoped(Permissions::class);
         // bindIf: a host that binds its own Geocoder, before or after this provider, keeps it.
         $this->app->bindIf(Geocoder::class, NominatimGeocoder::class);
         $this->app->singleton(HtmlSanitizer::class, fn ($app) => new HtmlSanitizer($app['config']->get('brume.html', [])));
@@ -92,6 +98,12 @@ class BrumeServiceProvider extends ServiceProvider
         $router = $this->app->make(Router::class);
         $router->aliasMiddleware('brume.auth', Authenticate::class);
         $router->aliasMiddleware('brume.guest', RedirectIfAuthenticated::class);
+        $router->aliasMiddleware('brume.authorize', Authorize::class);
+
+        // The one entry point for permission checks (spec §5.4): $user->can('orders.refund'), @can, can: middleware.
+        Gate::before(fn ($user, string $ability) => $user instanceof Authenticatable
+            ? $this->app->make(Permissions::class)->gate($user, $ability)
+            : null);
 
         // Before any middleware, so a Route::brumeGrid endpoint keeps working when a host test
         // disables middleware (withoutMiddleware()).
@@ -252,7 +264,7 @@ class BrumeServiceProvider extends ServiceProvider
             $this->loadRoutesFrom(__DIR__.'/../routes/brume.php');
 
             if (is_string($project = config('brume.routes.host')) && file_exists($project)) {
-                Route::middleware('brume.auth')->group($project);
+                Route::middleware(['brume.auth', 'brume.authorize'])->group($project);
             }
 
             // Last, after the project's routes: an unknown path under the prefix (GET) answers

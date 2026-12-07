@@ -5,7 +5,7 @@ namespace Brume\Http\Middleware;
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Http\ErrorResponse;
 use Brume\Metrics\Metric;
-use Brume\Models\User;
+use Brume\Permissions\Permissions;
 use Brume\Resource\ResourceRouteRegistrar;
 use Closure;
 use Illuminate\Http\Request;
@@ -44,7 +44,8 @@ class Authenticate
 
         $user = Auth::guard($guard)->user();
 
-        if ($user instanceof User && $user->isDisabled()) {
+        // Through Permissions, so a host-configured brume.auth.model is checked too.
+        if ($user !== null && app(Permissions::class)->isDisabled($user)) {
             return $this->vary($request, $this->refuseDisabled($request, $guard));
         }
 

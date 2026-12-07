@@ -1,9 +1,11 @@
 <?php
 
+use Brume\Models\Role;
 use Brume\Models\User;
 use Brume\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\AssertionFailedError;
 use Workbench\App\Http\Controllers\ProductCategoryController;
 use Workbench\App\Http\Controllers\ShowcaseStockController;
@@ -22,6 +24,22 @@ function brumeUser(array $attributes = [], bool $super = true): User
         'is_super' => $super,
         ...$attributes,
     ]);
+}
+
+/**
+ * A non-super admin holding exactly $permissions through one role of their own.
+ *
+ * @param  list<string>  $permissions
+ */
+function brumeUserWith(array $permissions, array $attributes = []): User
+{
+    $slug = 'role-'.Str::random(8);
+    $user = brumeUser(['username' => $slug, ...$attributes], super: false);
+    $role = Role::query()->forceCreate(['name' => $slug, 'slug' => $slug]);
+    $role->syncPermissions($permissions);
+    $user->roles()->attach($role);
+
+    return $user;
 }
 
 /**

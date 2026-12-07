@@ -5,6 +5,7 @@ namespace Brume\Resource;
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Permissions\CatalogBuilder;
 use Brume\Permissions\DeclaresPermissions;
+use Brume\Permissions\Permissions;
 use Brume\Permissions\RouteMeta;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -45,14 +46,15 @@ final class ResourceRouteRegistrar
             'record-upload' => ['post', "$uri/{_brume_record}/_brume/upload", 'update'],
         ] as $key => [$method, $path, $action]) {
             $route = $this->router->{$method}($path, [$controller, $action]);
-            $route->setAction([...$route->getAction(), 'brume_resource_upload' => str_ends_with($key, 'upload')]);
+            $route->setAction([...$route->getAction(), 'brume_resource_upload' => str_ends_with($key, 'upload'), Permissions::FORM => $key]);
             if (str_ends_with($key, 'upload')) {
                 $route->middleware('throttle:60,1');
             }
             $this->forms[$key] = $route;
         }
         RouteMeta::set($this->forms, [CatalogBuilder::GROUP => $this->page()->getAction(CatalogBuilder::GROUP)]);
-        $this->middleware(['web', 'brume.auth']);
+        // brume.authorize too, so a resource registered outside the project group is still checked.
+        $this->middleware(['web', 'brume.auth', 'brume.authorize']);
 
         return $this->names(str_replace('/', '.', $uri));
     }

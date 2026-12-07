@@ -33,6 +33,22 @@ final class ErrorPage implements Renderable
         ]);
     }
 
+    /**
+     * 403: the signed-in user lacks the permission this page or call needs.
+     */
+    public static function forbidden(): self
+    {
+        return new self(403, __('brume::error.forbidden.title'), __('brume::error.forbidden.message'), [
+            'label' => __('brume::error.forbidden.action'),
+            'url' => Brume::url('/'),
+        ]);
+    }
+
+    public function title(): string
+    {
+        return $this->title;
+    }
+
     public function status(): int
     {
         return $this->status;

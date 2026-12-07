@@ -111,7 +111,8 @@ final class CatalogBuilder
             if (in_array($ability, KeyDeriver::BUILT_IN, true)) {
                 $entry = &$entries[$resource];
                 $entry ??= ['key' => $resource, 'implicit' => null, 'label' => null, 'name' => null, 'builtIn' => [], 'custom' => []];
-                $entry['builtIn'][] = $ability;
+                // Every ability implies view (spec §5.1), so a resource made here always has it.
+                array_push($entry['builtIn'], 'view', $ability);
                 $entry['label'] ??= $route->getAction(self::LABEL);
                 unset($entry);
             }
