@@ -333,7 +333,7 @@ to the cell.
 **Inline edits bypass `$fillable`.** The column declaration is the allowlist: only a column
 declared `editable()`, `switch()` or `switchGroup()` can be written, and only the declared
 attributes, with your rules. Declare a column editable only for users who may change it (see
-[Authorizing](#authorizing)). Relation columns (dotted keys) cannot be edited yet.
+[Permissions](#permissions)). Relation columns (dotted keys) cannot be edited yet.
 
 ### Actions
 
@@ -403,31 +403,6 @@ selected rows, as an `.xlsx` of the columns (the shown value, or `exportUsing(fn
 ...)`; leave a column out with `exportable(false)`). The export uses the list's search, filters and
 sort; text that looks like a formula is written as text. The file name defaults to
 `{title}-{Y-m-d-His}.xlsx`.
-
-### Authorizing
-
-There are no per-user permissions in Brume yet (phase 4). Two Laravel tools cover it:
-
-- **Middleware on the route**, for the whole list and its endpoints:
-  `Route::brumeGrid('orders', OrderController::class)->middleware('can:viewAny,App\Models\Order')`.
-  The endpoints run the same middleware, controller middleware included.
-- **Declare only what the user may use.** The endpoints answer from the `Grid` your controller
-  returns, so an action, an editable column or the export you do not declare does not exist for
-  that request: it is not shown, and a request for it is refused (404 for an action or the
-  export, 422 for a cell that is not editable).
-
-  ```php
-  if ($request->user()->can('refund', Order::class)) {
-      $grid->rowActions(Action::make('refund', '退款')->danger()->handle(...));
-  }
-  $column = $grid->column('status', '狀態');
-  if ($request->user()->can('update', Order::class)) {
-      $column->editable(Editor::select(Order::STATUS_LABELS));
-  }
-  ```
-
-  `visible(fn (Order $order) => $request->user()->can('ship', $order))` decides it per row: the
-  action is left out of that row's menu, and a request naming the row answers 403.
 
 ### More about columns and queries
 
@@ -971,6 +946,145 @@ without ranges is fine there. Metric cards are not for Grid or Form pages, nor f
 What is different: a card returns data, never HTML or chart options; the selected range is in the page URL; a switch
 calls the page route with a header instead of a separate metrics route; there is no per-card JavaScript.
 
+## Permissions
+
+Brume has super admins, roles and a permission catalog built from your routes. Nothing needs to be
+declared for the common case: a resource or Grid you register is in the catalog, a role is a set of
+its permission names, and a user may use a page only when one of their roles holds the names that
+page needs.
+
+### Super admins, roles and the two built-in pages
+
+- A **super admin** (`is_super`) may use every page and action Brume knows about, and may manage the other
+  admins. The first account `brume:install` (or `php artisan brume:user`) creates is a super admin;
+  `php artisan brume:user someone --super` makes more.
+- Everyone else gets permissions through **roles**. The sidebar group 「系統管理」 has two built-in
+  pages: 管理員 (`/auth/users`: accounts, avatar, password, roles, the 超級管理員 switch, 停用／啟用) and
+  角色 (`/auth/roles`: a name, a code and the permission matrix, one fieldset per resource with a
+  「全選」 box and one checkbox per ability; ticking any ability also ticks 「檢視」).
+- A **disabled** admin is signed out on the very next request (a page redirects to the login, an
+  XHR gets a JSON 401) and cannot sign in again.
+- The pages protect themselves: nobody can disable or un-super themselves, the last active super
+  admin cannot be disabled or un-supered, and editing your own role is refused. An editor who is
+  not a super admin can give a role only the permissions they hold themselves; names they lack are kept as
+  the role has them and a forged request adding one is ignored. Deleting a role in use is allowed
+  after the confirm; its members simply lose it. Permission names the catalog no longer knows are
+  ignored by every check, hidden in the matrix and dropped the next time the role is saved.
+
+**Upgrading.** The migration marks every existing admin as a super admin, so an installed project
+behaves exactly as before until you create roles. No migration leaves a project without an active
+super admin.
+
+### Keys and abilities
+
+Every resource, `Route::brumeGrid` and `Route::brumePage` has a **key** and four-plus **abilities**.
+The key is the route URI relative to the Brume prefix, `{parameter}` segments dropped, `/` turned
+into `.`, lower case: `orders` -> `orders`, `product-categories` -> `product-categories`,
+`reports/sales` -> `reports.sales`. A permission name is `<key>.<ability>`: `orders.view`. The
+built-in abilities are, in this order, `view` 檢視, `create` 新增, `update` 修改, `delete` 刪除 and
+`export` 匯出. Two routes that derive the same key (without an explicit shared `permissionKey()`)
+raise a `LogicException` naming both URIs when the catalog is built. Keys starting with `brume.`
+belong to the package (`brume.users`, `brume.roles`).
+
+| Request | Needs |
+|---|---|
+| The list page and every endpoint of the resource, Grid or page (options, fragments, metrics) | `<key>.view` |
+| Create page, store, quick create, a new-record upload | `view` + `create` |
+| Edit page, update, inline cell edit, reorder, upload on an existing record | `view` + `update` |
+| An action | `view` + the action's own `permission()`, or `update` when it has none (`DeleteAction`: `delete`; 新增子項: `create`) |
+| Export | `view` + `export` |
+
+Every endpoint also requires `<key>.view`: a role with `orders.refund` but not `orders.view` cannot
+open the list or call the refund endpoint.
+
+### Modifiers
+
+All of them apply to the routes a registrar made, so chain them on `brumeResource`, `brumeGrid` or `brumePage`:
+
+```php
+Route::brumeResource('orders', OrderController::class)
+    ->permissionKey('sales.orders')      // merge into another key instead of the derived one
+    ->label('訂單')                        // the matrix fieldset legend (a translation key such as `brume::menu.users` works too)
+    ->permissions(['refund' => '退款']);   // custom abilities, listed after the built-in ones
+
+Route::brumeGrid('reports', ReportController::class)->abilities(['export']); // brumeGrid / brumePage: which abilities beyond view
+```
+
+`->menu(false)` is accepted and stored; it does not change what the menu shows today (the menu
+follows the route's permissions, see below).
+
+The same custom ability can be declared on the controller, which keeps it next to the action that uses it:
+
+```php
+use Brume\Permissions\Permission;
+
+#[Permission('refund', '退款')]
+class OrderController extends Resource { /* ... */ }
+```
+
+### `permission()` on actions, buttons, columns and widgets
+
+`permission('refund')` is a **relative** name: the route's key goes in front (`orders.refund` on
+the orders page). A name with a dot, `permission('reports.export')`, is **absolute**. The method exists on Grid
+actions, editable columns, and the page and toolbar widgets `Button`, `Modal`, `DialogForm`,
+`DialogTable` and `Dropdown`:
+
+```php
+$grid->rowActions(Action::make('refund', '退款')->permission('refund')->handle(...));
+$grid->column('status', '狀態')->editable(Editor::select($statuses))->permission('update');
+Button::make('查看報表', '/reports')->permission('reports.view');
+```
+
+What the user may not use is **left out of the schema** (action, button, dropdown item, editable
+column, 「新增」, export), and the endpoint refuses it with 403 as well; a request that skips the UI
+gets nothing. A name you declare yourself must be in the catalog: in `local` and `testing` an unknown
+name throws a `LogicException` (in Traditional Chinese) naming the route URI and the name; elsewhere it is
+reported and denied for everybody. A Grid action with no `permission()` follows the table above.
+
+### Plain routes are super-only by default
+
+A route that is not a resource, Grid or page (`Route::get('reports', ...)` in your project route
+file) has no key, so only super admins may open it. Mark it to let roles in:
+
+```php
+Route::get('reports', ReportController::class)->permissionKey('reports')->label('報表');   // needs reports.view
+Route::post('reports/export', ...)->permission('reports.export');                        // needs reports.view + reports.export
+```
+
+A plain route with `permissionKey()` adds `<key>.view` to the catalog; `permission('key.ability')`
+adds that ability too (and needs `view`, like every other endpoint). The Brume home `/` is open to every signed-in
+user; Brume's own login, logout, upload preview, captcha, geocode and not-found routes are not
+subject to these checks. To change the home page use `config('brume.home')`: a host route that
+redefines `GET /` is an ordinary plain route and is super-only unless you mark it.
+
+Routes registered by the host **outside** the Brume project route group (a `brumeGrid` or `brumePage`
+of your own) must add the middleware themselves: `->middleware(['brume.auth', 'brume.authorize'])`.
+`brumeResource` adds both on its own. A page served behind a different guard without `brume.authorize`
+hides nothing in the menu and shows every button, while its endpoints answer 403.
+
+### The Gate
+
+Brume registers a `Gate::before`, so `$user->can('orders.refund')`, `@can` and `Gate::allows()`
+in your own code use the same rules, for the user of the Brume guard:
+
+- A **disabled** user is denied everything, project gates included.
+- A name **in the catalog**: super admins are allowed; everyone else only through a role.
+- A name **not in the catalog** (your own `refund` policy, `viewAny`): Brume returns `null` for
+  everyone, super admins included, so your own gates, policies and `Gate::define` run as usual.
+  Super admins do **not** bypass your project's gates.
+
+Roles are read from the database on each request, so changing a role or disabling a user takes effect on that user's next request.
+The menu leaves out items the user may not open, and a group with nothing left.
+
+```php
+// A policy or a Blade view in your own code:
+abort_unless($request->user('brume')->can('orders.refund'), 403);
+```
+
+Two Laravel tools still work next to this: `->middleware('can:viewAny,App\Models\Order')` on the
+route, and declaring only what a request may use (`if ($request->user()->can('refund', Order::class)) { ... }`
+before adding an action or an editable column).
+
 ## Not yet available
 
 These are planned for later sub-plans and phases:
@@ -1171,7 +1285,7 @@ When developing brume-ui at the same time, link the local packages instead of th
 
 Extend `Brume\Resource\Resource` and register it in your `routes/brume.php`. Its `query()` is the
 shared scope for the grid, edits, updates, uploads and deletion; override it for tenant isolation.
-All routes include `web` and `brume.auth`, and every chained shared modifier (middleware, `can`,
+All routes include `web`, `brume.auth` and `brume.authorize` (see [Permissions](#permissions)), and every chained shared modifier (middleware, `can`,
 domain, constraints, scoped bindings and trashed binding) also reaches the Grid and upload routes.
 
 ```php
@@ -1945,7 +2059,7 @@ field path, and root edit record (or create context).
 
 `Brume\Uploads\UploadController::store(Form $form, Request $request)` accepts `field` and `file`.
 Host routes must resolve the scoped record first and apply the resource's middleware, `web`,
-`brume.auth`, and `throttle:60,1`. Resource upload endpoints are added by the resource registrar.
+`brume.auth`, `brume.authorize` and `throttle:60,1`. Resource upload endpoints are added by the resource registrar.
 The built-in owner-only image preview is `brume.uploads.preview`.
 
 Configure disks, the temporary TTL in minutes, and maximum size in KB under `brume.uploads`.
