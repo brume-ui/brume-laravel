@@ -969,11 +969,34 @@ page needs.
   not a super admin can give a role only the permissions they hold themselves; names they lack are kept as
   the role has them and a forged request adding one is ignored. Deleting a role in use is allowed
   after the confirm; its members simply lose it. Permission names the catalog no longer knows are
-  ignored by every check, hidden in the matrix and dropped the next time the role is saved.
+  ignored by every check, hidden in the matrix and dropped the next time the role is saved. Saving a
+  role also stores `<key>.view` for every key it grants any ability on, so no role ends up holding an
+  ability without view.
 
 **Upgrading.** The migration marks every existing admin as a super admin, so an installed project
 behaves exactly as before until you create roles. No migration leaves a project without an active
 super admin.
+
+Your published `config/brume.php` keeps its own `auth` and `menu` arrays (Laravel merges only the
+top-level keys of a package config). Without `auth.role_model` Brume uses `Brume\Models\Role`; add
+the key only to use a role model of your own. The 系統管理 group is **not** added to a published
+menu, so add it by hand:
+
+```php
+// config/brume.php
+'menu' => [
+    // ... your items ...
+    ['title' => 'brume::menu.system', 'icon' => 'settings', 'children' => [
+        ['title' => 'brume::menu.users', 'icon' => 'users', 'url' => '/auth/users'],
+        ['title' => 'brume::menu.roles', 'icon' => 'shield', 'url' => '/auth/roles'],
+    ]],
+],
+```
+
+The role migration creates `brume_role_user.user_id` with `foreignId()` (an unsigned big integer).
+If your admin model's table uses UUID or ULID keys (`brume.auth.model` other than Brume's `User`),
+publish the migrations (`php artisan vendor:publish --tag=brume-migrations`) and change that column
+(`foreignUuid()` / `foreignUlid()`) before migrating.
 
 ### Keys and abilities
 
@@ -1037,7 +1060,10 @@ Button::make('查看報表', '/reports')->permission('reports.view');
 
 What the user may not use is **left out of the schema** (action, button, dropdown item, editable
 column, 「新增」, export), and the endpoint refuses it with 403 as well; a request that skips the UI
-gets nothing. A name you declare yourself must be in the catalog: in `local` and `testing` an unknown
+gets nothing. An editable column the user may not edit stays in the list, read-only: a `switch` shows
+its on/off labels (開啟／關閉 unless you gave `onLabel` / `offLabel`), a `switchGroup` the labels that are
+on, and a `select`, `radio` or `checkbox` editor its option labels, unless the column has a display of
+its own. After saving a form, 「繼續編輯」 is offered only with `update` and 「再新增」 only with `create`. A name you declare yourself must be in the catalog: in `local` and `testing` an unknown
 name throws a `LogicException` (in Traditional Chinese) naming the route URI and the name; elsewhere it is
 reported and denied for everybody. A Grid action with no `permission()` follows the table above.
 
@@ -1048,14 +1074,31 @@ file) has no key, so only super admins may open it. Mark it to let roles in:
 
 ```php
 Route::get('reports', ReportController::class)->permissionKey('reports')->label('報表');   // needs reports.view
-Route::post('reports/export', ...)->permission('reports.export');                        // needs reports.view + reports.export
+Route::post('reports/export', ...)->brumePermission('reports.export');                   // needs reports.view + reports.export
 ```
 
-A plain route with `permissionKey()` adds `<key>.view` to the catalog; `permission('key.ability')`
+A plain route with `permissionKey()` adds `<key>.view` to the catalog; `brumePermission('key.ability')`
 adds that ability too when it is one of the five built-ins (and needs `view`, like every other endpoint). A
 custom ability (`reports.refresh`) is not created by a plain route, because it has no label there: declare it with
 `#[Permission]` on a controller or `->permissions([...])` on a resource, Grid or page registered under the same key,
-or the name is not in the catalog and `permission()` throws in `local`/`testing`. The Brume home `/` is open to every signed-in
+or the name is not in the catalog and `brumePermission()` throws in `local`/`testing`.
+
+The macro is `brumePermission()`, not `permission()`, because spatie/laravel-permission registers a `permission`
+Route macro. Brume also registers `permissionKey()` and `label()` on routes; if another package registered a Route
+macro with one of those names first, Brume's service provider throws a `LogicException` naming the macro instead
+of one silently replacing the other (a package that registers it after Brume cannot be detected).
+
+Things to watch on plain routes and endpoints:
+
+- **A write route marked only with `permissionKey()` needs only `<key>.view`.** `permissionKey()` works for any
+  HTTP verb, so a `POST`, `PUT` or `DELETE` route marked with it alone is open to every role that may view the
+  page. Mark writes with the ability they need: `->brumePermission('reports.update')`, `'reports.delete'` and so on.
+- **A form's `options` endpoint needs only `view`.** A remote select or picker's source therefore answers every
+  role that may open the page, even one that may not save the form: do not point a remote source at related
+  records a view-only role should not see, or check the user in the source yourself.
+- **List `brume.authorize` directly on the route or group.** The menu filter finds a route's permission by looking
+  for that middleware alias on the route; hidden inside a middleware group of your own (`'admin' => [...,
+  'brume.authorize']`) it still guards the requests, but the menu cannot see it and shows the item to everyone. The Brume home `/` is open to every signed-in
 user; Brume's own login, logout, upload preview, captcha, geocode and not-found routes are not
 subject to these checks. To change the home page use `config('brume.home')`: a host route that
 redefines `GET /` is an ordinary plain route and is super-only unless you mark it.
