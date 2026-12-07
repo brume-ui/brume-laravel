@@ -84,7 +84,7 @@ class DashboardController
                     ], Order::CATEGORIES)))
                 ->column(4,
                     Card::make('待處理訂單', Text::make(sprintf('%d 筆待付款或待出貨。', Order::query()->whereIn('status', ['pending', 'paid'])->count()))),
-                    Card::make('歡迎使用 Brume', Text::make('這是 workbench 的示範後台。左側選單有「訂單」列表、「元件展示」、「指標卡」、「自訂頁面」和「系統 → 管理員」。')),
+                    Card::make('歡迎使用 Brume', Text::make('這是 workbench 的示範後台。左側選單有「訂單」列表、「元件展示」、「指標卡」、「自訂頁面」和「系統管理 → 管理員」。')),
                 ));
     }
 

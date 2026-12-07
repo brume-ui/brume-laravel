@@ -10,8 +10,6 @@ return [
     'products' => 'Products',
     'product_categories' => 'Product categories',
     'promotions' => 'Spend-threshold gifts',
-    'system' => 'System',
-    'admins' => 'Administrators',
     'ordering' => 'Ordering',
     'nav_menus' => 'Site menu',
     'home_banners' => 'Home banners',

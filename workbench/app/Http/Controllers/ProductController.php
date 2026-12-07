@@ -9,6 +9,7 @@ use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Grid;
 use Brume\Options\OptionContext;
 use Brume\Options\OptionSource;
+use Brume\Permissions\Permission;
 use Brume\Resource\Resource;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -17,6 +18,7 @@ use Workbench\App\Models\ProductCategory;
 use Workbench\App\Support\ProductPurchaseLimits;
 
 /** 商品: ERP-locked fields, preorder rules, purchase limits and bundle components with public DSL only. */
+#[Permission('ship', '出貨')]
 class ProductController extends Resource
 {
     protected string $model = CatalogProduct::class;
@@ -49,6 +51,12 @@ class ProductController extends Resource
         $filters->equal('is_bundle', '商品類型')->select([0 => '單品', 1 => '組合商品']);
 
         $grid->batchActions(
+            // `products.ship` (the attribute above): the warehouse role has it.
+            Action::make('ship', '出貨')
+                ->icon('truck')
+                ->permission('ship')
+                ->confirm('將 {count} 件商品交給倉庫出貨？')
+                ->handle(fn (Collection $products) => Feedback::toast('success', "已通知倉庫出貨 {$products->count()} 件商品")),
             Action::make('publish', '上架')
                 ->confirm('將 {count} 件商品上架？')
                 ->handle(fn (Collection $products) => $this->publish($products, true)),

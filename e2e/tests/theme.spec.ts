@@ -58,7 +58,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-metric-card] figure')).toHaveCount(3);
     const violations = await axeViolations(page);
 
-    await page.goto('/admin/users');
+    await page.goto('/admin/auth/users');
     await expect(page.getByRole('cell', { name: 'admin', exact: true })).toBeVisible();
     violations.push(...(await axeViolations(page)));
 

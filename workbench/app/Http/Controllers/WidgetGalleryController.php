@@ -129,7 +129,7 @@ class WidgetGalleryController
                     ->link('元件展示', route('brume.components', [], false))
                     ->divider()
                     ->link('說明文件（另開）', 'https://example.test/docs', newTab: true)
-                    ->link('停用的項目', route('brume.users.index', [], false))
+                    ->link('停用的項目', route('brume.auth.users.index', [], false))
                     ->disabled('停用的項目'),
                 Modal::make('靜態 Modal', '靜態內容')->tooltip('對話框打開時不發出請求')->body(
                     Markdown::make("這段內容**隨頁面一起送出**，打開時不再發出請求。\n\n- 第一項\n- 第二項"),
@@ -186,7 +186,7 @@ class WidgetGalleryController
         return Card::make('Table', Table::make(
             ['number' => '訂單編號', 'status' => '狀態', 'customer' => '客戶', 'amount' => '金額'],
             [
-                ['BR-DEMO-001', Table::badge('已付款', 'info'), Table::link('林小晴', route('brume.users.index', [], false)), '1,280'],
+                ['BR-DEMO-001', Table::badge('已付款', 'info'), Table::link('林小晴', route('brume.auth.users.index', [], false)), '1,280'],
                 ['BR-DEMO-002', Table::badge('已完成', 'success'), '陳大文', '860'],
                 ['BR-DEMO-003', Table::badge('已取消', 'danger'), Table::link('外部網站', 'https://example.test/customer', newTab: true), '2,400'],
                 ['BR-DEMO-004', Table::badge('待付款', 'warning'), '王小美', '530'],

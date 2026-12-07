@@ -8,7 +8,6 @@ use Brume\Facades\Brume;
 use Brume\Html\HtmlSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Workbench\App\Http\Controllers\AdminUserController;
 use Workbench\App\Http\Controllers\CaptchaDemoController;
 use Workbench\App\Http\Controllers\CategoryBoardController;
 use Workbench\App\Http\Controllers\CategoryEntryController;
@@ -34,7 +33,6 @@ use Workbench\Database\Seeders\CatalogSeeder;
 use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
 
-Route::get('users', AdminUserController::class)->name('brume.users.index');
 Route::brumeResource('compositions', CompositionController::class)->names('brume.compositions');
 Route::brumeResource('orders', OrderController::class)->names('brume.orders');
 Route::brumeResource('grid-showcase', GridShowcaseController::class)->names('brume.grid-showcase');
@@ -48,27 +46,29 @@ Route::brumeResource('product-category-tree', ProductCategoryTreeController::cla
 
 // 自訂頁面: Page layouts with widgets. Fragment routes are ordinary routes inside the Brume group
 // (so they are behind brume.auth) and answer 404 unless the request carries X-Brume-Fragment: 1.
-Route::get('widgets', WidgetGalleryController::class)->name('brume.widgets');
+// Plain routes are super-only unless marked: ->permissionKey() puts them (and the fragments the page loads) in one
+// permission group, so a role granted `widgets.view` sees the page and its fragments.
+Route::get('widgets', WidgetGalleryController::class)->name('brume.widgets')->permissionKey('widgets')->label('Widgets 總覽');
 // The embedded form submits to this resource (store, remote options, upload); it is not in the menu.
 Route::brumeResource('category-entries', CategoryEntryController::class)->names('brume.category-entries');
 Route::brumePage('category-board', CategoryBoardController::class)->name('brume.category-board');
 Route::brumePage('order-summary', OrderSummaryController::class)->name('brume.order-summary');
-Route::get('fragments/gallery-details', [WidgetGalleryController::class, 'details'])->name('brume.fragments.gallery-details');
-Route::get('fragments/order-history', [WidgetGalleryController::class, 'history'])->name('brume.fragments.order-history');
-Route::get('fragments/order-notes', [OrderSummaryController::class, 'notes'])->name('brume.fragments.order-notes');
+Route::get('fragments/gallery-details', [WidgetGalleryController::class, 'details'])->name('brume.fragments.gallery-details')->permissionKey('widgets');
+Route::get('fragments/order-history', [WidgetGalleryController::class, 'history'])->name('brume.fragments.order-history')->permissionKey('widgets');
+Route::get('fragments/order-notes', [OrderSummaryController::class, 'notes'])->name('brume.fragments.order-notes')->permissionKey('order-summary');
 // 列表工具 (Grid 示範 toolbar and row tools, 商品分類 row tools): two small resources the dialogs open, not in the menu,
 // and the fragments the lazy dialogs fetch.
 Route::brumeResource('stock-imports', StockImportController::class)->names('brume.stock-imports');
 Route::brumeResource('showcase-stock', ShowcaseStockController::class)->names('brume.showcase-stock');
-Route::get('fragments/stock-imports', [StockImportController::class, 'log'])->name('brume.fragments.stock-imports');
-Route::get('fragments/category-products/{category}', [ProductCategoryController::class, 'products'])->name('brume.fragments.category-products');
+Route::get('fragments/stock-imports', [StockImportController::class, 'log'])->name('brume.fragments.stock-imports')->permissionKey('stock-imports');
+Route::get('fragments/category-products/{category}', [ProductCategoryController::class, 'products'])->name('brume.fragments.category-products')->permissionKey('product-categories');
 // Workbench only: lazy content that fails on purpose (500, 404, a body that is not a fragment).
 Route::get('fragments/fail/{kind}', [WidgetGalleryController::class, 'fail'])->whereIn('kind', ['server', 'missing', 'invalid'])->name('brume.fragments.fail');
 
 // 元件展示: one registered component (ComponentShowcase.tsx) that renders the whole brume-react kit.
 Route::get('components', fn () => Dashboard::make('元件展示')
     ->component('ComponentShowcase', ['dashboardUrl' => route('brume.home')]))
-    ->name('brume.components');
+    ->name('brume.components')->permissionKey('components')->label('元件展示');
 
 // 指標卡: every kind of metric card, six with a range switch, a card that fails on purpose and the orders Grid below.
 Route::brumePage('metrics', MetricsShowcaseController::class)->name('brume.metrics');

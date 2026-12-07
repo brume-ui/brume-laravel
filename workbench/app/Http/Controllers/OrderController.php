@@ -7,6 +7,7 @@ use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Editor;
 use Brume\Grid\Grid;
+use Brume\Permissions\Permission;
 use Brume\Resource\Resource;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -19,6 +20,7 @@ use Workbench\App\Models\Order;
  * 訂單: a list set up the way an everyday admin page would be (Route::brumeResource in
  * workbench/routes/brume.php).
  */
+#[Permission('refund', '退款')]
 class OrderController extends Resource
 {
     protected string $model = Order::class;
@@ -89,6 +91,18 @@ class OrderController extends Resource
                     $orders->each(fn (Order $order) => $order->forceFill(['status' => 'cancelled', 'note' => trim(($order->note ?? '')."\n取消原因：".$input['reason'])])->save());
 
                     return Feedback::toast('success', '已取消訂單')->refresh();
+                }),
+            // A custom ability: `orders.refund` (the attribute above) decides who sees and may run it.
+            Action::make('refund', '退款')
+                ->icon('rotate-ccw')
+                ->permission('refund')
+                ->visible(fn (Order $order) => in_array($order->status, ['paid', 'shipped', 'completed'], true))
+                ->exposed()
+                ->confirm('確定要退款？', '訂單會改成已取消。')
+                ->handle(function (Collection $orders) {
+                    $orders->each(fn (Order $order) => $order->forceFill(['status' => 'cancelled', 'note' => trim(($order->note ?? '')."\n已退款")])->save());
+
+                    return Feedback::toast('success', '已退款')->refresh();
                 }),
             Action::make('show_number', '顯示訂單編號')
                 ->icon('hash')

@@ -8,10 +8,10 @@ test.beforeEach(async ({ page }) => {
 test('the same flash message twice shows a toast both times', async ({ page }) => {
   const toaster = page.locator('[data-brume-toaster]');
 
-  await page.goto('/admin/users');
+  await page.goto('/admin/auth/users');
   for (let i = 0; i < 2; i++) {
     await page.goto('/admin/_demo/toast');
-    await expect(page).toHaveURL(/\/admin\/users$/);
+    await expect(page).toHaveURL(/\/admin\/auth\/users$/);
     await expect(toaster.getByRole('status').filter({ hasText: '已儲存' })).toHaveCount(1);
   }
 

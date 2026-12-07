@@ -47,8 +47,10 @@ return [
             ['title' => 'workbench::menu.order_summary', 'icon' => 'file-text', 'url' => '/order-summary'],
         ]],
         ['title' => 'workbench::menu.promotions', 'icon' => 'gift', 'url' => '/promotions'],
-        ['title' => 'workbench::menu.system', 'icon' => 'settings', 'children' => [
-            ['title' => 'workbench::menu.admins', 'icon' => 'users', 'url' => '/users'],
+        // The built-in pages (管理員, 角色); a menu item the user may not open is left out, and so is an empty group.
+        ['title' => 'brume::menu.system', 'icon' => 'settings', 'children' => [
+            ['title' => 'brume::menu.users', 'icon' => 'users', 'url' => '/auth/users'],
+            ['title' => 'brume::menu.roles', 'icon' => 'shield', 'url' => '/auth/roles'],
         ]],
     ],
 ];

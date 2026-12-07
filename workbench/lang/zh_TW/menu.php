@@ -10,8 +10,6 @@ return [
     'products' => '商品',
     'product_categories' => '商品分類',
     'promotions' => '滿額贈',
-    'system' => '系統',
-    'admins' => '管理員',
     'ordering' => '排序示範',
     'nav_menus' => '網站選單',
     'home_banners' => '首頁橫幅',

@@ -5,10 +5,18 @@ export const SESSION_COOKIE = 'brume_workbench_session';
 
 export const ADMIN = { username: 'admin', password: 'admin1234' };
 
-export async function login(page: Page, options: { remember?: boolean } = {}): Promise<void> {
+/** The demo roles PermissionSeeder makes: 客服 (orders: view and refund) and 倉管 (products: view, update and ship). */
+export const SUPPORT = { username: 'support', password: 'admin1234' };
+export const WAREHOUSE = { username: 'warehouse', password: 'admin1234' };
+
+export async function login(
+  page: Page,
+  options: { remember?: boolean; account?: { username: string; password: string } } = {},
+): Promise<void> {
+  const account = options.account ?? ADMIN;
   await page.goto('/admin/login');
-  await page.getByRole('textbox', { name: '帳號' }).fill(ADMIN.username);
-  await page.getByRole('textbox', { name: '密碼', exact: true }).fill(ADMIN.password);
+  await page.getByRole('textbox', { name: '帳號' }).fill(account.username);
+  await page.getByRole('textbox', { name: '密碼', exact: true }).fill(account.password);
   if (options.remember) await page.getByLabel('記住我').check();
   await page.getByRole('button', { name: '登入' }).click();
   await expect(page).toHaveURL(/\/admin$/);

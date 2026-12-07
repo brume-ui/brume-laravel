@@ -32,7 +32,7 @@ beforeEach(function () {
     $this->actingAs(brumeUser(), 'brume');
     Route::prefix('admin')->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])->group(function () {
         Route::get('', DashboardController::class)->name('brume.home');
-        Route::get('users', fn () => '')->name('brume.users.index');
+        Route::get('users', fn () => '')->name('brume.auth.users.index');
         Route::get('components', fn () => '')->name('brume.components');
         Route::brumeResource('orders', OrderController::class)->names('brume.orders');
         Route::brumeResource('nav-menus', NavMenuController::class)->names('brume.nav-menus');
