@@ -30,4 +30,5 @@ return [
     ],
     'captcha' => ':attribute 不正確。',
     'timezone' => ':attribute 必須是有效的時區。',
+    'permission_names' => ':attribute 含有格式不正確的權限名稱。',
 ];

@@ -20,6 +20,12 @@ function catalogResource(string $key): ?array
     return Brume::permissions()->resource($key);
 }
 
+/** The catalog's resource keys besides the package's own brume.users and brume.roles. */
+function projectResourceKeys(): array
+{
+    return array_values(array_filter(array_column(Brume::permissions()->toArray()['resources'], 'key'), fn (string $key) => ! str_starts_with($key, 'brume.')));
+}
+
 function abilityKeys(string $key): array
 {
     return array_column(catalogResource($key)['abilities'], 'key');
@@ -31,7 +37,7 @@ it('gives a resource the five built-in abilities in order, labelled by its name'
     $resource = catalogResource('orders');
     expect($resource['label'])->toBe('訂單')
         ->and(array_slice(abilityKeys('orders'), 0, 5))->toBe(['view', 'create', 'update', 'delete', 'export'])
-        ->and(Brume::permissions()->toArray()['resources'])->toHaveCount(1);
+        ->and(projectResourceKeys())->toBe(['orders']);
 });
 
 it('derives dotted keys from nested uris and drops parameters', function () {
@@ -94,7 +100,7 @@ it('merges routes sharing an explicit permissionKey into one resource', function
         Route::brumeResource('stock-imports', PermPlainResource::class)->permissionKey('orders');
     });
 
-    expect(Brume::permissions()->toArray()['resources'])->toHaveCount(1)
+    expect(projectResourceKeys())->toBe(['orders'])
         ->and(catalogResource('stock-imports'))->toBeNull()
         ->and(catalogResource('orders')['label'])->toBe('訂單');
 });
@@ -223,6 +229,6 @@ it('builds a catalog that satisfies the PermissionCatalog schema and its semanti
     }
 });
 
-it('returns an empty catalog with no Brume routes marked', function () {
-    expect(Brume::permissions()->toArray())->toBe(['resources' => []]);
+it('has only the package\'s own 管理員 and 角色 with no project routes marked', function () {
+    expect(array_column(Brume::permissions()->toArray()['resources'], 'label', 'key'))->toBe(['brume.users' => '管理員', 'brume.roles' => '角色']);
 });

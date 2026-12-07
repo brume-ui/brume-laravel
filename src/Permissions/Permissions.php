@@ -132,6 +132,23 @@ final class Permissions
         return $byUser[$id];
     }
 
+    /**
+     * The catalog names $user may hand on to a role or another admin (spec §5.7): every name for a
+     * super admin, the catalog names their roles grant for anyone else, none without a user or for
+     * a disabled one. Names the catalog no longer has are never grantable.
+     *
+     * @return list<string>
+     */
+    public function grantableBy(?Authenticatable $user): array
+    {
+        if ($user === null || $this->isDisabled($user)) {
+            return [];
+        }
+        $catalog = $this->brume->permissions()->names();
+
+        return $this->isSuper($user) ? $catalog : array_values(array_intersect($catalog, $this->namesFor($user)));
+    }
+
     /** Forget the names read in this request, after a role or a membership changed. */
     public function flush(): void
     {

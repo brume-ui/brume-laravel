@@ -22,6 +22,23 @@ final class Catalog
         return ['resources' => $this->resources];
     }
 
+    /**
+     * Every permission name in the catalog, in matrix order.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        $names = [];
+        foreach ($this->resources as $resource) {
+            foreach ($resource['abilities'] as $ability) {
+                $names[] = $resource['key'].'.'.$ability['key'];
+            }
+        }
+
+        return $names;
+    }
+
     /** Whether `<resource key>.<ability>` is in the catalog. */
     public function has(string $name): bool
     {

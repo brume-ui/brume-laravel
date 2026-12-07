@@ -122,5 +122,10 @@ return [
     // url is relative to route.prefix
     'menu' => [
         ['title' => 'brume::menu.dashboard', 'icon' => 'layout-dashboard', 'url' => '/'],
+        // The built-in admin and role pages (routes brume.auth.users.*, brume.auth.roles.*).
+        ['title' => 'brume::menu.system', 'icon' => 'settings', 'children' => [
+            ['title' => 'brume::menu.users', 'icon' => 'users', 'url' => '/auth/users'],
+            ['title' => 'brume::menu.roles', 'icon' => 'shield', 'url' => '/auth/roles'],
+        ]],
     ],
 ];

@@ -12,6 +12,15 @@ class Role extends Model
 
     protected $fillable = ['name', 'slug'];
 
+    /** Members simply lose a deleted role, whether or not the connection enforces the foreign keys. */
+    protected static function booted(): void
+    {
+        static::deleting(function (Role $role) {
+            $role->getConnection()->table('brume_role_user')->where('role_id', $role->getKey())->delete();
+            $role->getConnection()->table('brume_role_permissions')->where('role_id', $role->getKey())->delete();
+        });
+    }
+
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(config('brume.auth.model', User::class), 'brume_role_user', 'role_id', 'user_id');

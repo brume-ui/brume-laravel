@@ -753,6 +753,12 @@ class Form implements Renderable, Responsable
         return $this->add(new Fields\SwitchField($name, $label));
     }
 
+    /** The permission matrix: a list of permission names, drawn from Brume::permissions() (see Fields\Permissions). */
+    public function permissions(string $name, string $label): Fields\Permissions
+    {
+        return $this->add(new Fields\Permissions($name, $label));
+    }
+
     public function tags(string $name, ?string $label = null): Fields\Tags
     {
         return $this->add(new Fields\Tags($name, $label));

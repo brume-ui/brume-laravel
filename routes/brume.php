@@ -5,6 +5,8 @@
 // Project-specific admin routes live in the project's own routes/brume.php,
 // loaded in the same group behind brume.auth and brume.authorize.
 
+use Brume\Admin\RoleResource;
+use Brume\Admin\UserResource;
 use Brume\Http\Controllers\AuthController;
 use Brume\Http\Controllers\CaptchaController;
 use Brume\Map\GeocodeController;
@@ -27,4 +29,10 @@ Route::name('brume.')->group(function () {
         // Any signed-in user may open the home page (Permissions::requiredFor answers []).
         RouteMeta::set([Route::get('/', config('brume.home'))->name('home')], [Permissions::HOME => true]);
     });
+
+    // The built-in 管理員 and 角色 pages (spec §5.7). Unlike the routes above they are checked like
+    // any resource: brumeResource adds brume.auth and brume.authorize, and the reserved brume.* keys
+    // make them grantable to a role (super admins only until then).
+    Route::brumeResource('auth/users', UserResource::class)->package()->permissionKey('brume.users')->label('管理員');
+    Route::brumeResource('auth/roles', RoleResource::class)->package()->permissionKey('brume.roles')->label('角色');
 });

@@ -12,6 +12,7 @@ use Brume\Http\ErrorResponse;
 use Brume\Options\OptionsController;
 use Brume\Pages\ErrorPage;
 use Brume\Uploads\UploadController;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -42,8 +43,10 @@ abstract class Resource extends Controller
         $grid = Grid::make($this->query())->title($this->name);
         $this->grid($grid);
         $form = $this->buildForm($request);
-        $grid->resource(['name' => $this->name, 'createUrl' => $this->url($request, 'create'), 'editUrl' => $this->url($request, 'edit', '__BRUME_ID__'), 'presentation' => $form->resolvedPresentation()]);
-        $grid->editUrl(fn (Model $record) => $this->url($request, 'edit', $record->getKey()));
+        $editable = $this->editableRows($request);
+        // The {id} template gives every row an edit entry, so with a per-row rule only _meta.editUrl is sent.
+        $grid->resource(['name' => $this->name, 'createUrl' => $this->url($request, 'create')] + ($editable === null ? ['editUrl' => $this->url($request, 'edit', '__BRUME_ID__')] : []) + ['presentation' => $form->resolvedPresentation()]);
+        $grid->editUrl(fn (Model $record) => $editable === null || $editable($record) ? $this->url($request, 'edit', $record->getKey()) : null);
         $quick = Form::make($this->query());
         $this->quickCreate($quick);
         if ($quick->fields() !== []) {
@@ -92,7 +95,11 @@ abstract class Resource extends Controller
 
     final public function edit(Request $request)
     {
-        return ($record = $this->record($request)) === null ? $this->notFound($request) : $this->buildForm($request, $record)->toResponse($request);
+        return match (true) {
+            ($record = $this->record($request)) === null => $this->notFound($request),
+            ! $this->mayEdit($request, $record) => $this->forbidden($request),
+            default => $this->buildForm($request, $record)->toResponse($request),
+        };
     }
 
     final public function options(Request $request)
@@ -102,7 +109,11 @@ abstract class Resource extends Controller
 
     final public function recordOptions(Request $request)
     {
-        return ($record = $this->record($request)) === null ? $this->notFound($request) : app(OptionsController::class)->respond($this->buildForm($request, $record), $request);
+        return match (true) {
+            ($record = $this->record($request)) === null => $this->notFound($request),
+            ! $this->mayEdit($request, $record) => $this->forbidden($request),
+            default => app(OptionsController::class)->respond($this->buildForm($request, $record), $request),
+        };
     }
 
     final public function store(Request $request)
@@ -112,7 +123,28 @@ abstract class Resource extends Controller
 
     final public function update(Request $request)
     {
-        return ($record = $this->record($request)) === null ? $this->notFound($request) : $this->persist($request, $record);
+        return match (true) {
+            ($record = $this->record($request)) === null => $this->notFound($request),
+            ! $this->mayEdit($request, $record) => $this->forbidden($request),
+            default => $this->persist($request, $record),
+        };
+    }
+
+    /**
+     * Which rows the signed-in admin may edit, on top of the route's update permission: null for
+     * every row (the default), or fn (Model $record): bool. A row it refuses has no edit link, and
+     * its edit form, form options, save and upload answer 403.
+     */
+    protected function editableRows(Request $request): ?Closure
+    {
+        return null;
+    }
+
+    final protected function mayEdit(Request $request, Model $record): bool
+    {
+        $editable = $this->editableRows($request);
+
+        return $editable === null || (bool) $editable($record);
     }
 
     protected function persist(Request $request, ?Model $record)
@@ -158,6 +190,18 @@ abstract class Resource extends Controller
         $id = $lookup->normalizeId($request->attributes->get(ResourceRouteRegistrar::RECORD));
 
         return $id === null ? null : $lookup->find([$id])?->first();
+    }
+
+    /** The 403 brume.authorize answers: the error page, or a JSON ErrorResponse to a form or JSON call. */
+    protected function forbidden(Request $request)
+    {
+        $page = ErrorPage::forbidden();
+        $response = $request->hasHeader('X-Brume-Form') || $request->expectsJson() || $request->route()?->getAction('brume_resource_upload') === true
+            ? ErrorResponse::make($page->title(), $page->status())
+            : Brume::render($page)->toResponse($request)->setStatusCode($page->status());
+        $response->setVary('X-Brume-Form', false);
+
+        return $response;
     }
 
     protected function notFound(Request $request)

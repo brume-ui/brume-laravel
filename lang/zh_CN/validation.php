@@ -30,4 +30,5 @@ return [
     ],
     'captcha' => ':attribute 不正确。',
     'timezone' => ':attribute 必须是有效的时区。',
+    'permission_names' => ':attribute 含有格式不正确的权限名称。',
 ];
