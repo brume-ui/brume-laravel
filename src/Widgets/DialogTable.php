@@ -4,6 +4,7 @@ namespace Brume\Widgets;
 
 use Brume\Grid\Tools\RowTool;
 use Brume\Page\PageContext;
+use Brume\Permissions\HasPermission;
 use Closure;
 use InvalidArgumentException;
 
@@ -15,6 +16,7 @@ use InvalidArgumentException;
  */
 class DialogTable implements Tool
 {
+    use HasPermission;
     use HasTrigger;
     use RowTool;
 

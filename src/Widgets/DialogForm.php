@@ -4,6 +4,7 @@ namespace Brume\Widgets;
 
 use Brume\Grid\Tools\RowTool;
 use Brume\Page\PageContext;
+use Brume\Permissions\HasPermission;
 use Closure;
 
 /**
@@ -14,6 +15,7 @@ use Closure;
  */
 class DialogForm implements Tool
 {
+    use HasPermission;
     use HasTrigger;
     use RowTool;
 

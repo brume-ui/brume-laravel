@@ -91,7 +91,7 @@ class Card implements PageNode
             + ($this->collapsible ? ['collapsible' => true] : [])
             + ($this->collapsed ? ['collapsed' => true] : [])
             + ($this->flush ? ['flush' => true] : [])
-            + ($this->tools !== [] ? ['tools' => array_map(fn (Tool $tool) => $tool->toNode($context), $this->tools)] : [])
-            + ['children' => array_map(fn (PageNode|Grid|Form $child) => $context->node($child), $this->children)];
+            + (($tools = $context->nodes($this->tools)) !== [] ? ['tools' => $tools] : [])
+            + ['children' => $context->nodes($this->children)];
     }
 }

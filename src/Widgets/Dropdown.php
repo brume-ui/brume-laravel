@@ -4,6 +4,7 @@ namespace Brume\Widgets;
 
 use Brume\Grid\Actions\Action;
 use Brume\Page\PageContext;
+use Brume\Permissions\HasPermission;
 use InvalidArgumentException;
 
 /**
@@ -12,6 +13,8 @@ use InvalidArgumentException;
  */
 class Dropdown implements Tool
 {
+    use HasPermission;
+
     protected ?string $icon = null;
 
     protected ?string $variant = null;

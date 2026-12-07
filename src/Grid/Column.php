@@ -7,6 +7,7 @@ use Brume\Grid\Concerns\HasDisplays;
 use Brume\Grid\Concerns\HasEditing;
 use Brume\Grid\Filters\Filter;
 use Brume\Grid\Filters\Filters;
+use Brume\Permissions\HasPermission;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
@@ -23,6 +24,7 @@ class Column
 {
     use HasDisplays;
     use HasEditing;
+    use HasPermission;
 
     protected bool $numeric = false;
 

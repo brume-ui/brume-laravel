@@ -32,6 +32,6 @@ class Column
     /** @return list<array<string, mixed>> */
     public function toNodes(PageContext $context): array
     {
-        return array_map(fn (PageNode|Grid|Form $child) => $context->node($child), $this->children);
+        return $context->nodes($this->children);
     }
 }

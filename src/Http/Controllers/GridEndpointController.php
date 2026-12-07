@@ -13,10 +13,12 @@ use Brume\Grid\Ordering\Reorderer;
 use Brume\Http\ErrorResponse;
 use Brume\Http\Middleware\HandleGridEndpoint;
 use Brume\Options\OptionContext;
+use Brume\Pages\ErrorPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -78,6 +80,8 @@ class GridEndpointController
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         } catch (NotFoundHttpException $e) {
             return ErrorResponse::make($e->getMessage(), 404);
+        } catch (AccessDeniedHttpException) {
+            return ErrorResponse::make(ErrorPage::forbidden()->title(), 403);
         }
     }
 

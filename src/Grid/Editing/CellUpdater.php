@@ -7,10 +7,13 @@ use Brume\Form\JsonValues;
 use Brume\Grid\Column;
 use Brume\Grid\Grid;
 use Brume\Grid\RowLookup;
+use Brume\Permissions\Permissions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -35,6 +38,7 @@ class CellUpdater
      *
      * @throws ValidationException 422: a body that is not a CellUpdateRequest, a column that is
      *                             not edited inline, an id that cannot be a key, or a refused value
+     * @throws AccessDeniedHttpException 403: the user lacks the column's permission
      * @throws NotFoundHttpException 404: the id is not in the grid's query
      */
     public function update(Grid $grid, Request $request, string $id): array
@@ -50,6 +54,12 @@ class CellUpdater
 
         if ($column === null) {
             throw ValidationException::withMessages(['column' => __('brume::grid.cell.not_editable')]);
+        }
+
+        // The column's permission() (else update, which the route already asked for).
+        $permissions = app(Permissions::class);
+        if (! $permissions->permitsColumn($permissions->user(), $column, $request->route() instanceof Route ? $request->route() : null)) {
+            throw new AccessDeniedHttpException;
         }
 
         $key = $this->validId($rows, $id);

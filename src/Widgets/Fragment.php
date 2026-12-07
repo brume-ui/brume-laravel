@@ -81,7 +81,7 @@ final class Fragment implements Responsable
         }
 
         $context = new PageContext($request);
-        $nodes = $context->withinFragment(fn () => array_map(fn (PageNode|Grid|Form $node) => $context->node($node), $this->nodes));
+        $nodes = $context->withinFragment(fn () => $context->nodes($this->nodes));
         $context->finish();
 
         return response()

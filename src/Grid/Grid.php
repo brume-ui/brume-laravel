@@ -13,6 +13,7 @@ use Brume\Grid\Ordering\Tree;
 use Brume\Grid\Query\Like;
 use Brume\Http\Controllers\GridEndpointController;
 use Brume\Page\PageContext;
+use Brume\Permissions\Permissions;
 use Brume\Support\Href;
 use Brume\Widgets\Button;
 use Brume\Widgets\DialogForm;
@@ -131,6 +132,9 @@ class Grid implements Renderable, Responsable
     }
 
     protected bool $deletable = false;
+
+    /** Whether rows carry _meta.editUrl for this user, once asked (see showsEditUrl()). */
+    protected ?bool $editUrlShown = null;
 
     protected ?Closure $editUrl = null;
 
@@ -870,7 +874,9 @@ class Grid implements Renderable, Responsable
      */
     public function rowFor(Model $model): array
     {
-        return $this->row($model, $this->actionsOf('row'), $this->rowTools());
+        $request = app('request');
+
+        return $this->row($model, $this->allowedActions('row', $request), $this->visibleRowTools($request));
     }
 
     /**
@@ -893,10 +899,12 @@ class Grid implements Renderable, Responsable
         $state = GridQuery::fromRequest($request, $this);
         $endpoints = $this->endpoints($request);
         $ordering = $this->ordering();
-        // Without the endpoint nothing could run them, so the actions are left out.
-        $actions = $endpoints !== null ? ['row' => $this->actionsOf('row'), 'batch' => $this->actionsOf('batch'), 'tool' => $this->actionsOf('tool')]
+        // Without the endpoint nothing could run them, so the actions are left out; so is every
+        // action, tool, editor and link the user lacks the permission for (spec §5.4).
+        $actions = $endpoints !== null ? ['row' => $this->allowedActions('row', $request), 'batch' => $this->allowedActions('batch', $request), 'tool' => $this->allowedActions('tool', $request)]
             : ['row' => [], 'batch' => [], 'tool' => []];
-        $rowTools = $this->rowTools();
+        $rowTools = $this->visibleRowTools($request);
+        $permissions = app(Permissions::class);
         $toolbar = $this->toolbarSchema($context, $endpoints !== null);
 
         if ($ordering !== null && $ordering['mode'] === 'tree') {
@@ -931,7 +939,7 @@ class Grid implements Renderable, Responsable
             + ($this->description !== null ? ['description' => $this->description] : [])
             + [
                 'gridId' => $this->id ?? $request->route()?->getName() ?? $request->path(),
-                'columns' => array_map(fn (Column $column, int $i) => $column->toSchema() + (isset($layout['fixed'][$i]) ? ['fixed' => $layout['fixed'][$i]] : []), $this->columns, array_keys($this->columns)),
+                'columns' => array_map(fn (Column $column, int $i) => $this->columnSchema($column, $request) + (isset($layout['fixed'][$i]) ? ['fixed' => $layout['fixed'][$i]] : []), $this->columns, array_keys($this->columns)),
                 'rows' => $rows,
                 'pagination' => $pagination,
                 'query' => $state->toArray(),
@@ -956,12 +964,73 @@ class Grid implements Renderable, Responsable
                 'rowOrder' => $this->rowOrder($actions['row'], $rowTools),
             ] : [])
             + ($endpoints !== null ? ['endpoints' => $endpoints] : [])
-            + ($endpoints !== null && $this->exportable ? ['export' => ['url' => $this->endpointBase($request).'/export']] : [])
+            + ($endpoints !== null && $this->exportable && $permissions->shows(null, 'export', $request) ? ['export' => ['url' => $this->endpointBase($request).'/export']] : [])
             + ($endpoints !== null && $ordering !== null ? ['ordering' => ['mode' => $ordering['mode'], 'column' => $ordering['column'], 'direction' => $ordering['direction']]
                 + (($ordering['maxDepth'] ?? null) !== null ? ['maxDepth' => $ordering['maxDepth']] : [])] : [])
             + ($this->empty !== null ? ['empty' => $this->empty] : [])
-            + ($endpoints !== null && $this->quickFields !== null ? ['quickCreate' => $this->quickSchema($request)] : [])
-            + ($this->resource !== null ? ['resource' => $this->resource] : []);
+            + ($endpoints !== null && $this->quickFields !== null && $permissions->shows(null, 'create', $request) ? ['quickCreate' => $this->quickSchema($request)] : [])
+            + ($this->resource !== null ? ['resource' => $this->resourceSchema($request)] : []);
+    }
+
+    /** A column's schema; an editable one the user may not edit is sent without its editor. */
+    protected function columnSchema(Column $column, Request $request): array
+    {
+        $schema = $column->toSchema();
+        if ($column->isEditable() && ! app(Permissions::class)->showsEditor($column, $request)) {
+            unset($schema['editor']);
+        }
+
+        return $schema;
+    }
+
+    /** The resource's meta: the create page needs create, the edit page update. */
+    protected function resourceSchema(Request $request): array
+    {
+        $permissions = app(Permissions::class);
+        $resource = $this->resource;
+        if (! $permissions->shows(null, 'create', $request)) {
+            unset($resource['createUrl']);
+        }
+        if (! $permissions->shows(null, 'update', $request)) {
+            unset($resource['editUrl']);
+        }
+
+        return $resource;
+    }
+
+    /**
+     * The actions of $target the user may run: permission() if given, else delete for the built-in
+     * delete, create for 新增子項, update for any other (R5).
+     *
+     * @param  'row'|'batch'|'tool'  $target
+     * @return list<Action>
+     */
+    protected function allowedActions(string $target, Request $request): array
+    {
+        $permissions = app(Permissions::class);
+
+        return array_values(array_filter($this->actionsOf($target), fn (Action $action) => $permissions->showsAction($action, $request)));
+    }
+
+    /**
+     * The row tools the user sees: one marked with permission() needs it.
+     *
+     * @return array<string, Button|Modal|DialogForm|DialogTable>
+     */
+    protected function visibleRowTools(Request $request): array
+    {
+        $permissions = app(Permissions::class);
+
+        return array_filter($this->rowTools(), fn (object $tool) => $permissions->showsNode($tool, $request));
+    }
+
+    /**
+     * Whether rows carry _meta.editUrl: on a resource's list only with update (a plain grid's
+     * editUrl() points wherever the project likes, and that page checks its own permission).
+     */
+    protected function showsEditUrl(): bool
+    {
+        return $this->editUrlShown ??= $this->resource === null || app(Permissions::class)->shows(null, 'update');
     }
 
     /**
@@ -1297,20 +1366,28 @@ class Grid implements Renderable, Responsable
         }
 
         $nodes = [];
+        $permissions = app(Permissions::class);
+        $request = $context->request();
 
         foreach ($this->toolbar as $tool) {
             if ($tool instanceof Action) {
-                if ($withActions) {
+                if ($withActions && $permissions->showsAction($tool, $request)) {
                     $nodes[] = ['type' => 'action', 'key' => $tool->key()];
                 }
 
                 continue;
             }
 
+            // A Dropdown or widget marked with a permission the user lacks.
+            if (! $permissions->showsNode($tool, $request)) {
+                continue;
+            }
+
             if ($tool instanceof Dropdown) {
                 $node = $context->withinGridToolbar(fn () => $tool->toNode($context));
-                if (! $withActions) {
-                    $node['items'] = $this->withoutActionItems($node['items']);
+                $kept = $withActions ? array_map(fn (Action $action) => $action->key(), array_filter($tool->actions(), fn (Action $action) => $permissions->showsAction($action, $request))) : [];
+                if (! $withActions || count($kept) < count($tool->actions())) {
+                    $node['items'] = $this->withoutActionItems($node['items'], $kept);
 
                     // Nothing left to choose: the dropdown goes too.
                     if ($node['items'] === []) {
@@ -1333,18 +1410,20 @@ class Grid implements Renderable, Responsable
     }
 
     /**
-     * A dropdown's items without its action items, and without the dividers that leaves at the
-     * start, at the end or next to another divider. Empty when only dividers would be left.
+     * A dropdown's items without its action items (but those keyed in $keep), and without the
+     * dividers that leaves at the start, at the end or next to another divider. Empty when only
+     * dividers would be left.
      *
      * @param  list<array<string, mixed>>  $items
+     * @param  list<string>  $keep
      * @return list<array<string, mixed>>
      */
-    protected function withoutActionItems(array $items): array
+    protected function withoutActionItems(array $items, array $keep = []): array
     {
         $kept = [];
 
         foreach ($items as $item) {
-            if ($item['type'] === 'action' || ($item['type'] === 'divider' && ($kept === [] || end($kept)['type'] === 'divider'))) {
+            if (($item['type'] === 'action' && ! in_array($item['key'], $keep, true)) || ($item['type'] === 'divider' && ($kept === [] || end($kept)['type'] === 'divider'))) {
                 continue;
             }
             $kept[] = $item;
@@ -1540,7 +1619,7 @@ class Grid implements Renderable, Responsable
 
         $meta = array_filter($meta);
 
-        $editUrl = $this->editUrl !== null ? ($this->editUrl)($model) : null;
+        $editUrl = $this->editUrl !== null && $this->showsEditUrl() ? ($this->editUrl)($model) : null;
 
         if ($editUrl !== null && ($editUrl = Href::checked((string) $editUrl, 'editUrl()')) !== null) {
             $meta['editUrl'] = $editUrl;

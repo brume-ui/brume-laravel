@@ -5,6 +5,7 @@ namespace Brume\Grid\Actions;
 use Brume\Form\Form;
 use Brume\Form\FormValidator;
 use Brume\Form\JsonValues;
+use Brume\Permissions\HasPermission;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -23,6 +24,8 @@ use LogicException;
  */
 class Action
 {
+    use HasPermission;
+
     /** Shortcut names besides a single character. */
     public const SHORTCUT_KEYS = ['Enter', 'Delete', 'Backspace'];
 

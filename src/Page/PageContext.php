@@ -4,6 +4,7 @@ namespace Brume\Page;
 
 use Brume\Form\Form;
 use Brume\Grid\Grid;
+use Brume\Permissions\Permissions;
 use Closure;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -237,6 +238,23 @@ final class PageContext
         }
 
         return $child instanceof Grid ? $this->embedGrid($child) : $this->embedForm($child);
+    }
+
+    /**
+     * Children of a row column, card, content tab, modal or fragment, as schema nodes: a widget
+     * marked with a permission the user lacks is left out (spec §5.4).
+     *
+     * @param  list<PageNode|Grid|Form>  $children
+     * @return list<array<string, mixed>>
+     */
+    public function nodes(array $children): array
+    {
+        $permissions = app(Permissions::class);
+
+        return array_values(array_map(
+            fn (PageNode|Grid|Form $child) => $this->node($child),
+            array_filter($children, fn (PageNode|Grid|Form $child) => $permissions->showsNode($child, $this->request)),
+        ));
     }
 
     /** Checks that need the whole page; Page::toSchema() calls it after the walk. */

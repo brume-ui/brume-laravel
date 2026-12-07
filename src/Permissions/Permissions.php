@@ -3,14 +3,18 @@
 namespace Brume\Permissions;
 
 use Brume\BrumeManager;
+use Brume\Grid\Actions\Action;
+use Brume\Grid\Actions\AddChildAction;
 use Brume\Grid\Actions\DeleteAction;
+use Brume\Grid\Column;
 use Brume\Grid\GridRouteRegistrar;
-use Brume\Http\Middleware\HandleGridEndpoint;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use WeakMap;
 
 /**
@@ -26,9 +30,13 @@ final class Permissions
     /** Route action key on the resource form routes: create, store, edit, update, upload, options, ... */
     public const FORM = 'brume_resource_form';
 
-    /** The ability each grid endpoint needs besides view. The action endpoint is decided per action key. */
+    /**
+     * The ability each grid endpoint needs besides view. The action endpoint needs view only here:
+     * ActionRunner checks the action's own permission once it has found the action (R5).
+     */
     private const GRID_ENDPOINTS = [
         'page' => null,
+        'action' => null,
         'options' => null,
         'reorder-items' => null,
         'quick-create' => 'create',
@@ -127,7 +135,9 @@ final class Permissions
 
     /**
      * What a route needs (spec §5.2): null = super admins only (a plain route nobody marked);
-     * [] = any signed-in user (the Brume home); otherwise every listed name.
+     * [] = any signed-in user (the Brume home); otherwise every listed name. The action and cell
+     * endpoints' per-action and per-column requirements are checked by ActionRunner and CellUpdater,
+     * which know the action and column; $request is unused since then and kept for callers.
      *
      * @return list<string>|null
      */
@@ -150,7 +160,7 @@ final class Permissions
             }
 
             $required[] = "{$key}.view";
-            if (($ability = $this->ability($route, $request)) !== null) {
+            if (($ability = $this->ability($route)) !== null) {
                 $required[] = "{$key}.{$ability}";
             }
         } elseif ($key !== null) {
@@ -165,6 +175,137 @@ final class Permissions
         }
 
         return $required === [] ? null : array_values(array_unique($required));
+    }
+
+    /** The signed-in Brume user, or null. */
+    public function user(): ?Authenticatable
+    {
+        return Auth::guard(config('brume.auth.guard'))->user();
+    }
+
+    /**
+     * Whether $user may use a node: one marked with permission($declared) needs that permission; an
+     * unmarked one needs $ability on the route's key (none: anyone signed in). A default the catalog
+     * lacks, or a route without a key, leaves it to super admins (R2); a declared name the catalog
+     * lacks is a declaration error (see declaredName()).
+     */
+    public function permits(?Authenticatable $user, ?string $declared, ?string $ability, ?Route $route): bool
+    {
+        if ($declared !== null) {
+            $name = $this->declaredName($declared, $route);
+
+            return $name !== null && $this->allows($user, $name);
+        }
+        if ($user === null || $this->isDisabled($user)) {
+            return false;
+        }
+        if ($ability === null) {
+            return true;
+        }
+        $key = $route !== null ? $this->brume->permissions()->keyForRoute($route) : null;
+
+        return $key !== null ? $this->allows($user, "{$key}.{$ability}") : $this->isSuper($user);
+    }
+
+    /**
+     * What the serializers ask: whether the signed-in user sees a node (see permits()). Without a
+     * signed-in Brume user (a schema built outside a Brume request) nothing is left out but a node
+     * whose declared name is refused.
+     */
+    public function shows(?string $declared, ?string $ability = null, ?Request $request = null): bool
+    {
+        $route = ($request ?? app('request'))->route();
+        $route = $route instanceof Route ? $route : null;
+        $user = $this->user();
+
+        if ($user === null) {
+            return $declared === null || $this->declaredName($declared, $route) !== null;
+        }
+
+        return $this->permits($user, $declared, $ability, $route);
+    }
+
+    /** Whether the signed-in user sees $node (an Action, Column or widget): only permission() counts here. */
+    public function showsNode(object $node, ?Request $request = null): bool
+    {
+        $declared = method_exists($node, 'requiredPermission') ? $node->requiredPermission() : null;
+
+        return $declared === null || $this->shows($declared, null, $request);
+    }
+
+    /**
+     * An action's requirement (R5): its permission() if given, else delete for the built-in delete,
+     * create for 新增子項, update for any other.
+     *
+     * @return array{0: ?string, 1: ?string} [declared name, default ability]
+     */
+    public function actionRequirement(Action $action): array
+    {
+        if (($declared = $action->requiredPermission()) !== null) {
+            return [$declared, null];
+        }
+
+        return [null, match (true) {
+            $action instanceof DeleteAction => 'delete',
+            $action instanceof AddChildAction => 'create',
+            default => 'update',
+        }];
+    }
+
+    public function permitsAction(?Authenticatable $user, Action $action, ?Route $route): bool
+    {
+        [$declared, $ability] = $this->actionRequirement($action);
+
+        return $this->permits($user, $declared, $ability, $route);
+    }
+
+    public function showsAction(Action $action, ?Request $request = null): bool
+    {
+        [$declared, $ability] = $this->actionRequirement($action);
+
+        return $this->shows($declared, $ability, $request);
+    }
+
+    /** An editable column needs its permission() if given, else update. */
+    public function permitsColumn(?Authenticatable $user, Column $column, ?Route $route): bool
+    {
+        $declared = $column->requiredPermission();
+
+        return $this->permits($user, $declared, $declared === null ? 'update' : null, $route);
+    }
+
+    public function showsEditor(Column $column, ?Request $request = null): bool
+    {
+        $declared = $column->requiredPermission();
+
+        return $this->shows($declared, $declared === null ? 'update' : null, $request);
+    }
+
+    /**
+     * The full name of a permission() declaration: relative names get the route's key. A name the
+     * catalog lacks (or a relative one on a route without a key) throws in local and testing;
+     * elsewhere it is report()ed and null is returned, which every check treats as denied.
+     */
+    public function declaredName(string $declared, ?Route $route): ?string
+    {
+        $key = $route !== null ? $this->brume->permissions()->keyForRoute($route) : null;
+        $uri = $route !== null ? '/'.ltrim($route->uri(), '/') : '（沒有路由）';
+
+        if (str_contains($declared, '.')) {
+            $name = $declared;
+        } elseif ($key !== null) {
+            $name = "{$key}.{$declared}";
+        } else {
+            return $this->undeclared(new LogicException("路由「{$uri}」沒有權限 key，相對的權限名稱「{$declared}」無法補上資源 key；請寫完整名稱（例如 orders.{$declared}），或用 ->permissionKey() 讓這個路由成為一個資源。"));
+        }
+
+        if ($this->brume->permissions()->has($name)) {
+            return $name;
+        }
+
+        $ability = substr($name, strrpos($name, '.') + 1);
+
+        return $this->undeclared(new LogicException("路由「{$uri}」上標記的權限「{$name}」不在權限清單裡；請用 #[Permission('{$ability}', '名稱')] 或路由的 ->permissions([...]) 宣告它，或改用已有的權限名稱。"));
     }
 
     public function isSuper(Authenticatable $user): bool
@@ -185,6 +326,16 @@ final class Permissions
         return $user instanceof Model && $user->getAttribute('disabled_at') !== null;
     }
 
+    private function undeclared(LogicException $e): null
+    {
+        if (app()->environment('local', 'testing')) {
+            throw $e;
+        }
+        report($e);
+
+        return null;
+    }
+
     private function isBrumeUser(Authenticatable $user): bool
     {
         $model = config('brume.auth.model');
@@ -193,7 +344,7 @@ final class Permissions
     }
 
     /** The ability a resource / grid / page endpoint needs besides view (spec §5.2). */
-    private function ability(Route $route, ?Request $request): ?string
+    private function ability(Route $route): ?string
     {
         $form = $route->getAction(self::FORM);
         if (is_string($form)) {
@@ -202,16 +353,6 @@ final class Permissions
         }
 
         $endpoint = $route->getAction(GridRouteRegistrar::ACTION_KEY);
-        if ($endpoint === 'action') {
-            $parameter = GridRouteRegistrar::ENDPOINT_PARAMETERS['action'];
-            $request ??= app('request');
-            // The action key is a request value: RouteMatched moves it off the route into a request attribute.
-            $key = $route->hasParameter($parameter) ? $route->parameter($parameter)
-                : ($request->route() === $route ? $request->attributes->get(HandleGridEndpoint::ARGUMENT) : null);
-
-            // The built-in delete needs delete; any other action update (spec §5.2, §5.4).
-            return $key === DeleteAction::KEY ? 'delete' : 'update';
-        }
 
         return array_key_exists((string) $endpoint, self::GRID_ENDPOINTS) ? self::GRID_ENDPOINTS[$endpoint] : 'update';
     }

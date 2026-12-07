@@ -84,7 +84,7 @@ class Tabs implements PageNode
             $tabs[] = $tab
                 + (isset($this->badges[$key]) ? ['badge' => $this->badges[$key]] : [])
                 + (isset($this->tooltips[$key]) ? ['tooltip' => $this->tooltips[$key]] : [])
-                + ($children !== null ? ['children' => array_map(fn (PageNode|Grid|Form $child) => $context->node($child), $children)] : []);
+                + ($children !== null ? ['children' => $context->nodes($children)] : []);
         }
 
         return ['type' => 'tabs', 'key' => $this->key, 'tabs' => $tabs];

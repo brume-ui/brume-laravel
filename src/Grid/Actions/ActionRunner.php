@@ -5,10 +5,13 @@ namespace Brume\Grid\Actions;
 use Brume\Grid\Grid;
 use Brume\Grid\RowLookup;
 use Brume\Http\ErrorResponse;
+use Brume\Pages\ErrorPage;
+use Brume\Permissions\Permissions;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -18,9 +21,10 @@ use Illuminate\Validation\ValidationException;
  *
  * The rows come from the grid's own query (the developer's conditions and global scopes, not the
  * list's search, filters or paging; see Grid::rows()), so an id the list could never show is refused
- * with 404, and a row the action's visible() refuses with 403, before anything runs. A batch takes
- * at most the grid's largest page of ids. The action runs in a database transaction on the model's
- * connection.
+ * with 404, and a row the action's visible() refuses with 403, before anything runs. An action the
+ * user lacks the permission for (its permission(), else delete / create / update) is refused with
+ * 403 before the body is read. A batch takes at most the grid's largest page of ids. The action
+ * runs in a database transaction on the model's connection.
  */
 class ActionRunner
 {
@@ -28,8 +32,19 @@ class ActionRunner
     {
         // An action key the grid does not have is a 404 whatever the body says, like an
         // endpoint the grid does not offer.
-        if (array_filter(['row', 'batch', 'tool'], fn (string $target) => $grid->findAction($target, $key) !== null) === []) {
+        $found = array_filter(array_map(fn (string $target) => $grid->findAction($target, $key), ['row', 'batch', 'tool']));
+        if ($found === []) {
             return ErrorResponse::make(__('brume::grid.endpoint_unavailable'), 404);
+        }
+
+        // The action's own permission (R5): refused before the body is even read when no action
+        // under this key is allowed, and again below for the one the target names.
+        $permissions = app(Permissions::class);
+        $user = $permissions->user();
+        $route = $request->route() instanceof Route ? $request->route() : null;
+        $allowed = fn (Action $action) => $permissions->permitsAction($user, $action, $route);
+        if (array_filter($found, $allowed) === []) {
+            return $this->forbidden();
         }
 
         try {
@@ -40,6 +55,10 @@ class ActionRunner
 
             if ($action === null) {
                 return ErrorResponse::make(__('brume::grid.endpoint_unavailable'), 404);
+            }
+
+            if (! $allowed($action)) {
+                return $this->forbidden();
             }
 
             $models = $rows->find($ids);
@@ -63,6 +82,12 @@ class ActionRunner
 
         // An object even when empty: a PHP [] would encode as a JSON list.
         return new JsonResponse(['feedback' => (object) $feedback->toArray()]);
+    }
+
+    /** The 403 brume.authorize answers, for an action the user may not run. */
+    protected function forbidden(): JsonResponse
+    {
+        return ErrorResponse::make(ErrorPage::forbidden()->title(), 403);
     }
 
     /**

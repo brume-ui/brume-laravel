@@ -75,10 +75,10 @@ it('refuses a role lacking the endpoint permission and lets one holding it throu
     $this->json($method, $uri)->assertForbidden()->assertExactJson(['message' => '你沒有權限使用這個功能']);
 
     $this->actingAs(brumeUserWith(array_values(array_unique(['orders.view', "orders.{$ability}"]))), 'brume');
-    expect($this->json($method, $uri)->getStatusCode())->not->toBeIn([401, 403]);
+    expect($this->json($method, $uri)->getStatusCode())->toBeLessThan(500)->not->toBeIn([401, 403]);
 
     $this->actingAs(brumeUser(['username' => 'root']), 'brume');
-    expect($this->json($method, $uri)->getStatusCode())->not->toBeIn([401, 403]);
+    expect($this->json($method, $uri)->getStatusCode())->toBeLessThan(500)->not->toBeIn([401, 403]);
 })->with('order endpoints');
 
 it('requires view on every endpoint: the ability alone is refused (Review Focus 1)', function (string $method, string $path, string $ability) {
@@ -157,7 +157,7 @@ it('refuses non-super users an endpoint whose permission the catalog lacks, with
     $this->patchJson("/admin/ledger/_brume/cells/{$id}")->assertForbidden();
 
     $this->actingAs(brumeUser(['username' => 'root']), 'brume');
-    expect($this->patchJson("/admin/ledger/_brume/cells/{$id}")->status())->not->toBe(403);
+    expect($this->patchJson("/admin/ledger/_brume/cells/{$id}")->status())->toBeLessThan(500)->not->toBe(403);
 });
 
 it('refuses on the next request once the role loses the permission (Review Focus 2)', function () {

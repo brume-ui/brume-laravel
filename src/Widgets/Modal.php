@@ -7,6 +7,7 @@ use Brume\Grid\Grid;
 use Brume\Grid\Tools\RowTool;
 use Brume\Page\PageContext;
 use Brume\Page\PageNode;
+use Brume\Permissions\HasPermission;
 use Closure;
 use InvalidArgumentException;
 
@@ -18,6 +19,7 @@ use InvalidArgumentException;
  */
 class Modal implements Tool
 {
+    use HasPermission;
     use HasTrigger;
     use RowTool;
 
@@ -71,7 +73,7 @@ class Modal implements Tool
             + $this->sizeNode()
             + ($this->lazyUrl !== null
                 ? ['lazyUrl' => $this->lazyUrl]
-                : ['children' => $context->withinModal(fn () => array_map(fn (PageNode|Grid|Form $child) => $context->node($child), $this->body))]);
+                : ['children' => $context->withinModal(fn () => $context->nodes($this->body))]);
     }
 
     /** @internal whether the content is fetched with lazy() (the only kind a row tool may have) */
