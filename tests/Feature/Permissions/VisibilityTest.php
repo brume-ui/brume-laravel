@@ -2,10 +2,12 @@
 
 use Brume\BrumeServiceProvider;
 use Brume\Grid\Actions\Action;
+use Brume\Tests\Support\JsonSchema;
 use Brume\Tests\Support\Models\TreeNode;
 use Brume\Widgets\Button;
 use Illuminate\Support\Facades\Exceptions;
 use Workbench\App\Models\Order;
+use Workbench\App\Models\ShowcaseItem;
 
 const VIS_FORBIDDEN = ['message' => '你沒有權限使用這個功能'];
 
@@ -325,4 +327,101 @@ it('keeps a tree laid out as a tree but without dragging for a role without upda
 
     $this->actingAs(brumeUserWith(['nodes.view', 'nodes.update']), 'brume');
     expect(visPage('/admin/nodes')['endpoints'])->toHaveKey('reorder');
+});
+
+it('keeps a read-only display on switch, switchGroup and select columns a view-only role may not edit', function () {
+    app()->setLocale('zh_TW');
+    ShowcaseItem::factory()->create(['name' => 'A', 'is_active' => true, 'is_new' => false, 'is_featured' => true, 'category' => 'kitchen']);
+    $this->actingAs(brumeUserWith(['flags.view']), 'brume');
+
+    $envelope = $this->get('/admin/flags')->assertOk()->viewData('page')['props']['envelope'];
+    $list = $envelope['page'];
+    $columns = visColumns($list);
+    $row = $list['rows'][0];
+
+    expect(array_filter($columns, fn (array $column) => isset($column['editor'])))->toBe([])
+        ->and($columns['is_active']['display'])->toBe(['type' => 'label', 'options' => [
+            'true' => ['label' => '上架中', 'tone' => 'success'],
+            'false' => ['label' => '已下架', 'tone' => 'neutral'],
+        ]])
+        ->and($row['is_active'])->toBeTrue()
+        ->and($columns['is_new']['display'])->toBe(['type' => 'label', 'options' => [
+            'true' => ['label' => '開啟', 'tone' => 'success'],
+            'false' => ['label' => '關閉', 'tone' => 'neutral'],
+        ]])
+        ->and($row['is_new'])->toBeFalse()
+        // A switch group: the keys that are on, drawn with their labels.
+        ->and($columns['flags']['display'])->toBe(['type' => 'label', 'options' => [
+            'is_featured' => ['label' => '精選', 'tone' => 'success'],
+            'is_new' => ['label' => '新品', 'tone' => 'success'],
+        ]])
+        ->and($row['flags'])->toBe(['is_featured'])
+        ->and($columns['category']['display'])->toBe(['type' => 'label', 'options' => [
+            'stationery' => ['label' => '文具', 'tone' => 'neutral'],
+            'kitchen' => ['label' => '廚房', 'tone' => 'neutral'],
+            'textile' => ['label' => '布品', 'tone' => 'neutral'],
+            'lighting' => ['label' => '燈具', 'tone' => 'neutral'],
+        ]])
+        ->and($row['category'])->toBe('kitchen')
+        // A column with its own display keeps it.
+        ->and($columns['is_featured'])->not->toHaveKey('display')
+        ->and($row['is_featured'])->toBe('yes')
+        ->and(JsonSchema::errors($envelope, 'PageEnvelope'))->toBe([]);
+});
+
+it('sends a super admin and an editor the switch, switchGroup and select editors unchanged', function (bool $super) {
+    ShowcaseItem::factory()->create(['is_active' => true, 'is_new' => false, 'is_featured' => true]);
+    $this->actingAs($super ? brumeUser() : brumeUserWith(['flags.view', 'flags.update']), 'brume');
+
+    $list = visPage('/admin/flags');
+    $columns = visColumns($list);
+
+    expect($columns['is_active'])->toHaveKey('editor')->not->toHaveKey('display')
+        ->and($columns['flags'])->toHaveKey('editor')->not->toHaveKey('display')
+        ->and($columns['category'])->toHaveKey('editor')->not->toHaveKey('display')
+        ->and($list['rows'][0]['is_active'])->toBeTrue()
+        ->and($list['rows'][0]['flags'])->toBe(['is_featured' => true, 'is_new' => false]);
+})->with(['super' => true, 'update' => false]);
+
+/** The create or edit form page of /admin/orders, as JSON. */
+function visForm(string $uri): array
+{
+    return test()->getJson($uri, ['X-Brume-Form' => '1'])->assertOk()->json();
+}
+
+it('offers 繼續編輯 after saving only with update, and 再新增 only with create', function () {
+    $order = Order::factory()->create();
+    $values = fn (string $number) => ['values' => ['number' => $number, 'customer' => 'Ada', 'amount' => 1]];
+
+    // Create only: no edit option on the create form; the saved urls keep the edit url the v0 schema
+    // requires (the edit page itself answers 403).
+    $this->actingAs(brumeUserWith(['orders.view', 'orders.create']), 'brume');
+    $create = visForm('/admin/orders/create');
+    expect($create['page']['after'])->toBe(['options' => ['list', 'create'], 'default' => 'list'])
+        ->and(JsonSchema::errors($create, 'PageEnvelope'))->toBe([]);
+    $saved = $this->postJson('/admin/orders', $values('C-1'), ['X-Brume-Form' => '1'])->assertOk()->json();
+    expect(array_keys($saved['urls']))->toBe(['list', 'edit', 'create'])
+        ->and(JsonSchema::errors($saved, 'FormSubmitResponse'))->toBe([]);
+    $quick = $this->postJson('/admin/orders/_brume/quick-create', ['values' => ['number' => 'Q-1', 'customer' => 'Ada']])->assertOk()->json();
+    expect(array_keys($quick['urls']))->toBe(['list', 'edit', 'create'])
+        ->and(JsonSchema::errors($quick, 'FormSubmitResponse'))->toBe([]);
+
+    // Update only: no 再新增 option and no create url.
+    $this->actingAs(brumeUserWith(['orders.view', 'orders.update']), 'brume');
+    $edit = visForm("/admin/orders/{$order->id}/edit");
+    expect($edit['page']['after'])->toBe(['options' => ['list', 'edit'], 'default' => 'list'])
+        ->and(JsonSchema::errors($edit, 'PageEnvelope'))->toBe([]);
+    $saved = $this->putJson("/admin/orders/{$order->id}", $values('U-1'), ['X-Brume-Form' => '1'])->assertOk()->json();
+    expect(array_keys($saved['urls']))->toBe(['list', 'edit'])
+        ->and(JsonSchema::errors($saved, 'FormSubmitResponse'))->toBe([]);
+});
+
+it('gives a super admin every after-save option and url', function () {
+    $order = Order::factory()->create();
+    $this->actingAs(brumeUser(), 'brume');
+
+    expect(visForm('/admin/orders/create')['page']['after'])->toBe(['options' => ['list', 'edit', 'create'], 'default' => 'list'])
+        ->and(visForm("/admin/orders/{$order->id}/edit")['page']['after'])->toBe(['options' => ['list', 'edit', 'create'], 'default' => 'list']);
+    $saved = $this->putJson("/admin/orders/{$order->id}", ['values' => ['number' => 'S-1', 'customer' => 'Ada', 'amount' => 1]], ['X-Brume-Form' => '1'])->assertOk()->json();
+    expect($saved['urls'])->toBe(['list' => '/admin/orders', 'edit' => "/admin/orders/{$order->id}/edit", 'create' => '/admin/orders/create']);
 });

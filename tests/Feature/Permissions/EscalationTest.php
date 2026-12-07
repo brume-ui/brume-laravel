@@ -316,3 +316,22 @@ it('422s a forged role id on store as well as on update', function () {
         ->assertUnprocessable()->assertJsonValidationErrors('roles.0');
     expect(User::query()->where('username', 'forged')->exists())->toBeFalse();
 });
+
+it('stores <key>.view with any ability on that key, so no role holds an ability without view (spec §5.1)', function () {
+    // A super admin submits an ability without view.
+    $this->actingAs(brumeUser(), 'brume');
+    $this->postJson('/admin/auth/roles', ['values' => [
+        'name' => '退款', 'slug' => 'refunds', 'permissions' => ['orders.refund', 'brume.users.update'],
+    ]])->assertOk();
+    expect(Role::query()->where('slug', 'refunds')->firstOrFail()->permissions())
+        ->toBe(['brume.users.update', 'brume.users.view', 'orders.refund', 'orders.view']);
+
+    // A locked ability without view (stored earlier) next to the editor unticking orders.view: view stays.
+    $editor = brumeUserWith(ESC_ROLE_ADMIN, ['username' => 'editor']);
+    $role = escRole('客服', ['orders.delete']);
+    $this->actingAs($editor, 'brume');
+    $this->putJson("/admin/auth/roles/{$role->id}", ['values' => [
+        'name' => '客服', 'slug' => 'support-desk', 'permissions' => [],
+    ]])->assertOk();
+    expect($role->fresh()->permissions())->toBe(['orders.delete', 'orders.view']);
+});

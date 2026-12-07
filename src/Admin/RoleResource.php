@@ -6,6 +6,7 @@ use Brume\Facades\Brume;
 use Brume\Form\Form;
 use Brume\Grid\Actions\DeleteAction;
 use Brume\Grid\Grid;
+use Brume\Models\Role;
 use Brume\Permissions\Permissions;
 use Brume\Resource\Resource;
 use Closure;
@@ -29,7 +30,7 @@ class RoleResource extends Resource
     protected function query(): Builder
     {
         $this->name = __('brume::admin.roles.name');
-        $this->model = config('brume.auth.role_model');
+        $this->model = Role::modelClass();
 
         return $this->model::query()->withCount('users');
     }
@@ -96,7 +97,7 @@ class RoleResource extends Resource
         if ($editor !== null && $checks->isSuper($editor)) {
             return null;
         }
-        $own = $editor === null ? [] : (new (config('brume.auth.role_model')))->getConnection()
+        $own = $editor === null ? [] : (new (Role::modelClass()))->getConnection()
             ->table('brume_role_user')->where('user_id', $editor->getAuthIdentifier())
             ->pluck('role_id')->map(fn ($id) => (string) $id)->all();
 

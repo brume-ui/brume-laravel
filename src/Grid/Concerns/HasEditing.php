@@ -133,6 +133,59 @@ trait HasEditing
     }
 
     /**
+     * The display a cell gets when its editor is left out (the user may not edit it), so it does
+     * not fall back to a raw boolean, object or option value: a switch as its on/off labels, a
+     * switchGroup as the labels of the keys that are on (see readOnlyValue()), a select, radio or
+     * checkbox as its option labels. Null for any other editor and for a column with a display of
+     * its own (label(), a display() closure, ...).
+     *
+     * @internal
+     *
+     * @return array<string, mixed>|null
+     */
+    public function readOnlyDisplay(): ?array
+    {
+        if ($this->editor === null || $this->displaySchema !== null || $this->display !== null) {
+            return null;
+        }
+
+        $schema = $this->editor->toSchema();
+
+        $options = match ($this->editor->type()) {
+            'switch' => [
+                'true' => ['label' => $schema['onLabel'] ?? __('brume::grid.switch.on'), 'tone' => 'success'],
+                'false' => ['label' => $schema['offLabel'] ?? __('brume::grid.switch.off'), 'tone' => 'neutral'],
+            ],
+            'switchGroup' => array_combine(
+                array_map('strval', array_keys($this->switchKeys)),
+                array_map(fn (string $label) => ['label' => $label, 'tone' => 'success'], array_values($this->switchKeys)),
+            ),
+            'select', 'radio', 'checkbox' => array_combine(
+                array_map(fn (array $option) => (string) $option['value'], $schema['options']),
+                array_map(fn (array $option) => ['label' => (string) $option['label'], 'tone' => 'neutral'], $schema['options']),
+            ),
+            default => null,
+        };
+
+        return $options === null ? null : ['type' => 'label', 'options' => $options];
+    }
+
+    /**
+     * The cell value that goes with readOnlyDisplay(): a switchGroup's { attribute: bool } becomes
+     * the list of attributes that are on; anything else is $value unchanged.
+     *
+     * @internal
+     */
+    public function readOnlyValue(mixed $value): mixed
+    {
+        if ($this->editor?->type() === 'switchGroup' && $this->readOnlyDisplay() !== null && is_array($value)) {
+            return array_map('strval', array_keys(array_filter($value)));
+        }
+
+        return $value;
+    }
+
+    /**
      * A checkbox saves a list, which only an attribute cast to an array (array, json, collection,
      * object, their encrypted forms, or a cast class) can store.
      *

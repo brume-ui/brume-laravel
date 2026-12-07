@@ -6,6 +6,7 @@ use Brume\Form\Form;
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Grid;
+use Brume\Models\Role;
 use Brume\Permissions\Permissions;
 use Brume\Resource\Resource;
 use Carbon\CarbonInterface;
@@ -60,7 +61,7 @@ class UserResource extends Resource
         $grid->column('created_at', __('brume::admin.users.created_at'))
             ->display(fn (?CarbonInterface $value) => $value?->format('Y-m-d H:i'));
 
-        $roleModel = config('brume.auth.role_model');
+        $roleModel = Role::modelClass();
         $roleOptions = $roleModel::query()->orderBy('name')->pluck('name', $this->roleKeyName())->all();
         if ($roleOptions !== []) {
             $grid->filters()->where('role', __('brume::admin.users.roles'), fn (Builder $query, mixed $value) => $query->whereHas('roles', fn (Builder $roles) => $roles->whereKey($value)))
@@ -178,7 +179,7 @@ class UserResource extends Resource
     protected function assignableRoles(?Authenticatable $editor): array
     {
         $checks = app(Permissions::class);
-        $roleModel = config('brume.auth.role_model');
+        $roleModel = Role::modelClass();
         $roles = $roleModel::query()->orderBy('name')->get();
 
         if ($editor !== null && $checks->isSuper($editor)) {
@@ -230,7 +231,7 @@ class UserResource extends Resource
 
     protected function roleKeyName(): string
     {
-        $roleModel = config('brume.auth.role_model');
+        $roleModel = Role::modelClass();
 
         return (new $roleModel)->getKeyName();
     }

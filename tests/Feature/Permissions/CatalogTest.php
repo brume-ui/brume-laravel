@@ -1,11 +1,13 @@
 <?php
 
 use Brume\Facades\Brume;
+use Brume\Permissions\Catalog;
 use Brume\Permissions\CatalogBuilder;
 use Brume\Tests\Support\Controllers\OrderGridController;
 use Brume\Tests\Support\Controllers\PermOrdersResource;
 use Brume\Tests\Support\Controllers\PermPlainResource;
 use Brume\Tests\Support\JsonSchema;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Support\Facades\Route;
 
@@ -135,7 +137,7 @@ it('refuses malformed keys and permission names', function () {
 });
 
 it('refuses a malformed plain-route permission name', function () {
-    catalogRoutes(fn () => Route::get('reports', [OrderGridController::class, 'index'])->permission('reports'));
+    catalogRoutes(fn () => Route::get('reports', [OrderGridController::class, 'index'])->brumePermission('reports'));
 
     expect(thrownMessage(fn () => Brume::permissions(), LogicException::class))->toContain('admin/reports')->toContain('reports');
 });
@@ -146,18 +148,18 @@ it('makes a plain route with permissionKey and label a resource with view', func
     expect(catalogResource('reports'))->toBe(['key' => 'reports', 'label' => '報表', 'abilities' => [['key' => 'view']]]);
 });
 
-it('declares a built-in ability from permission() on a plain route', function () {
+it('declares a built-in ability from brumePermission() on a plain route', function () {
     catalogRoutes(function () {
-        Route::get('export', [OrderGridController::class, 'index'])->permission('tools.export');
-        Route::get('odd', [OrderGridController::class, 'index'])->permission('tools.frobnicate');
+        Route::get('export', [OrderGridController::class, 'index'])->brumePermission('tools.export');
+        Route::get('odd', [OrderGridController::class, 'index'])->brumePermission('tools.frobnicate');
     });
 
     expect(Brume::permissions()->has('tools.export'))->toBeTrue()
         ->and(Brume::permissions()->has('tools.frobnicate'))->toBeFalse();
 });
 
-it('gives a resource created by permission() view as well, since every ability implies view', function () {
-    catalogRoutes(fn () => Route::get('nightly', [OrderGridController::class, 'index'])->permission('nightly.update'));
+it('gives a resource created by brumePermission() view as well, since every ability implies view', function () {
+    catalogRoutes(fn () => Route::get('nightly', [OrderGridController::class, 'index'])->brumePermission('nightly.update'));
 
     expect(abilityKeys('nightly'))->toBe(['view', 'update']);
 });
@@ -192,7 +194,7 @@ it('survives route:cache serialisation and keeps closure-free metadata', functio
         Route::brumeResource('orders', PermOrdersResource::class)->permissions(['archive' => '封存'])->label('訂單');
         Route::brumeGrid('ledger', OrderGridController::class)->abilities(['export'])->menu(false);
         Route::get('reports', [OrderGridController::class, 'index'])->permissionKey('reports')->label('報表');
-        Route::get('tools', [OrderGridController::class, 'index'])->permission('tools.export');
+        Route::get('tools', [OrderGridController::class, 'index'])->brumePermission('tools.export');
     });
     $expected = Brume::permissions()->toArray();
 
@@ -254,4 +256,30 @@ it('builds a catalog that satisfies the PermissionCatalog schema and its semanti
 it('has only the package\'s own 管理員 and 角色 with no project routes marked', function () {
     app()->setLocale('zh_TW');
     expect(array_column(Brume::permissions()->toArray()['resources'], 'label', 'key'))->toBe(['brume.users' => '管理員', 'brume.roles' => '角色']);
+});
+
+it('answers has() from a precomputed name set, without translating labels per check', function () {
+    $catalog = new Catalog([
+        ['key' => 'brume.users', 'label' => 'brume::menu.users', 'abilities' => [['key' => 'view'], ['key' => 'update']]],
+        ['key' => 'reports.sales', 'label' => '銷售', 'abilities' => [['key' => 'view'], ['key' => 'refund', 'label' => '退款']]],
+    ]);
+    $translator = app('translator');
+    app()->instance('translator', Mockery::mock(Translator::class)->shouldNotReceive('get')->getMock());
+
+    try {
+        expect($catalog->has('brume.users.update'))->toBeTrue()
+            ->and($catalog->has('reports.sales.refund'))->toBeTrue()
+            ->and($catalog->has('reports.sales.delete'))->toBeFalse()
+            ->and($catalog->has('reports.view'))->toBeFalse()
+            ->and($catalog->has('brume.users'))->toBeFalse()
+            ->and($catalog->has('nodot'))->toBeFalse();
+    } finally {
+        app()->instance('translator', $translator);
+    }
+
+    // Labels still follow the current locale when read.
+    app()->setLocale('en');
+    $en = $catalog->resource('brume.users')['label'];
+    app()->setLocale('zh_TW');
+    expect($catalog->resource('brume.users')['label'])->toBe('管理員')->not->toBe($en);
 });

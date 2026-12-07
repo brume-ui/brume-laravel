@@ -221,3 +221,33 @@ it('emits Form::permissions() as a permissions field with catalog and locked, va
         ->and($page['values']['permissions'])->toBe([])
         ->and(JsonSchema::errors(['schemaVersion' => '0.4.0', 'page' => $page], 'PageEnvelope'))->toBe([]);
 });
+
+it('falls back to Brume\Models\Role when a published auth config has no role_model', function () {
+    // brume:install publishes config/brume.php; mergeConfigFrom() only merges top-level keys, so an
+    // upgraded project's `auth` array lacks role_model.
+    config(['brume.auth' => ['guard' => 'brume', 'model' => User::class, 'table' => 'brume_users']]);
+    $role = raRole('客服', 'support', ['orders.view']);
+    $member = brumeUser(['username' => 'member'], super: false);
+    $member->roles()->attach($role->id);
+
+    $this->actingAs(brumeUser(), 'brume');
+    $this->get('/admin/auth/users')->assertOk();
+    $this->get('/admin/auth/users/create')->assertOk();
+    $this->get("/admin/auth/users/{$member->id}/edit")->assertOk();
+    $this->get('/admin/auth/roles')->assertOk();
+    $this->get("/admin/auth/roles/{$role->id}/edit")->assertOk();
+
+    $this->actingAs(brumeUserWith(['orders.view', 'brume.roles.view', 'brume.roles.update', 'brume.users.view', 'brume.users.update']), 'brume');
+    $this->get('/admin/auth/roles')->assertOk();
+    $this->get("/admin/auth/users/{$member->id}/edit")->assertOk();
+
+    expect(Role::modelClass())->toBe(Role::class);
+});
+
+it('uses role_model when the config names one', function () {
+    config(['brume.auth.role_model' => RoleAdminCustomRole::class]);
+
+    expect(Role::modelClass())->toBe(RoleAdminCustomRole::class);
+});
+
+class RoleAdminCustomRole extends Role {}

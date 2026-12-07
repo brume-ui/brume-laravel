@@ -11,6 +11,7 @@ use Brume\Grid\RowLookup;
 use Brume\Http\ErrorResponse;
 use Brume\Options\OptionsController;
 use Brume\Pages\ErrorPage;
+use Brume\Permissions\Permissions;
 use Brume\Uploads\UploadController;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,7 +51,7 @@ abstract class Resource extends Controller
         $quick = Form::make($this->query());
         $this->quickCreate($quick);
         if ($quick->fields() !== []) {
-            $grid->quickCreate(fn (Form $form) => $this->quickCreate($form->name($this->name)->urls(fn (Model $saved) => ['list' => $this->url($request, 'index'), 'edit' => $this->url($request, 'edit', $saved->getKey()), 'create' => $this->url($request, 'create')])));
+            $grid->quickCreate(fn (Form $form) => $this->quickCreate($form->name($this->name)->urls(fn (Model $saved) => $this->saveUrls($request, $saved))));
         }
         if ($this->deletable) {
             $grid->deletable()->deleteUsing(fn (Model $record) => $this->buildForm($request, $record));
@@ -174,10 +175,29 @@ abstract class Resource extends Controller
             ->optionsUrl($this->url($request, $record === null ? 'options' : 'record-options', $record?->getKey()))
             ->uploadUrl($this->url($request, $record === null ? 'upload' : 'record-upload', $record?->getKey()))
             ->listUrl($this->url($request, 'index'))
-            ->urls(fn (Model $saved) => ['list' => $this->url($request, 'index'), 'edit' => $this->url($request, 'edit', $saved->getKey()), 'create' => $this->url($request, 'create')]);
+            ->urls(fn (Model $saved) => $this->saveUrls($request, $saved));
         $this->form($form);
+        // 繼續編輯 needs update and 再新增 create, like the edit and create pages they open.
+        $permissions = app(Permissions::class);
+        $form->withoutAfter(array_keys(array_filter([
+            'edit' => ! $permissions->shows(null, 'update', $request),
+            'create' => ! $permissions->shows(null, 'create', $request),
+        ])));
 
         return $form;
+    }
+
+    /**
+     * The urls a save answers with. The create url needs create; the edit url is always sent,
+     * because the v0 FormSubmitResponse requires it (without update the picker offers no 繼續編輯
+     * and the edit page answers 403).
+     *
+     * @return array<string, string>
+     */
+    protected function saveUrls(Request $request, Model $saved): array
+    {
+        return ['list' => $this->url($request, 'index'), 'edit' => $this->url($request, 'edit', $saved->getKey())]
+            + (app(Permissions::class)->shows(null, 'create', $request) ? ['create' => $this->url($request, 'create')] : []);
     }
 
     protected function url(Request $request, string $action, int|string|null $id = null): string

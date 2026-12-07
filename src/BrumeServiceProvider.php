@@ -35,6 +35,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Inertia\ServiceProvider as InertiaServiceProvider;
+use LogicException;
 use RuntimeException;
 
 class BrumeServiceProvider extends ServiceProvider
@@ -161,29 +162,49 @@ class BrumeServiceProvider extends ServiceProvider
     }
 
     /**
-     * Route::get('reports', ...)->permissionKey('reports')->label('報表') and ->permission('reports.export'):
+     * Brume's own Route macros, created once per process: registering them again (a second boot in
+     * tests) is told apart from another package's macro of the same name.
+     *
+     * @var array<string, Closure>|null
+     */
+    private static ?array $routeMacros = null;
+
+    /**
+     * Route::get('reports', ...)->permissionKey('reports')->label('報表') and ->brumePermission('reports.export'):
      * the plain-route side of the permission catalog. The metadata is plain strings, so route:cache keeps it.
+     * Not `permission()`: spatie/laravel-permission registers a Route macro by that name. A macro of the same
+     * name already registered by someone else is refused, since one of the two would silently win.
      */
     protected function registerPermissionMacros(): void
     {
-        RoutingRoute::macro('permission', function (string $name) {
-            /** @var RoutingRoute $this */
-            RouteMeta::set([$this], [CatalogBuilder::PERMISSION => $name]);
+        self::$routeMacros ??= [
+            'brumePermission' => function (string $name) {
+                /** @var RoutingRoute $this */
+                RouteMeta::set([$this], [CatalogBuilder::PERMISSION => $name]);
 
-            return $this;
-        });
-        RoutingRoute::macro('permissionKey', function (string $key) {
-            /** @var RoutingRoute $this */
-            RouteMeta::set([$this], [CatalogBuilder::KEY => $key]);
+                return $this;
+            },
+            'permissionKey' => function (string $key) {
+                /** @var RoutingRoute $this */
+                RouteMeta::set([$this], [CatalogBuilder::KEY => $key]);
 
-            return $this;
-        });
-        RoutingRoute::macro('label', function (string $label) {
-            /** @var RoutingRoute $this */
-            RouteMeta::set([$this], [CatalogBuilder::LABEL => $label]);
+                return $this;
+            },
+            'label' => function (string $label) {
+                /** @var RoutingRoute $this */
+                RouteMeta::set([$this], [CatalogBuilder::LABEL => $label]);
 
-            return $this;
-        });
+                return $this;
+            },
+        ];
+        $registered = Closure::bind(fn () => static::$macros, null, RoutingRoute::class)();
+
+        foreach (self::$routeMacros as $name => $macro) {
+            if (RoutingRoute::hasMacro($name) && ($registered[$name] ?? null) !== $macro) {
+                throw new LogicException("Route 巨集「{$name}」已經被其他套件或程式碼註冊（Route::macro('{$name}', ...)），和 Brume 標記一般路由權限的同名巨集衝突，兩者只有一個會生效。請移除另一個 Route::macro('{$name}') 的註冊，或不要同時安裝這兩個套件。");
+            }
+            RoutingRoute::macro($name, $macro);
+        }
     }
 
     /**

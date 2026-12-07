@@ -100,7 +100,8 @@ class Permissions extends Field
     /**
      * What to store, in matrix order: the submitted names the editor may toggle, plus the stored
      * names the editor may not (kept as they were). Names outside the catalog, stale or forged, are
-     * dropped either way.
+     * dropped either way. Any ability on a key brings `<key>.view` with it (spec §5.1: every ability
+     * implies view), so no combination of locked and submitted names stores an ability without view.
      *
      * @param  list<string>  $submitted
      * @param  list<string>  $previous
@@ -110,12 +111,16 @@ class Permissions extends Field
     {
         $editable = $this->editable();
         $locked = $this->locked();
+        $names = $this->names();
 
-        return array_values(array_filter(
-            $this->names(),
+        $kept = array_filter(
+            $names,
             fn (string $name) => (in_array($name, $submitted, true) && in_array($name, $editable, true))
                 || (in_array($name, $previous, true) && in_array($name, $locked, true)),
-        ));
+        );
+        $views = array_map(fn (string $name) => substr($name, 0, (int) strrpos($name, '.')).'.view', $kept);
+
+        return array_values(array_filter($names, fn (string $name) => in_array($name, $kept, true) || in_array($name, $views, true)));
     }
 
     public function isLong(): bool

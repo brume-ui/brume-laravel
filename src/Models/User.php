@@ -27,7 +27,7 @@ class User extends Authenticatable
 
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(config('brume.auth.role_model', Role::class), 'brume_role_user', 'user_id', 'role_id');
+        return $this->belongsToMany(Role::modelClass(), 'brume_role_user', 'user_id', 'role_id');
     }
 
     public function isSuper(): bool

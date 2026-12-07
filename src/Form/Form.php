@@ -166,6 +166,9 @@ class Form implements Renderable, Responsable
 
     protected bool $afterDeclared = false;
 
+    /** @var list<string> after-save options left out for this user (see withoutAfter()) */
+    protected array $afterHidden = [];
+
     public function creating(Closure $fn): static
     {
         $this->hooks['creating'] = $fn;
@@ -261,9 +264,27 @@ class Form implements Renderable, Responsable
         return $this->afterDeclared;
     }
 
+    /**
+     * Leaves $options out of the after-save picker (a Resource drops edit without update and create
+     * without create). When that leaves nothing, 返回列表 remains.
+     *
+     * @internal
+     *
+     * @param  list<string>  $options
+     */
+    public function withoutAfter(array $options): static
+    {
+        $this->afterHidden = array_values(array_unique([...$this->afterHidden, ...$options]));
+
+        return $this;
+    }
+
     public function afterSchema(): array
     {
-        $options = array_values(array_filter($this->afterOptions, fn ($option) => $option !== 'view' || $this->viewResolver !== null));
+        $options = array_values(array_filter($this->afterOptions, fn ($option) => ($option !== 'view' || $this->viewResolver !== null) && ! in_array($option, $this->afterHidden, true)));
+        if ($options === [] && $this->afterHidden !== []) {
+            $options = ['list'];
+        }
         if ($options === []) {
             throw new LogicException('After-save options require a view URL.');
         }

@@ -72,4 +72,9 @@ return [
     'tree' => [
         'add_child' => 'Add child',
     ],
+    // A switch column shown read-only (the user may not edit it), without its own labels.
+    'switch' => [
+        'on' => 'On',
+        'off' => 'Off',
+    ],
 ];

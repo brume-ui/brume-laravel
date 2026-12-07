@@ -19,7 +19,7 @@ Route::brumeGrid('ledger', function () {
 })->name('brume.ledger');
 
 Route::get('reports', fn () => 'reports ok')->name('brume.reports');
-Route::get('order-stats', fn () => 'stats ok')->permission('orders.view')->name('brume.order-stats');
-Route::get('refunds', fn () => 'refunds ok')->permission('orders.refund')->name('brume.refunds');
+Route::get('order-stats', fn () => 'stats ok')->brumePermission('orders.view')->name('brume.order-stats');
+Route::get('refunds', fn () => 'refunds ok')->brumePermission('orders.refund')->name('brume.refunds');
 Route::get('audit', fn () => 'audit ok')->permissionKey('audit')->label('稽核')->name('brume.audit');
-Route::get('nightly', fn () => 'nightly ok')->permission('nightly.update')->name('brume.nightly');
+Route::get('nightly', fn () => 'nightly ok')->brumePermission('nightly.update')->name('brume.nightly');

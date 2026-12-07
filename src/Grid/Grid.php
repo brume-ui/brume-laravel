@@ -133,6 +133,9 @@ class Grid implements Renderable, Responsable
 
     protected bool $deletable = false;
 
+    /** @var array<int, bool> by column object id: editable but not by this user (see locksEditor()) */
+    protected array $lockedEditors = [];
+
     /** Whether rows carry _meta.editUrl for this user, once asked (see showsEditUrl()). */
     protected ?bool $editUrlShown = null;
 
@@ -987,15 +990,27 @@ class Grid implements Renderable, Responsable
             + ($this->resource !== null ? ['resource' => $this->resourceSchema($request)] : []);
     }
 
-    /** A column's schema; an editable one the user may not edit is sent without its editor. */
+    /**
+     * A column's schema; an editable one the user may not edit is sent without its editor, with a
+     * read-only display in its place when it has none of its own (Column::readOnlyDisplay()).
+     */
     protected function columnSchema(Column $column, Request $request): array
     {
         $schema = $column->toSchema();
-        if ($column->isEditable() && ! app(Permissions::class)->showsEditor($column, $request)) {
+        if ($this->locksEditor($column, $request)) {
             unset($schema['editor']);
+            if (($display = $column->readOnlyDisplay()) !== null) {
+                $schema['display'] = $display;
+            }
         }
 
         return $schema;
+    }
+
+    /** Whether $column is editable but the user may not edit it; asked once per column. */
+    protected function locksEditor(Column $column, ?Request $request = null): bool
+    {
+        return $this->lockedEditors[spl_object_id($column)] ??= $column->isEditable() && ! app(Permissions::class)->showsEditor($column, $request);
     }
 
     /** The resource's meta: the create page needs create, the edit page update. */
@@ -1622,7 +1637,8 @@ class Grid implements Renderable, Responsable
         $meta = ['href' => [], 'content' => [], 'raw' => []];
 
         foreach ($this->columns as $column) {
-            $row[$column->key()] = $column->value($model);
+            $value = $column->value($model);
+            $row[$column->key()] = $this->locksEditor($column) ? $column->readOnlyValue($value) : $value;
 
             foreach ($column->rowMeta($model) as $entry => $value) {
                 $meta[$entry][$column->key()] = $value;

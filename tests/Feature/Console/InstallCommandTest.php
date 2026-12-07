@@ -82,6 +82,23 @@ it('asks for the first admin when no options are given', function () {
     expect(User::query()->sole()->username)->toBe('root');
 });
 
+it('makes the first admin a super admin, with options or interactively', function (array $options, array $questions) {
+    $command = $this->artisan('brume:install', $options);
+    foreach ($questions as $question => $answer) {
+        $command->expectsQuestion($question, $answer);
+    }
+    $command->assertSuccessful()->run();
+
+    $user = User::query()->sole();
+
+    expect($user->is_super)->toBeTrue()
+        ->and($user->isSuper())->toBeTrue()
+        ->and(User::query()->where('is_super', true)->count())->toBe(1);
+})->with([
+    'options' => [['--username' => 'root', '--password' => 'secret-password'], []],
+    'interactive' => [[], ['管理員帳號' => 'root', '管理員密碼（至少 8 碼）' => 'secret-password', '再輸入一次密碼' => 'secret-password']],
+]);
+
 it('rejects a first admin password shorter than 8 characters', function () {
     $this->artisan('brume:install', ['--username' => 'root', '--password' => 'short'])
         ->expectsOutputToContain('至少 8 碼')

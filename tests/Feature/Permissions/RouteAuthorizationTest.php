@@ -136,7 +136,7 @@ it('keeps an unmarked plain route to super admins', function () {
     $this->get('/admin/reports')->assertOk()->assertSee('reports ok');
 });
 
-it('checks a plain route marked with permission() by role', function () {
+it('checks a plain route marked with brumePermission() by role', function () {
     $this->actingAs(brumeUserWith(['orders.view']), 'brume');
     $this->get('/admin/order-stats')->assertOk()->assertSee('stats ok');
     $this->get('/admin/refunds')->assertForbidden();
@@ -242,3 +242,30 @@ it('logs out a disabled user of a host-configured auth model', function () {
     $this->get('/admin')->assertRedirect('/admin/login');
     $this->assertGuest('brume');
 });
+
+/** Runs BrumeServiceProvider::registerPermissionMacros() again. */
+function reRegisterPermissionMacros(): void
+{
+    (fn () => $this->registerPermissionMacros())->call(app()->getProvider(BrumeServiceProvider::class));
+}
+
+it('names the plain-route permission macro brumePermission, not permission (spatie/laravel-permission has one)', function () {
+    expect(Illuminate\Routing\Route::hasMacro('brumePermission'))->toBeTrue()
+        ->and(Illuminate\Routing\Route::hasMacro('permission'))->toBeFalse();
+});
+
+it('refuses with a clear message when another package already registered a permissionKey or label route macro', function (string $macro) {
+    try {
+        Illuminate\Routing\Route::flushMacros();
+        Illuminate\Routing\Route::macro($macro, fn () => $this);
+
+        expect(fn () => reRegisterPermissionMacros())->toThrow(LogicException::class, "Route 巨集「{$macro}」已經被其他套件或程式碼註冊");
+    } finally {
+        Illuminate\Routing\Route::flushMacros();
+        reRegisterPermissionMacros();
+    }
+
+    // Brume registering its own macros again (a second boot in the same process) is fine.
+    reRegisterPermissionMacros();
+    expect(Illuminate\Routing\Route::hasMacro('permissionKey'))->toBeTrue();
+})->with(['permissionKey', 'label']);

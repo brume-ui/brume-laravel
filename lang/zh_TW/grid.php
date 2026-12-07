@@ -72,4 +72,9 @@ return [
     'tree' => [
         'add_child' => '新增子項',
     ],
+    // A switch column shown read-only (the user may not edit it), without its own labels.
+    'switch' => [
+        'on' => '開啟',
+        'off' => '關閉',
+    ],
 ];

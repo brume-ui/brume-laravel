@@ -12,6 +12,18 @@ class Role extends Model
 
     protected $fillable = ['name', 'slug'];
 
+    /**
+     * The role model class: `brume.auth.role_model`, or this class when the config has none (a
+     * config/brume.php published before roles existed keeps its own `auth` array, and
+     * mergeConfigFrom() only merges top-level keys).
+     *
+     * @return class-string<Role>
+     */
+    public static function modelClass(): string
+    {
+        return config('brume.auth.role_model') ?: self::class;
+    }
+
     /** Members simply lose a deleted role, whether or not the connection enforces the foreign keys. */
     protected static function booted(): void
     {

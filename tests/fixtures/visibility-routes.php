@@ -4,6 +4,7 @@
 
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\Feedback;
+use Brume\Grid\Editor;
 use Brume\Grid\Grid;
 use Brume\Page\Page;
 use Brume\Tests\Support\Controllers\VisibleOrderResource;
@@ -15,6 +16,7 @@ use Brume\Widgets\Modal;
 use Brume\Widgets\Text;
 use Illuminate\Support\Facades\Route;
 use Workbench\App\Models\Order;
+use Workbench\App\Models\ShowcaseItem;
 
 Route::brumeResource('orders', VisibleOrderResource::class)->names('brume.orders');
 Route::brumeResource('nodes', VisibleTreeResource::class)->names('brume.nodes');
@@ -30,6 +32,19 @@ Route::brumeGrid('sorts', function () {
 
 // A page that declares view and a custom `sync` only: its grid's action defaults to desk.update,
 // which the catalog lacks, so non-super users never see or run it (R2).
+// Switches, a switch group and a select a view-only role may not edit: they keep a read-only display.
+Route::brumeGrid('flags', function () {
+    $grid = Grid::make(ShowcaseItem::query())->title('標記');
+    $grid->column('name');
+    $grid->column('is_active', '上架')->switch(onLabel: '上架中', offLabel: '已下架');
+    $grid->column('is_new', '新品')->switch();
+    $grid->column('flags', '標記')->switchGroup(['is_featured' => '精選', 'is_new' => '新品']);
+    $grid->column('category', '分類')->editable(Editor::select(ShowcaseItem::CATEGORIES));
+    $grid->column('is_featured', '精選')->switch()->display(fn (bool $on) => $on ? 'yes' : 'no');
+
+    return $grid;
+})->abilities(['update'])->name('brume.flags');
+
 Route::brumePage('desk', function () {
     $grid = Grid::make(Order::class)->title('待辦');
     $grid->column('number');
@@ -51,4 +66,4 @@ Route::brumePage('broken', fn () => Page::make('壞掉')->body(
     Button::make('留下', '/admin/y'),
 ))->name('brume.broken');
 Route::get('plain', fn () => Page::make('一般')->body(Button::make('相對', '/admin/z')->permission('sync')))
-    ->permission('orders.view')->name('brume.plain');
+    ->brumePermission('orders.view')->name('brume.plain');

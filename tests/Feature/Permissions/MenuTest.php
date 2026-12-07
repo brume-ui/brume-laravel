@@ -88,7 +88,7 @@ it('matches menu urls without touching the current request\'s route parameters',
                 $captured = request()->route();
 
                 return Dashboard::make('Thing');
-            })->permission('orders.view');
+            })->brumePermission('orders.view');
         });
     app('router')->getRoutes()->refreshNameLookups();
     config(['brume.menu' => [['title' => '另一筆', 'url' => '/things/2']]]);

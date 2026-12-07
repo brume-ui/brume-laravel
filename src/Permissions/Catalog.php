@@ -7,6 +7,9 @@ use Illuminate\Routing\Route;
 /** The permission catalog: every resource Brume knows and the abilities it can be granted. */
 final class Catalog
 {
+    /** @var array<string, true> every permission name, for has() */
+    private array $nameSet;
+
     /**
      * @param  list<array{key: string, label: string, abilities: list<array{key: string, label?: string}>}>  $resources
      * @param  array<string, string>  $routeKeys  route group token => resource key
@@ -14,6 +17,7 @@ final class Catalog
     public function __construct(private array $resources, private array $routeKeys = [])
     {
         $this->resources = array_values($resources);
+        $this->nameSet = array_fill_keys($this->names(), true);
     }
 
     /** @return array{resources: list<array{key: string, label: string, abilities: list<array{key: string, label?: string}>}>} */
@@ -58,12 +62,7 @@ final class Catalog
     /** Whether `<resource key>.<ability>` is in the catalog. */
     public function has(string $name): bool
     {
-        $dot = strrpos($name, '.');
-        if ($dot === false || ($resource = $this->resource(substr($name, 0, $dot))) === null) {
-            return false;
-        }
-
-        return in_array(substr($name, $dot + 1), array_column($resource['abilities'], 'key'), true);
+        return isset($this->nameSet[$name]);
     }
 
     /** @return array{key: string, label: string, abilities: list<array{key: string, label?: string}>}|null */
