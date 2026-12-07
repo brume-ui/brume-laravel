@@ -250,6 +250,17 @@ it('reports an unknown permission name elsewhere and treats it as denied, super 
     Exceptions::assertReported(fn (LogicException $e) => str_contains($e->getMessage(), 'broken.nope'));
 });
 
+it('reports an unknown name once per request, however many nodes carry it', function () {
+    Exceptions::fake();
+    app()->detectEnvironment(fn () => 'production');
+    $this->actingAs(brumeUser(), 'brume');
+
+    visPage('/admin/broken');
+
+    // Two buttons carry permission('nope'): one report.
+    Exceptions::assertReportedCount(1);
+});
+
 it('refuses a malformed permission name when it is declared', function (string $name) {
     expect(fn () => Action::make('x', 'X')->permission($name))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Button::make('x', '/x')->permission($name))->toThrow(InvalidArgumentException::class);
@@ -259,4 +270,59 @@ it('keeps the declared name as given', function () {
     expect(Action::make('x', 'X')->permission('refund')->requiredPermission())->toBe('refund')
         ->and(Action::make('x', 'X')->permission('orders.refund')->requiredPermission())->toBe('orders.refund')
         ->and(Action::make('x', 'X')->requiredPermission())->toBeNull();
+});
+
+it('lets a role with the column permission but no update edit that column only (R6)', function () {
+    $order = Order::factory()->create(['status' => 'pending']);
+    $this->actingAs(brumeUserWith(['orders.view', 'orders.ship']), 'brume');
+
+    $columns = visColumns(visPage('/admin/orders'));
+    expect($columns['customer'])->toHaveKey('editor')
+        ->and($columns['status'])->not->toHaveKey('editor');
+
+    $this->patchJson("/admin/orders/_brume/cells/{$order->id}", ['column' => 'customer', 'value' => '林小華'])->assertOk();
+    expect($order->fresh()->customer)->toBe('林小華');
+
+    $this->patchJson("/admin/orders/_brume/cells/{$order->id}", ['column' => 'status', 'value' => 'paid'])
+        ->assertForbidden()->assertExactJson(VIS_FORBIDDEN);
+    expect($order->fresh()->status)->toBe('pending');
+});
+
+it('gives a view-only role no editors and refuses every cell edit', function () {
+    $order = Order::factory()->create(['status' => 'pending']);
+    $this->actingAs(brumeUserWith(['orders.view']), 'brume');
+
+    expect(array_filter(visColumns(visPage('/admin/orders')), fn (array $column) => isset($column['editor'])))->toBe([]);
+
+    foreach (['customer' => '林小華', 'status' => 'paid'] as $column => $value) {
+        $this->patchJson("/admin/orders/_brume/cells/{$order->id}", ['column' => $column, 'value' => $value])
+            ->assertForbidden()->assertExactJson(VIS_FORBIDDEN);
+    }
+    // Refused before the body is read.
+    $this->patchJson("/admin/orders/_brume/cells/{$order->id}")->assertForbidden();
+    expect($order->fresh()->status)->toBe('pending');
+});
+
+it('offers dragging and 調整順序 only with update', function () {
+    $this->actingAs(brumeUserWith(['sorts.view']), 'brume');
+    $list = visPage('/admin/sorts');
+    expect($list['endpoints'])->not->toHaveKey('reorder')
+        ->and($list)->not->toHaveKey('ordering');
+
+    $this->actingAs(brumeUserWith(['sorts.view', 'sorts.update']), 'brume');
+    $list = visPage('/admin/sorts');
+    expect($list['endpoints'])->toHaveKey('reorder')
+        ->and($list['ordering']['mode'])->toBe('list');
+});
+
+it('keeps a tree laid out as a tree but without dragging for a role without update', function () {
+    TreeNode::query()->create(['shop_id' => 1, 'name' => '根', 'parent_id' => null, 'order' => 1]);
+
+    $this->actingAs(brumeUserWith(['nodes.view']), 'brume');
+    $list = visPage('/admin/nodes');
+    expect($list['endpoints'])->not->toHaveKey('reorder')
+        ->and($list['ordering']['mode'])->toBe('tree');
+
+    $this->actingAs(brumeUserWith(['nodes.view', 'nodes.update']), 'brume');
+    expect(visPage('/admin/nodes')['endpoints'])->toHaveKey('reorder');
 });

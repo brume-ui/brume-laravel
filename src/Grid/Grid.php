@@ -856,13 +856,26 @@ class Grid implements Renderable, Responsable
      */
     public function editableColumn(string $key): ?Column
     {
+        return $this->editableColumns()[$key] ?? null;
+    }
+
+    /**
+     * The declared columns edited inline, by key.
+     *
+     * @internal
+     *
+     * @return array<string, Column>
+     */
+    public function editableColumns(): array
+    {
+        $columns = [];
         foreach ($this->columns as $column) {
-            if ($column->key() === $key && $column->isEditable()) {
-                return $column;
+            if ($column->isEditable()) {
+                $columns[$column->key()] ??= $column;
             }
         }
 
-        return null;
+        return $columns;
     }
 
     /**
@@ -965,7 +978,9 @@ class Grid implements Renderable, Responsable
             ] : [])
             + ($endpoints !== null ? ['endpoints' => $endpoints] : [])
             + ($endpoints !== null && $this->exportable && $permissions->shows(null, 'export', $request) ? ['export' => ['url' => $this->endpointBase($request).'/export']] : [])
-            + ($endpoints !== null && $ordering !== null ? ['ordering' => ['mode' => $ordering['mode'], 'column' => $ordering['column'], 'direction' => $ordering['direction']]
+            // Dragging needs update: without it the reorder endpoint is left out, and a list's
+            // ordering with it (a tree keeps its ordering, which is what lays its rows out as a tree).
+            + ($endpoints !== null && $ordering !== null && ($ordering['mode'] === 'tree' || isset($endpoints['reorder'])) ? ['ordering' => ['mode' => $ordering['mode'], 'column' => $ordering['column'], 'direction' => $ordering['direction']]
                 + (($ordering['maxDepth'] ?? null) !== null ? ['maxDepth' => $ordering['maxDepth']] : [])] : [])
             + ($this->empty !== null ? ['empty' => $this->empty] : [])
             + ($endpoints !== null && $this->quickFields !== null && $permissions->shows(null, 'create', $request) ? ['quickCreate' => $this->quickSchema($request)] : [])
@@ -1158,7 +1173,7 @@ class Grid implements Renderable, Responsable
                 'action' => $base.'/actions/{action}',
                 'cell' => $base.'/cells/{id}',
                 'options' => $base.'/options/{source}',
-            ] + ($this->ordering !== null ? ['reorder' => $base.'/reorder'] : []);
+            ] + ($this->ordering !== null && app(Permissions::class)->shows(null, 'update', $request) ? ['reorder' => $base.'/reorder'] : []);
         }
 
         if ($this->needsEndpoints()) {

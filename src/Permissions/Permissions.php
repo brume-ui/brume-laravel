@@ -31,8 +31,9 @@ final class Permissions
     public const FORM = 'brume_resource_form';
 
     /**
-     * The ability each grid endpoint needs besides view. The action endpoint needs view only here:
-     * ActionRunner checks the action's own permission once it has found the action (R5).
+     * The ability each grid endpoint needs besides view. The action and cell endpoints need view
+     * only here: ActionRunner checks the action's own requirement once it has found the action (R5),
+     * GridEndpointController / CellUpdater the column's (R6).
      */
     private const GRID_ENDPOINTS = [
         'page' => null,
@@ -40,7 +41,7 @@ final class Permissions
         'options' => null,
         'reorder-items' => null,
         'quick-create' => 'create',
-        'cell' => 'update',
+        'cell' => null,
         'reorder' => 'update',
         'export' => 'export',
     ];
@@ -60,9 +61,13 @@ final class Permissions
     /** @var WeakMap<Request, array<string, list<string>>> */
     private WeakMap $names;
 
+    /** @var WeakMap<Request, array<string, true>> undeclared-name errors already reported, by message */
+    private WeakMap $reported;
+
     public function __construct(private BrumeManager $brume)
     {
         $this->names = new WeakMap;
+        $this->reported = new WeakMap;
     }
 
     /**
@@ -266,19 +271,31 @@ final class Permissions
         return $this->shows($declared, $ability, $request);
     }
 
-    /** An editable column needs its permission() if given, else update. */
-    public function permitsColumn(?Authenticatable $user, Column $column, ?Route $route): bool
+    /**
+     * An editable column's requirement (R6): its permission() if given, else update. The cell route
+     * itself needs only view, so this is the whole rule for both the editor and the save.
+     *
+     * @return array{0: ?string, 1: ?string} [declared name, default ability]
+     */
+    public function columnRequirement(Column $column): array
     {
         $declared = $column->requiredPermission();
 
-        return $this->permits($user, $declared, $declared === null ? 'update' : null, $route);
+        return [$declared, $declared === null ? 'update' : null];
+    }
+
+    public function permitsColumn(?Authenticatable $user, Column $column, ?Route $route): bool
+    {
+        [$declared, $ability] = $this->columnRequirement($column);
+
+        return $this->permits($user, $declared, $ability, $route);
     }
 
     public function showsEditor(Column $column, ?Request $request = null): bool
     {
-        $declared = $column->requiredPermission();
+        [$declared, $ability] = $this->columnRequirement($column);
 
-        return $this->shows($declared, $declared === null ? 'update' : null, $request);
+        return $this->shows($declared, $ability, $request);
     }
 
     /**
@@ -331,7 +348,14 @@ final class Permissions
         if (app()->environment('local', 'testing')) {
             throw $e;
         }
-        report($e);
+        // Once per name and request, however many nodes carry it.
+        $request = app('request');
+        $seen = $this->reported[$request] ?? [];
+        if (! isset($seen[$e->getMessage()])) {
+            $seen[$e->getMessage()] = true;
+            $this->reported[$request] = $seen;
+            report($e);
+        }
 
         return null;
     }

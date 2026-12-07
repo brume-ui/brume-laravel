@@ -5,6 +5,7 @@ use Brume\Permissions\Permissions;
 use Brume\Support\Assets;
 use Brume\Tests\Support\JsonSchema;
 use Illuminate\Foundation\Auth\User as FoundationUser;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
 use Workbench\App\Models\Order;
@@ -61,8 +62,10 @@ dataset('order endpoints', [
     'edit' => ['GET', 'orders/{id}/edit', 'update'],
     'update' => ['PUT', 'orders/{id}', 'update'],
     'upload (edit)' => ['POST', 'orders/{id}/_brume/upload', 'update'],
+    // View at route level (R6); CellUpdater asks update for the unmarked editable column.
     'cells' => ['PATCH', 'orders/_brume/cells/{id}', 'update'],
     'reorder' => ['POST', 'orders/_brume/reorder', 'update'],
+    // View at route level (R5); ActionRunner asks update for an action without permission().
     'custom action without a permission' => ['POST', 'orders/_brume/actions/ship', 'update'],
     'export' => ['GET', 'orders/_brume/export', 'export'],
     'delete via action' => ['POST', 'orders/_brume/actions/delete', 'delete'],
@@ -110,6 +113,13 @@ it('maps every route to the permissions it needs', function () {
         ->and($required('brume.nightly'))->toBe(['nightly.view', 'nightly.update'])
         ->and($required('brume.reports'))->toBeNull()
         ->and($required('brume.home'))->toBe([]);
+
+    // The action and cell endpoints need only view at route level: the action's or column's own
+    // requirement is checked once it is known (R5, R6).
+    $match = fn (string $method, string $uri) => $permissions->requiredFor(Route::getRoutes()->match(Request::create($uri, $method)));
+    expect($match('POST', '/admin/orders/_brume/actions/ship'))->toBe(['orders.view'])
+        ->and($match('PATCH', '/admin/orders/_brume/cells/1'))->toBe(['orders.view'])
+        ->and($match('POST', '/admin/orders/_brume/reorder'))->toBe(['orders.view', 'orders.update']);
 });
 
 it('lets any signed-in user open the Brume home page', function () {

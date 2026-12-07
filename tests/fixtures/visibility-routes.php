@@ -8,6 +8,7 @@ use Brume\Grid\Grid;
 use Brume\Page\Page;
 use Brume\Tests\Support\Controllers\VisibleOrderResource;
 use Brume\Tests\Support\Controllers\VisibleTreeResource;
+use Brume\Tests\Support\Models\SortItem;
 use Brume\Widgets\Button;
 use Brume\Widgets\Card;
 use Brume\Widgets\Modal;
@@ -17,6 +18,15 @@ use Workbench\App\Models\Order;
 
 Route::brumeResource('orders', VisibleOrderResource::class)->names('brume.orders');
 Route::brumeResource('nodes', VisibleTreeResource::class)->names('brume.nodes');
+
+// A list-mode orderable grid granting update: dragging and 調整順序 need it.
+Route::brumeGrid('sorts', function () {
+    $grid = Grid::make(SortItem::query())->title('排序');
+    $grid->column('name');
+    $grid->orderable('sort');
+
+    return $grid;
+})->abilities(['update'])->name('brume.sorts');
 
 // A page that declares view and a custom `sync` only: its grid's action defaults to desk.update,
 // which the catalog lacks, so non-super users never see or run it (R2).
@@ -37,6 +47,7 @@ Route::brumePage('desk', function () {
 // Names the catalog does not have.
 Route::brumePage('broken', fn () => Page::make('壞掉')->body(
     Button::make('不存在', '/admin/x')->permission('nope'),
+    Button::make('也不存在', '/admin/w')->permission('nope'),
     Button::make('留下', '/admin/y'),
 ))->name('brume.broken');
 Route::get('plain', fn () => Page::make('一般')->body(Button::make('相對', '/admin/z')->permission('sync')))

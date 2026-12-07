@@ -14,8 +14,10 @@ use Brume\Http\ErrorResponse;
 use Brume\Http\Middleware\HandleGridEndpoint;
 use Brume\Options\OptionContext;
 use Brume\Pages\ErrorPage;
+use Brume\Permissions\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -72,6 +74,15 @@ class GridEndpointController
     {
         if (! $grid->editsInline()) {
             return $this->unavailable();
+        }
+
+        // The cell route needs only view (R6): refused before the body is read when the user may
+        // edit none of the columns; CellUpdater checks the one the body names.
+        $permissions = app(Permissions::class);
+        $user = $permissions->user();
+        $route = $request->route() instanceof Route ? $request->route() : null;
+        if (array_filter($grid->editableColumns(), fn ($column) => $permissions->permitsColumn($user, $column, $route)) === []) {
+            return ErrorResponse::make(ErrorPage::forbidden()->title(), 403);
         }
 
         try {

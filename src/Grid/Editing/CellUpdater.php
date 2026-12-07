@@ -56,7 +56,7 @@ class CellUpdater
             throw ValidationException::withMessages(['column' => __('brume::grid.cell.not_editable')]);
         }
 
-        // The column's permission() (else update, which the route already asked for).
+        // The column's permission(), else update (R6: the route asks only for view).
         $permissions = app(Permissions::class);
         if (! $permissions->permitsColumn($permissions->user(), $column, $request->route() instanceof Route ? $request->route() : null)) {
             throw new AccessDeniedHttpException;
