@@ -196,7 +196,23 @@ it('survives route:cache serialisation and keeps closure-free metadata', functio
     });
     $expected = Brume::permissions()->toArray();
 
-    $compiled = Route::getRoutes()->compile();
+    // The steps of RouteCacheCommand: refresh the lookups, wrap closure actions for serialisation, compile.
+    $routes = Route::getRoutes();
+    $routes->refreshNameLookups();
+    $routes->refreshActionLookups();
+    $closures = [];
+    foreach ($routes as $route) {
+        foreach ($route->getAction() as $key => $value) {
+            if ($value instanceof Closure && $key !== 'uses') {
+                $closures[] = $route->uri().' ['.$key.']';
+            }
+        }
+        $route->prepareForSerialization();
+    }
+    // No Brume metadata (brume_* keys) may hold a closure; only a route's own `uses` closure is wrapped.
+    expect($closures)->toBe([]);
+
+    $compiled = $routes->compile();
     $compiled = unserialize(serialize($compiled));
     $cached = (new CompiledRouteCollection($compiled['compiled'], $compiled['attributes']))
         ->setRouter(app('router'))->setContainer(app());

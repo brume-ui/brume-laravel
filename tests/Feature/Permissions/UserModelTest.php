@@ -84,7 +84,10 @@ it('cascades pivots and permissions when a role is deleted', function () {
     $user->roles()->attach($role);
     $role->syncPermissions(['orders.view']);
 
-    DB::statement('PRAGMA foreign_keys = ON');
+    // SQLite enforces foreign keys only when asked; MySQL always does (the Role model's deleting hook cleans up either way).
+    if (DB::getDriverName() === 'sqlite') {
+        DB::statement('PRAGMA foreign_keys = ON');
+    }
     $role->delete();
 
     expect(DB::table('brume_role_user')->count())->toBe(0)
