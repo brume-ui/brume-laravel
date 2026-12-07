@@ -3,6 +3,9 @@
 namespace Brume\Resource;
 
 use Brume\Grid\GridRouteRegistrar;
+use Brume\Permissions\CatalogBuilder;
+use Brume\Permissions\DeclaresPermissions;
+use Brume\Permissions\RouteMeta;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
@@ -10,6 +13,8 @@ use Illuminate\Routing\Router;
 /** Composes the existing grid routes with the resource form actions. */
 final class ResourceRouteRegistrar
 {
+    use DeclaresPermissions;
+
     public const ACTION_KEY = 'brume_resource';
 
     public const RECORD = 'brume_resource.record';
@@ -46,6 +51,7 @@ final class ResourceRouteRegistrar
             }
             $this->forms[$key] = $route;
         }
+        RouteMeta::set($this->forms, [CatalogBuilder::GROUP => $this->page()->getAction(CatalogBuilder::GROUP)]);
         $this->middleware(['web', 'brume.auth']);
 
         return $this->names(str_replace('/', '.', $uri));
@@ -100,6 +106,12 @@ final class ResourceRouteRegistrar
     public function routes(): array
     {
         return [$this->page(), ...array_values($this->grid->endpoints()), ...array_values($this->forms)];
+    }
+
+    /** @return list<Route> */
+    protected function permissionRoutes(): array
+    {
+        return $this->routes();
     }
 
     public function __call(string $method, array $arguments): mixed

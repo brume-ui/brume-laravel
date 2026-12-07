@@ -15,6 +15,8 @@ use Brume\Http\Middleware\HandleGridEndpoint;
 use Brume\Http\Middleware\RedirectIfAuthenticated;
 use Brume\Map\Geocoder;
 use Brume\Map\NominatimGeocoder;
+use Brume\Permissions\CatalogBuilder;
+use Brume\Permissions\RouteMeta;
 use Brume\Resource\ResourceRouteRegistrar;
 use Brume\Support\Assets;
 use Brume\Support\Color;
@@ -23,6 +25,7 @@ use Closure;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +54,7 @@ class BrumeServiceProvider extends ServiceProvider
         $this->registerGuard();
 
         $this->registerGridRoutes();
+        $this->registerPermissionMacros();
     }
 
     public function boot(): void
@@ -141,6 +145,32 @@ class BrumeServiceProvider extends ServiceProvider
         Router::macro('brumePage', function (string $uri, string|array|Closure $action): GridRouteRegistrar {
             /** @var Router $this */
             return (new GridRouteRegistrar($this))->register($uri, $action);
+        });
+    }
+
+    /**
+     * Route::get('reports', ...)->permissionKey('reports')->label('報表') and ->permission('reports.export'):
+     * the plain-route side of the permission catalog. The metadata is plain strings, so route:cache keeps it.
+     */
+    protected function registerPermissionMacros(): void
+    {
+        RoutingRoute::macro('permission', function (string $name) {
+            /** @var RoutingRoute $this */
+            RouteMeta::set([$this], [CatalogBuilder::PERMISSION => $name]);
+
+            return $this;
+        });
+        RoutingRoute::macro('permissionKey', function (string $key) {
+            /** @var RoutingRoute $this */
+            RouteMeta::set([$this], [CatalogBuilder::KEY => $key]);
+
+            return $this;
+        });
+        RoutingRoute::macro('label', function (string $label) {
+            /** @var RoutingRoute $this */
+            RouteMeta::set([$this], [CatalogBuilder::LABEL => $label]);
+
+            return $this;
         });
     }
 

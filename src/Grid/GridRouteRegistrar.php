@@ -3,6 +3,9 @@
 namespace Brume\Grid;
 
 use Brume\Http\Middleware\HandleGridEndpoint;
+use Brume\Permissions\CatalogBuilder;
+use Brume\Permissions\DeclaresPermissions;
+use Brume\Permissions\RouteMeta;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -24,6 +27,8 @@ use Illuminate\Routing\Router;
  */
 final class GridRouteRegistrar
 {
+    use DeclaresPermissions;
+
     /** Route action key: 'page' on the list page, the endpoint name on the others. */
     public const ACTION_KEY = 'brume_grid';
 
@@ -74,6 +79,8 @@ final class GridRouteRegistrar
         $this->page = $this->router->get($uri, $action);
         $this->page->setAction([...$this->page->getAction(), self::ACTION_KEY => 'page']);
 
+        RouteMeta::set($this->permissionRoutes(), [CatalogBuilder::GROUP => RouteMeta::group()]);
+
         return $this;
     }
 
@@ -119,6 +126,24 @@ final class GridRouteRegistrar
         $result = $this->page->{$method}(...$arguments);
 
         return $result === $this->page ? $this : $result;
+    }
+
+    /**
+     * Which of create, update, delete and export this page grants besides view (brumeGrid / brumePage only).
+     *
+     * @param  list<string>  $abilities
+     */
+    public function abilities(array $abilities): static
+    {
+        RouteMeta::set($this->permissionRoutes(), [CatalogBuilder::ABILITIES => RouteMeta::abilities($abilities)]);
+
+        return $this;
+    }
+
+    /** @return list<Route> */
+    protected function permissionRoutes(): array
+    {
+        return [$this->page, ...array_values($this->endpoints)];
     }
 
     /**

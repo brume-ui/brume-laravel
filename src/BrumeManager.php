@@ -3,6 +3,9 @@
 namespace Brume;
 
 use Brume\Contracts\Renderable;
+use Brume\Permissions\Catalog;
+use Brume\Permissions\CatalogBuilder;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
@@ -11,6 +14,8 @@ class BrumeManager
 {
     /** Version of the @brume-ui/brume-schema contract this package emits. */
     public const SCHEMA_VERSION = '0.4.0';
+
+    private ?Catalog $catalog = null;
 
     public const TOAST_TYPES = ['success', 'error', 'info', 'warning'];
 
@@ -45,6 +50,12 @@ class BrumeManager
         }
 
         session()->flash('brume.flash', ['type' => $type, 'message' => $message]);
+    }
+
+    /** The permission catalog, built once per app instance from the registered routes. */
+    public function permissions(): Catalog
+    {
+        return $this->catalog ??= CatalogBuilder::build(Route::getRoutes()->getRoutes());
     }
 
     /**

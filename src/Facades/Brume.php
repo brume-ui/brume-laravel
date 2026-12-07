@@ -4,6 +4,7 @@ namespace Brume\Facades;
 
 use Brume\BrumeManager;
 use Brume\Contracts\Renderable;
+use Brume\Permissions\Catalog;
 use Illuminate\Support\Facades\Facade;
 use Inertia\Response;
 
@@ -11,6 +12,7 @@ use Inertia\Response;
  * @method static Response render(Renderable $page)
  * @method static Response page(string $component, array $props = [])
  * @method static void toast(string $type, string $message)
+ * @method static Catalog permissions()
  * @method static string url(string $path = '/')
  *
  * @see BrumeManager
