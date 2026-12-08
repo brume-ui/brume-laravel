@@ -4,6 +4,7 @@ use Brume\Menu\MenuImporter;
 use Brume\Menu\MenuPages;
 use Brume\Models\MenuItem;
 use Brume\Tests\Support\Controllers\PermOrdersResource;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 
 function importMenu(array $config): array
@@ -95,9 +96,9 @@ it('appends missing package pages under 系統管理', function () {
     $group = MenuItem::query()->where('type', 'group')->sole();
 
     expect($group->title)->toBe('brume::menu.system')->and($group->icon)->toBe('settings')->and($group->order)->toBe(2)
-        ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu'])
+        ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs'])
         ->and($group->children->pluck('type')->unique()->all())->toBe(['page'])
-        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3]);
+        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3, 4]);
 });
 
 it('stores package page titles as translation keys, not the import-time locale', function () {
@@ -116,7 +117,7 @@ it('appends only the missing package pages to an existing 系統管理 group', f
 
     $group = MenuItem::query()->where('type', 'group')->sole();
 
-    expect($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu'])
+    expect($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs'])
         ->and($group->children->pluck('title')->first())->toBe('U')
         ->and(MenuItem::query()->where('type', 'group')->count())->toBe(1);
 });
@@ -167,4 +168,76 @@ it('resolves MenuPages once per scope', function () {
     app()->forgetScopedInstances();
 
     expect(app(MenuPages::class))->not->toBe($first);
+});
+
+/** The upgrade migration of batch 3 (spec §7): appends 操作紀錄 to a menu table that already has rows. */
+function runLogsMenuMigration(): void
+{
+    (require __DIR__.'/../../../database/migrations/2026_12_09_000002_append_operation_log_menu_item.php')->up();
+}
+
+it('appends 操作紀錄 to an existing menu on migrate', function () {
+    // A batch-2 install: the config menu imported before the logs page existed, then edited (系統管理 holds a link too).
+    importMenu((require __DIR__.'/../../../workbench/config/brume.php')['menu']);
+    MenuItem::query()->where('target', 'brume.logs')->delete();
+    $system = MenuItem::query()->where('type', 'group')->where('title', 'brume::menu.system')->sole();
+    MenuItem::create(['type' => 'link', 'title' => 'docs', 'target' => 'https://example.com', 'parent_id' => $system->id, 'order' => 9]);
+    $before = MenuItem::query()->count();
+
+    runLogsMenuMigration();
+
+    $logs = MenuItem::query()->where('target', 'brume.logs')->sole();
+    expect($logs->type)->toBe('page')
+        ->and($logs->title)->toBe('brume::menu.logs')
+        ->and($logs->parent_id)->toBe($system->id)
+        ->and($logs->order)->toBe(10)
+        ->and(MenuItem::query()->count())->toBe($before + 1);
+
+    runLogsMenuMigration();
+    $this->artisan('brume:menu-import', ['--force' => true])->assertExitCode(0);
+
+    expect(MenuItem::query()->where('target', 'brume.logs')->count())->toBe(1);
+});
+
+it('appends 操作紀錄 once and counts what it appended', function () {
+    importMenu([['title' => 'D', 'url' => 'https://example.com']]);
+    MenuItem::query()->where('target', 'brume.logs')->delete();
+    $importer = app(MenuImporter::class);
+
+    expect($importer->appendMissingPackagePages())->toBe(1)
+        ->and($importer->appendMissingPackagePages())->toBe(0)
+        ->and(MenuItem::query()->where('type', 'group')->sole()->children->pluck('target')->all())
+        ->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs']);
+});
+
+it('creates 系統管理 at the end when the menu has none', function () {
+    importMenu([['title' => 'D', 'url' => 'https://example.com']]);
+    MenuItem::query()->where('type', 'group')->get()->each(function (MenuItem $group) {
+        MenuItem::query()->where('parent_id', $group->id)->delete();
+        $group->delete();
+    });
+
+    expect(app(MenuImporter::class)->appendMissingPackagePages())->toBe(4);
+
+    $group = MenuItem::query()->where('type', 'group')->sole();
+    expect($group->title)->toBe('brume::menu.system')->and($group->order)->toBe(2)
+        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3, 4]);
+});
+
+it('does nothing on an empty menu table', function () {
+    MenuItem::query()->delete();
+
+    runLogsMenuMigration();
+
+    expect(MenuItem::query()->count())->toBe(0);
+});
+
+it('reports a failed append without failing the migration', function () {
+    importMenu([['title' => 'D', 'url' => 'https://example.com']]);
+    app()->bind(MenuImporter::class, fn () => throw new RuntimeException('boom'));
+    Exceptions::fake();
+
+    runLogsMenuMigration();
+
+    Exceptions::assertReported(RuntimeException::class);
 });

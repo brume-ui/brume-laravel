@@ -52,6 +52,7 @@ return [
             ['title' => 'brume::menu.users', 'icon' => 'users', 'url' => '/auth/users'],
             ['title' => 'brume::menu.roles', 'icon' => 'shield', 'url' => '/auth/roles'],
             ['title' => 'brume::menu.menu', 'icon' => 'list-tree', 'url' => '/auth/menu'],
+            ['title' => 'brume::menu.logs', 'icon' => 'history', 'url' => '/auth/logs'],
         ]],
     ],
 ];

@@ -34,8 +34,6 @@ final class MenuImporter
         (new MenuItem)->getConnection()->transaction(function () use ($config, $pages, &$warnings) {
             MenuItem::query()->delete();
 
-            $systemGroup = null;
-            $imported = [];
             $roots = 0;
 
             foreach (array_values($config) as $item) {
@@ -46,10 +44,7 @@ final class MenuImporter
                 }
                 $title = (string) ($item['title'] ?? '');
                 if (! is_array($item['children'] ?? null)) {
-                    $row = $this->create($this->row($item, $pages), null, ++$roots);
-                    if ($row->type === 'page') {
-                        $imported[$row->target] = true;
-                    }
+                    $this->create($this->row($item, $pages), null, ++$roots);
 
                     continue;
                 }
@@ -58,7 +53,6 @@ final class MenuImporter
                     $warnings[] = __('brume::menu.import_group_url', ['title' => $title]);
                 }
                 $group = $this->create(['type' => 'group', 'title' => $title, 'icon' => $item['icon'] ?? null], null, ++$roots);
-                $systemGroup ??= $title === self::SYSTEM_TITLE ? ['row' => $group, 'count' => 0] : null;
 
                 $order = 0;
                 foreach (array_values($item['children']) as $child) {
@@ -72,30 +66,57 @@ final class MenuImporter
 
                         continue;
                     }
-                    $row = $this->create($this->row($child, $pages), $group->id, ++$order);
-                    if ($row->type === 'page') {
-                        $imported[$row->target] = true;
-                    }
-                }
-                if ($systemGroup !== null && $systemGroup['row']->is($group)) {
-                    $systemGroup['count'] = $order;
+                    $this->create($this->row($child, $pages), $group->id, ++$order);
                 }
             }
 
-            $missing = array_values(array_filter(array_keys($pages->all()), fn (string $key) => str_starts_with($key, 'brume.') && ! isset($imported[$key])));
-            if ($missing === []) {
-                return;
-            }
-
-            if ($systemGroup === null) {
-                $systemGroup = ['row' => $this->create(['type' => 'group', 'title' => self::SYSTEM_TITLE, 'icon' => 'settings'], null, ++$roots), 'count' => 0];
-            }
-            foreach ($missing as $key) {
-                $this->create(['type' => 'page', 'title' => $this->rawLabel($pages, $key), 'target' => $key], $systemGroup['row']->id, ++$systemGroup['count']);
-            }
+            $this->appendMissingPackagePages($pages);
         });
 
         return $warnings;
+    }
+
+    /**
+     * Appends each listed package page (`brume.*`) that no `page` item targets yet, enabled or not, as the last children of the
+     * first root group titled 系統管理 (created last among the roots when there is none). Keyed on the target, so running it
+     * again appends nothing. Used by import() and by the migrations that bring a new package page to an existing menu.
+     *
+     * @param  MenuPages|null  $pages  defaults to the pages of the routes registered right now
+     * @return int how many items were appended
+     */
+    public function appendMissingPackagePages(?MenuPages $pages = null): int
+    {
+        $pages ??= new MenuPages(null, CatalogBuilder::build(app('router')->getRoutes()->getRoutes()));
+
+        return (new MenuItem)->getConnection()->transaction(function () use ($pages) {
+            $present = MenuItem::query()->where('type', 'page')->whereNotNull('target')->pluck('target')->flip();
+            $missing = array_values(array_filter(array_keys($pages->all()), fn (string $key) => str_starts_with($key, 'brume.') && ! $present->has($key)));
+            if ($missing === []) {
+                return 0;
+            }
+
+            $group = MenuItem::query()->where('type', 'group')->whereNull('parent_id')->where('title', self::SYSTEM_TITLE)
+                ->orderByRaw($this->wrapped('order').' is null')->orderBy('order')->orderBy('id')->first()
+                ?? $this->create(['type' => 'group', 'title' => self::SYSTEM_TITLE, 'icon' => 'settings'], null, $this->nextOrder(null));
+            foreach ($missing as $key) {
+                $this->create(['type' => 'page', 'title' => $this->rawLabel($pages, $key), 'target' => $key], $group->id, $this->nextOrder($group->id));
+            }
+
+            return count($missing);
+        });
+    }
+
+    /** After the largest order among the siblings under $parentId, or unnumbered (sorted last by id) when a sibling is. */
+    private function nextOrder(?int $parentId): ?int
+    {
+        $siblings = MenuItem::query()->where('parent_id', $parentId);
+
+        return (clone $siblings)->whereNull('order')->exists() ? null : (int) (clone $siblings)->max('order') + 1;
+    }
+
+    private function wrapped(string $column): string
+    {
+        return (new MenuItem)->getConnection()->getQueryGrammar()->wrap($column);
     }
 
     /** @return array<string, mixed> */
@@ -162,7 +183,7 @@ final class MenuImporter
     }
 
     /** @param  array<string, mixed>  $attributes */
-    private function create(array $attributes, ?int $parentId, int $order): MenuItem
+    private function create(array $attributes, ?int $parentId, ?int $order): MenuItem
     {
         return MenuItem::create([...$attributes, 'parent_id' => $parentId, 'order' => $order]);
     }

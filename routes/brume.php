@@ -6,6 +6,7 @@
 // loaded in the same group behind brume.auth and brume.authorize.
 
 use Brume\Admin\MenuResource;
+use Brume\Admin\OperationLogPage;
 use Brume\Admin\RoleResource;
 use Brume\Admin\UserResource;
 use Brume\Http\Controllers\AuthController;
@@ -38,4 +39,8 @@ Route::name('brume.')->group(function () {
     Route::brumeResource('auth/users', UserResource::class)->package()->permissionKey('brume.users')->label('brume::menu.users');
     Route::brumeResource('auth/roles', RoleResource::class)->package()->permissionKey('brume.roles')->label('brume::menu.roles');
     Route::brumeResource('auth/menu', MenuResource::class)->package()->permissionKey('brume.menu')->label('brume::menu.menu');
+    // 操作紀錄 (spec §7): a grid without create, edit or delete, so view is its only ability. brumeGrid adds no middleware of
+    // its own, so the checks brumeResource adds are named here (they reach the `_brume` endpoints too).
+    Route::brumeGrid('auth/logs', OperationLogPage::class)->middleware(['brume.auth', 'brume.authorize'])->name('auth.logs.index')
+        ->package()->permissionKey('brume.logs')->label('brume::menu.logs');
 });
