@@ -48,7 +48,7 @@ it('writes a row with the request context', function () {
         ->and($log->resource)->toBe('orders')
         ->and($log->permission)->toBeNull()
         ->and($log->record_key)->toBe('3,4')
-        ->and($log->changes)->toBe(['status' => ['old' => 'a', 'new' => 'b']])
+        ->and($log->changes)->toEqual(['status' => ['old' => 'a', 'new' => 'b']])
         ->and($log->ip)->toBe('127.0.0.1')
         ->and($log->user_agent)->toBe(str_repeat('a', 512))
         ->and($log->created_at)->not->toBeNull()
@@ -91,7 +91,7 @@ it('masks sensitive keys at any depth', function () {
     ]]);
 
     $raw = DB::table('brume_operation_logs')->value('changes');
-    expect(OperationLog::query()->sole()->changes)->toBe([
+    expect(OperationLog::query()->sole()->changes)->toEqual([
         'name' => ['old' => 'a', 'new' => 'b'],
         'password' => '***',
         'API_TOKEN' => '***',

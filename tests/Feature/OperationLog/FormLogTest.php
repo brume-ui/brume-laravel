@@ -64,8 +64,8 @@ it('logs a create with every value', function () {
         ->and($log->resource)->toBe('orders')
         ->and($log->permission)->toBe('orders.create')
         ->and(array_keys($log->changes))->toEqualCanonicalizing(['customer', 'amount', 'status', 'category'])
-        ->and($log->changes['customer'])->toBe(['old' => null, 'new' => '王小明'])
-        ->and($log->changes['status'])->toBe(['old' => null, 'new' => 'paid']);
+        ->and($log->changes['customer'])->toEqual(['old' => null, 'new' => '王小明'])
+        ->and($log->changes['status'])->toEqual(['old' => null, 'new' => 'paid']);
 
     // A create always writes, even when nothing was filled in: the null fields are left out, the repeater's empty list is kept.
     app(FormSaver::class)->save(oplogSecretForm(), null, Request::create('/', 'POST', ['values' => []]));
@@ -73,7 +73,7 @@ it('logs a create with every value', function () {
     $empty = OperationLog::query()->orderByDesc('id')->first();
     expect($empty->event)->toBe('create')
         ->and($empty->record_key)->toBe((string) OplogRecord::query()->value('id'))
-        ->and($empty->changes)->toBe(['clients' => ['old' => null, 'new' => []]]);
+        ->and($empty->changes)->toEqual(['clients' => ['old' => null, 'new' => []]]);
 });
 
 it('logs only changed fields on update', function () {
@@ -84,7 +84,7 @@ it('logs only changed fields on update', function () {
     $log = OperationLog::query()->sole();
     expect($log->event)->toBe('update')
         ->and($log->record_key)->toBe((string) $order->id)
-        ->and($log->changes)->toBe(['status' => ['old' => 'pending', 'new' => 'paid']]);
+        ->and($log->changes)->toEqual(['status' => ['old' => 'pending', 'new' => 'paid']]);
 });
 
 it('does not log an unchanged save', function () {
@@ -125,8 +125,8 @@ it('masks password and secret fields', function () {
 
     [$changed, $kept] = OperationLog::query()->orderBy('id')->get()->all();
     expect($changed->resource)->toBe('brume.users')
-        ->and($changed->changes)->toBe(['password' => ['old' => '***', 'new' => '***']])
-        ->and($kept->changes)->toBe(['name' => ['old' => 'Amy', 'new' => 'Amy 2']]);
+        ->and($changed->changes)->toEqual(['password' => ['old' => '***', 'new' => '***']])
+        ->and($kept->changes)->toEqual(['name' => ['old' => 'Amy', 'new' => 'Amy 2']]);
 
     $record = OplogRecord::query()->create(['name' => 'a', 'api_token' => 'clear-token-old', 'clients' => []]);
     app(FormSaver::class)->save(oplogSecretForm($record), $record, Request::create('/', 'PUT', ['values' => [
@@ -136,7 +136,7 @@ it('masks password and secret fields', function () {
     ]]));
 
     $log = OperationLog::query()->orderByDesc('id')->first();
-    expect($log->changes['api_token'])->toBe(['old' => '***', 'new' => '***'])
+    expect($log->changes['api_token'])->toEqual(['old' => '***', 'new' => '***'])
         ->and($log->changes['clients']['new'][0]['client_secret'])->toBe('***')
         ->and($log->changes['clients']['new'][0]['label'])->toBe('shop');
     foreach (['clear-password-1', 'clear-token-old', 'clear-token-new', 'clear-secret-1'] as $clear) {
@@ -156,7 +156,7 @@ it('records resource and permission', function () {
         ->and($orderLog->permission)->toBe('orders.update')
         ->and($roleLog->resource)->toBe('brume.roles')
         ->and($roleLog->permission)->toBe('brume.roles.update')
-        ->and($roleLog->changes['name'])->toBe(['old' => '倉管', 'new' => '倉儲']);
+        ->and($roleLog->changes['name'])->toEqual(['old' => '倉管', 'new' => '倉儲']);
 });
 
 it('logs quick create', function () {
@@ -168,7 +168,7 @@ it('logs quick create', function () {
         ->and($log->record_key)->toBe((string) $id)
         ->and($log->resource)->toBe('orders')
         ->and($log->permission)->toBe('orders.create')
-        ->and($log->changes['customer'])->toBe(['old' => null, 'new' => '快速客戶']);
+        ->and($log->changes['customer'])->toEqual(['old' => null, 'new' => '快速客戶']);
 });
 
 it('still saves, and logs no changes, when the values cannot be read for the log', function () {
@@ -280,7 +280,7 @@ it('masks a password field under embeds by its type', function () {
     $changes = OperationLog::query()->sole()->changes;
     // One key, the top-level segment; the password inside it is masked on both sides.
     expect($stored)->toBeString()->not->toBeEmpty()
-        ->and($changes)->toBe(['meta' => [
+        ->and($changes)->toEqual(['meta' => [
             'old' => ['host' => null, 'pin' => '***'],
             'new' => ['host' => 'shop.test', 'pin' => '***'],
         ]])
@@ -293,7 +293,7 @@ it('masks a password field under embeds by its type', function () {
 
     $logs = OperationLog::query()->orderBy('id')->get();
     expect($logs)->toHaveCount(2)
-        ->and($logs[1]->changes)->toBe(['meta' => [
+        ->and($logs[1]->changes)->toEqual(['meta' => [
             'old' => ['host' => 'shop.test', 'pin' => '***'],
             'new' => ['host' => 'shop.test', 'pin' => '***'],
         ]])

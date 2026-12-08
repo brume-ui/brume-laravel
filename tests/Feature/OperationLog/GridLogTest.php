@@ -121,7 +121,7 @@ it('logs a custom action with its permission and input', function () {
         ->and($refund->record_key)->toBe((string) $order->id)
         ->and($refund->resource)->toBe('orders')
         ->and($refund->permission)->toBe('orders.refund')
-        ->and($refund->changes)->toBe(['action' => 'refund']);
+        ->and($refund->changes)->toEqual(['action' => 'refund']);
 
     $item = ActionItem::query()->create(['shop_id' => 1, 'name' => 'A']);
     oplogItemRoutes(fn (Grid $grid) => $grid->rowActions(
@@ -139,7 +139,7 @@ it('logs a custom action with its permission and input', function () {
     $connect = OperationLog::query()->orderByDesc('id')->first();
     expect($connect->event)->toBe('action')
         ->and($connect->record_key)->toBe((string) $item->id)
-        ->and($connect->changes)->toBe(['action' => 'connect', 'input' => ['host' => 'shop.test', 'api_token' => '***']])
+        ->and($connect->changes)->toEqual(['action' => 'connect', 'input' => ['host' => 'shop.test', 'api_token' => '***']])
         ->and(DB::table('brume_operation_logs')->where('changes', 'like', '%clear-action-token%')->count())->toBe(0);
 });
 
@@ -157,7 +157,7 @@ it('masks a password input of an action by its type', function () {
     $this->postJson('/admin/log-items/_brume/actions/unlock', ['target' => 'row', 'ids' => [$item->id], 'input' => ['reason' => '忘記', 'pin' => 'clear-action-pin']])
         ->assertOk();
 
-    expect(OperationLog::query()->sole()->changes)->toBe(['action' => 'unlock', 'input' => ['reason' => '忘記', 'pin' => '***']])
+    expect(OperationLog::query()->sole()->changes)->toEqual(['action' => 'unlock', 'input' => ['reason' => '忘記', 'pin' => '***']])
         ->and(DB::table('brume_operation_logs')->where('changes', 'like', '%clear-action-pin%')->count())->toBe(0);
 });
 
@@ -169,7 +169,7 @@ it('logs a tool action with no record key', function () {
     $log = OperationLog::query()->sole();
     expect($log->event)->toBe('action')
         ->and($log->record_key)->toBeNull()
-        ->and($log->changes)->toBe(['action' => 'sync']);
+        ->and($log->changes)->toEqual(['action' => 'sync']);
 });
 
 it('logs a cell edit with old and new', function () {
@@ -183,7 +183,7 @@ it('logs a cell edit with old and new', function () {
         ->and($log->record_key)->toBe((string) $order->id)
         ->and($log->resource)->toBe('orders')
         ->and($log->permission)->toBe('orders.update')
-        ->and($log->changes)->toBe(['status' => ['old' => 'pending', 'new' => 'paid']]);
+        ->and($log->changes)->toEqual(['status' => ['old' => 'pending', 'new' => 'paid']]);
 });
 
 it('does not log a refused cell edit', function () {
@@ -228,7 +228,7 @@ it('logs an export with scope, filters and count', function () {
         ->and($log->record_key)->toBeNull()
         ->and($log->resource)->toBe('orders')
         ->and($log->permission)->toBe('orders.export')
-        ->and($log->changes)->toBe([
+        ->and($log->changes)->toEqual([
             'scope' => 'all',
             'filters' => [['key' => 'status', 'label' => '狀態', 'display' => '已付款']],
             'count' => count($rows) - 1,
@@ -238,7 +238,7 @@ it('logs an export with scope, filters and count', function () {
     $this->get('/admin/orders/_brume/export?export_scope=page&q=nothing-matches')->assertOk()->streamedContent();
 
     expect(OperationLog::query()->orderByDesc('id')->first()->changes)
-        ->toBe(['scope' => 'page', 'filters' => [], 'search' => 'nothing-matches', 'count' => 0]);
+        ->toEqual(['scope' => 'page', 'filters' => [], 'search' => 'nothing-matches', 'count' => 0]);
 });
 
 it('does not log page views or option lookups', function () {

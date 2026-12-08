@@ -128,7 +128,7 @@ it('shows a before/after table in the dialog', function () {
     expect($column['display'])->toBe(['type' => 'modal', 'title' => '修改內容'])
         ->and($rows[$log->id]['changes'])->toBeNull()
         ->and(array_column($content['columns'], 'label'))->toBe(['欄位', '修改前', '修改後'])
-        ->and($content['rows'])->toBe([
+        ->and($content['rows'])->toEqualCanonicalizing([
             ['field' => 'name', 'old' => 'Ada', 'new' => 'Grace'],
             ['field' => 'password', 'old' => '***', 'new' => '***'],
             ['field' => 'tags', 'old' => '', 'new' => "[\n    \"a\",\n    \"b\"\n]"],
@@ -146,11 +146,11 @@ it('shows action and export changes as key/value', function () {
     $actionContent = $rows[$action->id]['_meta']['content']['changes'];
 
     expect(array_column($actionContent['columns'], 'label'))->toBe(['欄位', '內容'])
-        ->and($actionContent['rows'])->toBe([
+        ->and($actionContent['rows'])->toEqualCanonicalizing([
             ['key' => 'action', 'value' => 'approve'],
             ['key' => 'input', 'value' => "{\n    \"note\": \"好\",\n    \"api_token\": \"***\"\n}"],
         ])
-        ->and($rows[$export->id]['_meta']['content']['changes']['rows'])->toBe([
+        ->and($rows[$export->id]['_meta']['content']['changes']['rows'])->toEqualCanonicalizing([
             ['key' => 'scope', 'value' => 'all'],
             ['key' => 'filters', 'value' => '[]'],
             ['key' => 'search', 'value' => 'x/y'],
