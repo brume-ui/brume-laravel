@@ -109,6 +109,11 @@ class MenuResource extends Resource
             ->when($record, fn (Builder $query, MenuItem $item) => $query->whereKeyNot($item->getKey()))
             ->orderByRaw($this->wrapped('order').' is null')->orderBy('order')->orderBy('id')->get()
             ->mapWithKeys(fn (MenuItem $group) => [$group->getKey() => self::translated($group->title)])->all();
+        if ($record !== null && $record->type !== 'group' && $record->parent_id !== null && ! isset($parents[$record->parent_id])) {
+            // Hand-edited data (an orphan, a child of a page or of a nested group): offered so the form opens with it, then
+            // refused on save with a message that says to pick another parent.
+            $parents[$record->parent_id] = __('brume::admin.menu.invalid_parent');
+        }
 
         // On edit the stored type stays: readOnly() makes the save use it, whatever is submitted.
         $type = $form->radio('type', __('brume::admin.menu.type'))->options($this->typeOptions())->default('page')->required()
@@ -163,7 +168,9 @@ class MenuResource extends Resource
                 $submitted = array_key_exists('parent_id', $values) ? $values['parent_id'] : $item->getOriginal('parent_id');
                 $parent = $submitted === null || $submitted === '' ? null : (int) $submitted;
                 if ($parent !== null && ! MenuItem::query()->whereKey($parent)->where('type', 'group')->whereNull('parent_id')->lockForUpdate()->exists()) {
-                    throw ValidationException::withMessages(['parent_id' => __('brume::admin.menu.errors.parent')]);
+                    $kept = ! $creating && $parent === $item->getOriginal('parent_id');
+
+                    throw ValidationException::withMessages(['parent_id' => __($kept ? 'brume::admin.menu.errors.stale_parent' : 'brume::admin.menu.errors.parent')]);
                 }
             }
             if ($type !== 'link') {

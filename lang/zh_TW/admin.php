@@ -64,6 +64,7 @@ return [
         'status' => '狀態',
         'disabled' => '已停用',
         'target' => '目標',
+        'invalid_parent' => '原本的上層（已失效）',
         'missing_page' => '頁面不存在',
         'root' => '無（最上層）',
         'url_help' => '以 http://、https:// 或 / 開頭，例如 /reports。',
@@ -84,6 +85,7 @@ return [
         'errors' => [
             'url' => '網址只能以 http://、https:// 或單一個 / 開頭。',
             'parent' => '上層只能是最上層的群組。',
+            'stale_parent' => '原本的上層已不存在或不是最上層的群組，請重新選擇上層。',
             'group_parent' => '「:title」是群組，只能放在最上層。',
             'item_parent' => '「:title」只能放在最上層或群組底下。',
         ],

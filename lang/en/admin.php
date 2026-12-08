@@ -64,6 +64,7 @@ return [
         'status' => 'Status',
         'disabled' => 'Disabled',
         'target' => 'Target',
+        'invalid_parent' => 'Previous parent (no longer valid)',
         'missing_page' => 'Page not found',
         'root' => 'None (top level)',
         'url_help' => 'Starts with http://, https:// or /, e.g. /reports.',
@@ -84,6 +85,7 @@ return [
         'errors' => [
             'url' => 'The url must start with http://, https:// or a single /.',
             'parent' => 'The parent must be a top-level group.',
+            'stale_parent' => 'The previous parent no longer exists or is not a top-level group; please choose another parent.',
             'group_parent' => '":title" is a group and can only be at the top level.',
             'item_parent' => '":title" can only be at the top level or inside a group.',
         ],

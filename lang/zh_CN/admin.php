@@ -64,6 +64,7 @@ return [
         'status' => '状态',
         'disabled' => '已停用',
         'target' => '目标',
+        'invalid_parent' => '原本的上级（已失效）',
         'missing_page' => '页面不存在',
         'root' => '无（最上层）',
         'url_help' => '以 http://、https:// 或 / 开头，例如 /reports。',
@@ -84,6 +85,7 @@ return [
         'errors' => [
             'url' => '网址只能以 http://、https:// 或单一个 / 开头。',
             'parent' => '上级只能是最上层的分组。',
+            'stale_parent' => '原本的上级已不存在或不是最上层的分组，请重新选择上级。',
             'group_parent' => '“:title”是分组，只能放在最上层。',
             'item_parent' => '“:title”只能放在最上层或分组下面。',
         ],

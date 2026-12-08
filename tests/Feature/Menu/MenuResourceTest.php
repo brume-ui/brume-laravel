@@ -180,6 +180,36 @@ it('rejects unsafe link urls', function (string $url) {
     expect(MenuItem::query()->where('title', '壞連結')->exists())->toBeFalse();
 })->with(['javascript:alert(1)', '//evil.example', 'data:text/html,<script>alert(1)</script>', '/\\evil.example', "/\t/evil.example", 'ftp://example.com', 'example.com', 'JavaScript:alert(1)']);
 
+it('rejects unsafe link urls on update and keeps the stored url', function (string $url) {
+    $this->actingAs(brumeUser(), 'brume');
+    $m = mrMenu();
+
+    mrUpdate($m['help'], ['target' => $url])->assertUnprocessable()->assertJsonValidationErrors('target');
+    expect($m['help']->fresh()->target)->toBe('https://example.com/help');
+})->with(['javascript:alert(1)', '//evil.example', 'data:text/html,<script>alert(1)</script>', '/\\evil.example', "/\t/evil.example", 'JavaScript:alert(1)']);
+
+it('explains why an item whose stored parent is not a root group cannot be saved as it is', function () {
+    $this->actingAs(brumeUser(), 'brume');
+    $m = mrMenu();
+    // Hand-edited data: a page under a page, and an orphan whose parent row is gone.
+    $underPage = mrItem(['title' => '頁下頁', 'target' => 'audit', 'parent_id' => $m['orders']->id, 'order' => 1]);
+    $orphan = mrItem(['type' => 'link', 'title' => '孤兒', 'target' => '/reports', 'parent_id' => 9999, 'order' => 1]);
+    $explained = '原本的上層已不存在或不是最上層的群組，請重新選擇上層。';
+
+    foreach ([$underPage, $orphan] as $item) {
+        $response = mrUpdate($item, ['title' => $item->title.' 改'])->assertUnprocessable();
+        expect($response->json('errors.parent_id'))->toBe([$explained])
+            ->and($item->fresh()->title)->toBe($item->title);
+    }
+
+    // Another invalid parent still gets the plain message; choosing a valid one (or none) saves.
+    expect(mrUpdate($underPage, ['parent_id' => (string) $m['help']->id])->assertUnprocessable()->json('errors.parent_id'))->not->toBe([$explained]);
+    mrUpdate($underPage, ['parent_id' => (string) $m['system']->id])->assertOk();
+    mrUpdate($orphan, ['parent_id' => null])->assertOk();
+    expect($underPage->fresh()->parent_id)->toBe($m['system']->id)
+        ->and($orphan->fresh()->parent_id)->toBeNull();
+});
+
 it('accepts http, https and single-slash link urls', function (string $url) {
     $this->actingAs(brumeUser(), 'brume');
 
