@@ -80,7 +80,7 @@ final class MenuImporter
                 $systemGroup = ['row' => $this->create(['type' => 'group', 'title' => self::SYSTEM_TITLE, 'icon' => 'settings'], null, ++$roots), 'count' => 0];
             }
             foreach ($missing as $key) {
-                $this->create(['type' => 'page', 'title' => $pages->all()[$key]['label'], 'target' => $key], $systemGroup['row']->id, ++$systemGroup['count']);
+                $this->create(['type' => 'page', 'title' => $this->rawLabel($pages, $key), 'target' => $key], $systemGroup['row']->id, ++$systemGroup['count']);
             }
         });
 
@@ -104,6 +104,19 @@ final class MenuImporter
         return [...$row, 'target' => $url, 'permission' => $this->permissionOf($url)];
     }
 
+    /** The label as declared on the page's route (a translation key stays a key, so it follows the locale); the translated label otherwise. */
+    private function rawLabel(MenuPages $pages, string $key): string
+    {
+        $uri = ltrim((string) $pages->url($key), '/');
+        foreach (app('router')->getRoutes()->get('GET') as $route) {
+            if ($route->uri() === $uri && is_string($label = $route->getAction(CatalogBuilder::LABEL))) {
+                return $label;
+            }
+        }
+
+        return $pages->all()[$key]['label'];
+    }
+
     /** The `brumePermission` of the plain route a relative url reaches, or null (absolute urls and unmarked routes have none). */
     private function permissionOf(string $url): ?string
     {
@@ -112,12 +125,19 @@ final class MenuImporter
         }
 
         try {
-            $request = Request::create('http://localhost'.Brume::url((string) (parse_url($url, PHP_URL_PATH) ?: '/')), 'GET');
-            $route = collect(app('router')->getRoutes()->get('GET'))
-                ->first(fn (Route $route) => ! $route->isFallback && $route->matches($request));
-            $permission = $route?->getAction(CatalogBuilder::PERMISSION);
+            $path = (string) (parse_url($url, PHP_URL_PATH) ?: '/');
+            // Both forms: relative to the Brume prefix (as config writes it) or already carrying it.
+            foreach (array_unique([Brume::url($path), '/'.ltrim($path, '/')]) as $candidate) {
+                $request = Request::create('http://localhost'.$candidate, 'GET');
+                $route = collect(app('router')->getRoutes()->get('GET'))
+                    ->first(fn (Route $route) => ! $route->isFallback && $route->matches($request));
+                $permission = $route?->getAction(CatalogBuilder::PERMISSION);
+                if (is_string($permission)) {
+                    return $permission;
+                }
+            }
 
-            return is_string($permission) ? $permission : null;
+            return null;
         } catch (\Throwable) {
             return null;
         }

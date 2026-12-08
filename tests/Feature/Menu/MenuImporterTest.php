@@ -29,8 +29,8 @@ it('imports the workbench config', function () {
     expect($warnings)->toBe([])
         ->and($orders->type)->toBe('page')->and($orders->target)->toBe('orders')->and($orders->parent_id)->toBeNull()
         ->and($dashboard->type)->toBe('link')->and($dashboard->target)->toBe('/')->and($dashboard->permission)->toBeNull()
-        ->and($groups)->toHaveCount(4)
-        ->and(MenuItem::query()->whereNull('parent_id')->orderBy('order')->pluck('order')->all())->toBe(range(1, 11))
+        ->and($groups)->toHaveCount(count(array_filter($config['menu'], fn ($item) => isset($item['children']))))
+        ->and(MenuItem::query()->whereNull('parent_id')->orderBy('order')->pluck('order')->all())->toBe(range(1, count($config['menu'])))
         ->and(MenuItem::query()->where('type', 'group')->get()->every(fn ($g) => $g->children->pluck('order')->all() === range(1, $g->children->count())))->toBeTrue()
         ->and(MenuItem::query()->where('title', 'brume::menu.menu')->exists())->toBeTrue();
 });
@@ -42,12 +42,14 @@ it('copies brumePermission onto a link to a plain route', function () {
     });
 
     importMenu([
+        ['title' => 'P', 'url' => '/admin/stats'],
         ['title' => 'S', 'url' => '/stats'],
         ['title' => 'R', 'url' => '/raw'],
         ['title' => 'E', 'url' => 'https://example.com/x'],
     ]);
 
-    expect(MenuItem::query()->where('title', 'S')->first())->type->toBe('link')->permission->toBe('stats.view')
+    expect(MenuItem::query()->where('title', 'P')->first())->type->toBe('link')->permission->toBe('stats.view')
+        ->and(MenuItem::query()->where('title', 'S')->first())->type->toBe('link')->permission->toBe('stats.view')
         ->and(MenuItem::query()->where('title', 'R')->first()->permission)->toBeNull()
         ->and(MenuItem::query()->where('title', 'E')->first())->target->toBe('https://example.com/x')->permission->toBeNull();
 });
@@ -61,6 +63,17 @@ it('appends missing package pages under 系統管理', function () {
         ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles'])
         ->and($group->children->pluck('type')->unique()->all())->toBe(['page'])
         ->and($group->children->pluck('order')->all())->toBe([1, 2]);
+});
+
+it('stores package page titles as translation keys, not the import-time locale', function () {
+    app()->setLocale('en');
+    importMenu([['title' => 'D', 'url' => '/']]);
+
+    $titles = MenuItem::query()->where('type', 'page')->pluck('title', 'target');
+
+    expect($titles['brume.users'])->toBe('brume::menu.users')->and($titles['brume.roles'])->toBe('brume::menu.roles');
+    app()->setLocale('zh_TW');
+    expect(__($titles['brume.users']))->toBe('管理員');
 });
 
 it('appends only the missing package pages to an existing 系統管理 group', function () {
