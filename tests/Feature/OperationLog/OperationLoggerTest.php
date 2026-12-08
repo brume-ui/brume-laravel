@@ -14,6 +14,14 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
+/** Makes every log insert fail with a real QueryException, without DDL (MySQL commits DDL implicitly). */
+function failOperationLogWrites(): void
+{
+    OperationLog::creating(fn () => DB::table('brume_no_such_table')->insert(['x' => 1]));
+}
+
+afterEach(fn () => OperationLog::flushEventListeners());
+
 /** The daily model:prune events the schedule holds for OperationLog. */
 function operationLogPruneEvents(): array
 {
@@ -122,8 +130,8 @@ it('writes nothing when disabled', function () {
     expect(OperationLog::query()->count())->toBe(0);
 });
 
-it('never throws when the table is missing', function () {
-    Schema::drop('brume_operation_logs');
+it('never throws when the write fails', function () {
+    failOperationLogWrites();
     Exceptions::fake();
     $this->actingAs(brumeUser(), 'brume');
 
@@ -135,7 +143,7 @@ it('never throws when the table is missing', function () {
 });
 
 it('writes under a savepoint inside an open transaction, so a failed write leaves it usable', function () {
-    Schema::drop('brume_operation_logs');
+    failOperationLogWrites();
     Exceptions::fake();
     $this->actingAs($user = brumeUser(), 'brume');
     $rolledBack = 0;
