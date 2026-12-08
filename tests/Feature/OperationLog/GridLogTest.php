@@ -143,6 +143,24 @@ it('logs a custom action with its permission and input', function () {
         ->and(DB::table('brume_operation_logs')->where('changes', 'like', '%clear-action-token%')->count())->toBe(0);
 });
 
+it('masks a password input of an action by its type', function () {
+    $item = ActionItem::query()->create(['shop_id' => 1, 'name' => 'A']);
+    oplogItemRoutes(fn (Grid $grid) => $grid->rowActions(
+        Action::make('unlock', '解鎖')
+            ->form(function (Form $form) {
+                $form->text('reason', '原因');
+                $form->password('pin', 'PIN');
+            })
+            ->handle(fn () => null),
+    ));
+
+    $this->postJson('/admin/log-items/_brume/actions/unlock', ['target' => 'row', 'ids' => [$item->id], 'input' => ['reason' => '忘記', 'pin' => 'clear-action-pin']])
+        ->assertOk();
+
+    expect(OperationLog::query()->sole()->changes)->toBe(['action' => 'unlock', 'input' => ['reason' => '忘記', 'pin' => '***']])
+        ->and(DB::table('brume_operation_logs')->where('changes', 'like', '%clear-action-pin%')->count())->toBe(0);
+});
+
 it('logs a tool action with no record key', function () {
     oplogItemRoutes(fn (Grid $grid) => $grid->tools(Action::make('sync', '同步')->handle(fn () => null)));
 

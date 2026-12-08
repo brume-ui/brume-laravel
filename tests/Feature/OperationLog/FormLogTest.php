@@ -23,7 +23,7 @@ class OplogRecord extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['clients' => 'array'];
+    protected $casts = ['clients' => 'array', 'meta' => 'array'];
 }
 
 /** A test-only form with secrets: an api_token field and a repeater whose rows hold a client_secret. */
@@ -235,4 +235,67 @@ it('masks a password field inside a repeater by its type', function () {
         ->and($row['pin'])->toBe('***')
         ->and($raw)->not->toContain('clear-pin-1')
         ->and($raw)->not->toContain(trim(json_encode($stored), '"'));
+});
+
+it('masks a password field in a repeater nested under embeds by its type', function () {
+    $record = OplogRecord::query()->create(['name' => 'a', 'meta' => ['clients' => []]]);
+    $form = Form::make(OplogRecord::class)->forRecord($record)->submitTo('put', '/records')->urls(fn () => ['edit' => '/records/1']);
+    $form->embeds('meta', 'Meta', function (Form $meta) {
+        $meta->repeater('clients', 'Clients', function (Form $row) {
+            $row->text('label');
+            $row->password('pin');
+        });
+    });
+
+    app(FormSaver::class)->save($form, $record, Request::create('/', 'PUT', ['values' => [
+        'meta' => ['clients' => [['_brume' => ['key' => 'k1'], 'label' => 'shop', 'pin' => 'clear-pin-2']]],
+    ]]));
+
+    $stored = $record->fresh()->meta['clients'][0]['pin'];
+    $raw = DB::table('brume_operation_logs')->value('changes');
+    $changes = OperationLog::query()->sole()->changes;
+    // The key is the top-level segment, holding the whole embed object.
+    expect($stored)->toBeString()->not->toBeEmpty()
+        ->and(array_keys($changes))->toBe(['meta'])
+        ->and($changes['meta']['new']['clients'][0]['label'])->toBe('shop')
+        ->and($changes['meta']['new']['clients'][0]['pin'])->toBe('***')
+        ->and($raw)->not->toContain('clear-pin-2')
+        ->and($raw)->not->toContain(trim(json_encode($stored), '"'));
+});
+
+it('masks a password field under embeds by its type', function () {
+    $record = OplogRecord::query()->create(['name' => 'a', 'meta' => []]);
+    $form = Form::make(OplogRecord::class)->forRecord($record)->submitTo('put', '/records')->urls(fn () => ['edit' => '/records/1']);
+    $form->embeds('meta', 'Meta', function (Form $meta) {
+        $meta->text('host');
+        $meta->password('pin');
+    });
+
+    app(FormSaver::class)->save($form, $record, Request::create('/', 'PUT', ['values' => [
+        'meta' => ['host' => 'shop.test', 'pin' => 'clear-pin-3'],
+    ]]));
+
+    $stored = $record->fresh()->meta['pin'];
+    $raw = DB::table('brume_operation_logs')->value('changes');
+    $changes = OperationLog::query()->sole()->changes;
+    // One key, the top-level segment; the password inside it is masked on both sides.
+    expect($stored)->toBeString()->not->toBeEmpty()
+        ->and($changes)->toBe(['meta' => [
+            'old' => ['host' => null, 'pin' => '***'],
+            'new' => ['host' => 'shop.test', 'pin' => '***'],
+        ]])
+        ->and($raw)->not->toContain('clear-pin-3')
+        ->and($raw)->not->toContain(trim(json_encode($stored), '"'));
+
+    // Only the password submitted: still logged, under its top-level key. Submitted empty: unchanged, nothing logged.
+    app(FormSaver::class)->save($form, $record, Request::create('/', 'PUT', ['values' => ['meta' => ['host' => 'shop.test', 'pin' => 'clear-pin-4']]]));
+    app(FormSaver::class)->save($form, $record, Request::create('/', 'PUT', ['values' => ['meta' => ['host' => 'shop.test', 'pin' => '']]]));
+
+    $logs = OperationLog::query()->orderBy('id')->get();
+    expect($logs)->toHaveCount(2)
+        ->and($logs[1]->changes)->toBe(['meta' => [
+            'old' => ['host' => 'shop.test', 'pin' => '***'],
+            'new' => ['host' => 'shop.test', 'pin' => '***'],
+        ]])
+        ->and(DB::table('brume_operation_logs')->where('changes', 'like', '%clear-pin-4%')->count())->toBe(0);
 });

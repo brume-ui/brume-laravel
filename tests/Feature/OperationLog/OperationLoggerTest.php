@@ -6,8 +6,10 @@ use Brume\OperationLog\Masker;
 use Brume\OperationLog\OperationLogger;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event as Events;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -130,6 +132,26 @@ it('never throws when the table is missing', function () {
 
     Exceptions::assertReportedCount(1);
     Exceptions::assertReported(QueryException::class);
+});
+
+it('writes under a savepoint inside an open transaction, so a failed write leaves it usable', function () {
+    Schema::drop('brume_operation_logs');
+    Exceptions::fake();
+    $this->actingAs($user = brumeUser(), 'brume');
+    $rolledBack = 0;
+    Events::listen(TransactionRolledBack::class, function () use (&$rolledBack) {
+        $rolledBack++;
+    });
+
+    DB::transaction(function () use ($user) {
+        Brume::log('custom');
+        // PostgreSQL would refuse every further query of an aborted transaction; the savepoint rollback prevents that.
+        DB::table('brume_users')->where('id', $user->id)->update(['name' => '交易後']);
+    });
+
+    expect($rolledBack)->toBe(1)
+        ->and(DB::table('brume_users')->where('id', $user->id)->value('name'))->toBe('交易後');
+    Exceptions::assertReportedCount(1);
 });
 
 it('reports every failure that is not a query error', function () {

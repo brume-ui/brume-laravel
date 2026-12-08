@@ -1203,7 +1203,7 @@ from the admin.
 | `cell` | an inline cell edit | the record's key | the one field |
 | `delete` | a row or batch delete | the keys really deleted, joined with `,` | null |
 | `action` | a row, batch or tool action | the keys it ran on (null for a tool action) | `{"action": "<key>", "input": {…}}` |
-| `reorder` | a drag-to-order save | null | null |
+| `reorder` | a drag-to-order save | a move of one row (an undo too): the moved row's key; a whole-list save: null | null |
 | `export` | an xlsx export | null | `{"scope": "all\|page\|selected", "filters": {…}, "search": "…", "count": 12}` |
 
 Each row also keeps the user's id and a snapshot of the username (still readable after the account is
@@ -1214,6 +1214,10 @@ The field changes are `{"<field name>": {"old": …, "new": …}}`, keyed by the
 declares, with only the fields whose value changed. On `create` every `old` is `null`. A save that
 changes nothing writes no row. An action's `input` is left out when the action has no form; an
 export leaves `search` out when nothing was searched.
+
+A field with a dotted name, such as one inside `embeds()`, is logged under its first segment: a change to
+`meta.host` is the key `meta`, and its `old` and `new` hold the whole embedded object (`{"host": …, "pin": …}`),
+not one key per nested field.
 
 What is **not** logged:
 
@@ -1233,7 +1237,8 @@ answers as usual.
 These values are stored as the string `"***"`, so the clear text never reaches the table:
 
 - a form field whose type is `password` (filled in, it logs `{"old": "***", "new": "***"}`; left empty, it is
-  unchanged and not logged);
+  unchanged and not logged), whatever its name, including one inside `embeds()`, a repeater or relation row
+  (at any depth) and an action's input form;
 - any key, at any depth of `changes` (repeater rows, action input), whose name contains `password`, `token` or
   `secret`, in any case;
 - any key listed in `operation_log.mask`, matched by exact name at any depth.
@@ -1300,6 +1305,14 @@ Run `php artisan migrate`. It creates `brume_operation_logs`, and an install who
 has rows gains 操作紀錄 under 系統管理 (once; migrating again or `brume:menu-import --force` does not
 duplicate it). Until the migration has run, logging reports the missing table once per process and every
 request still succeeds.
+
+That migration appends every package page (`brume.*`: 管理員, 角色, 選單, 操作紀錄) that no menu item
+targets yet, not only 操作紀錄, as the last children of 系統管理. So a package page an admin deleted from
+the menu comes back once; one that was only disabled is still there and stays hidden. If the 系統管理
+group was renamed, a new 系統管理 group is created at the end of the menu for them.
+
+`Brume\Form\FormSaver` is internal, not an extension point: `save()` gained an optional 4th parameter
+(`?string $event`), so a subclass overriding `save()` must add it.
 
 ## Not yet available
 

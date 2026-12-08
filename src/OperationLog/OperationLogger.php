@@ -46,7 +46,7 @@ final class OperationLogger
             $changes = $context['changes'] ?? null;
             $userAgent = request()->userAgent();
 
-            OperationLog::query()->create([
+            $attributes = [
                 'user_id' => $user?->getAuthIdentifier(),
                 'username' => mb_substr((string) ($context['username'] ?? $this->username($user)), 0, 191),
                 'event' => mb_substr($event, 0, 32),
@@ -56,7 +56,16 @@ final class OperationLogger
                 'changes' => is_array($changes) && $changes !== [] ? $this->masker->mask($changes) : null,
                 'ip' => request()->ip(),
                 'user_agent' => $userAgent === null ? null : mb_substr($userAgent, 0, 512),
-            ]);
+            ];
+
+            // Inside a host's open transaction the insert runs under a savepoint: a failed insert then rolls back to it
+            // rather than aborting the host's transaction (PostgreSQL refuses every later query of an aborted one).
+            $connection = (new OperationLog)->getConnection();
+            if ($connection->transactionLevel() > 0) {
+                $connection->transaction(fn () => OperationLog::query()->create($attributes));
+            } else {
+                OperationLog::query()->create($attributes);
+            }
         } catch (QueryException $e) {
             if (! self::$queryFailureReported) {
                 self::$queryFailureReported = true;
@@ -127,7 +136,9 @@ final class OperationLogger
     }
 
     /**
-     * {"path": {"old", "new"}} of the top-level paths whose values differ. Values are compared as their json_encode() text, the
+     * {"path": {"old", "new"}} of the top-level paths whose values differ. The keys are the snapshots' top-level segments, so
+     * a dotted field (inside embeds()) is not flattened: its change is reported under its first segment, with old and new
+     * holding the whole embedded object. Values are compared as their json_encode() text, the
      * form they are stored in, so "1" and 1 differ, as do 1 and 1.0; the key order of an object (an associative array) does not
      * count, the order of a list does. A path missing on one side counts as null. A path in
      * $passwordPaths logs {"old": "***", "new": "***"} when its $submittedPasswords value is non-empty, and nothing otherwise

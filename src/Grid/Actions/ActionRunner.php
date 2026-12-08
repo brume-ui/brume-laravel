@@ -6,6 +6,7 @@ use Brume\Grid\Grid;
 use Brume\Grid\RowLookup;
 use Brume\Http\ErrorResponse;
 use Brume\OperationLog\OperationLogger;
+use Brume\OperationLog\PasswordFields;
 use Brume\Pages\ErrorPage;
 use Brume\Permissions\Permissions;
 use Closure;
@@ -111,6 +112,11 @@ class ActionRunner
             }
 
             return;
+        }
+
+        // The input is the raw validated values, so a password field is masked here by its type (Masker only sees names).
+        if ($input !== [] && ($form = $action->inputForm()) !== null) {
+            $input = PasswordFields::mask($input, $form->fields());
         }
 
         $logger->record('action', $context + [

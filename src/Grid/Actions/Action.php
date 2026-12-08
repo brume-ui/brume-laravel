@@ -66,6 +66,12 @@ class Action
         return $this;
     }
 
+    /** The input form form() declared, or null when the action has none. */
+    public function inputForm(): ?Form
+    {
+        return $this->inputForm;
+    }
+
     public function validateInput(Request $request, ?Model $model = null): array
     {
         if ($this->inputForm === null) {

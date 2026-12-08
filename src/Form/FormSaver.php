@@ -6,8 +6,8 @@ use Brume\Form\Fields\Captcha;
 use Brume\Form\Relations\RelationPlanner;
 use Brume\Form\Relations\RelationSynchronizer;
 use Brume\Grid\Actions\Feedback;
-use Brume\OperationLog\Masker;
 use Brume\OperationLog\OperationLogger;
+use Brume\OperationLog\PasswordFields;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -15,6 +15,12 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Saves a form's submitted values and writes their operation log row.
+ *
+ * @internal Not an extension point: its signature may change between releases (save() gained an optional 4th $event
+ *           parameter in phase 4).
+ */
 class FormSaver
 {
     /**
@@ -131,9 +137,11 @@ class FormSaver
     }
 
     /**
-     * The changed top-level paths between the two snapshots; a password field counts as changed when it was submitted
-     * non-empty, and a password field inside a repeater or relation row is masked wherever its name appears under its
-     * container. Null when a snapshot could not be read, or the diff failed (reported).
+     * The changed top-level paths between the two snapshots. Keys are top-level path segments: a dotted field (inside
+     * embeds()) is reported under its first segment, with old / new holding the whole embedded object. A password field counts
+     * as changed when it was submitted non-empty (a dotted one reports its top-level key), and every password field, top-level,
+     * dotted or inside a repeater or relation row, is masked by its type (see PasswordFields::mask()). Null when a snapshot
+     * could not be read, or the diff failed (reported).
      *
      * @return array<string, array{old: mixed, new: mixed}>|null
      */
@@ -145,57 +153,22 @@ class FormSaver
 
         return app(OperationLogger::class)->guard(function () use ($form, $before, $after, $raw) {
             $fields = $form->fields();
-            $passwords = array_keys(array_filter($fields, fn ($field) => $field->type() === 'password'));
+            $passwords = array_map('strval', array_keys(array_filter($fields, fn ($field) => $field->type() === 'password')));
+            $topLevel = array_values(array_filter($passwords, fn (string $path) => ! str_contains($path, '.')));
             $submitted = [];
-            foreach ($passwords as $path) {
+            foreach ($topLevel as $path) {
                 $submitted[$path] = Arr::get($raw, $path);
             }
-            $changes = app(OperationLogger::class)->diff($before, $after, $passwords, $submitted);
-            foreach ($fields as $path => $field) {
-                if (isset($changes[$path]) && method_exists($field, 'rowForm') && ($names = $this->passwordNames($field->rowForm())) !== []) {
-                    $changes[$path] = $this->maskKeys($changes[$path], $names);
+            $changes = app(OperationLogger::class)->diff($before, $after, $topLevel, $submitted);
+            foreach (array_diff($passwords, $topLevel) as $path) {
+                $top = Str::before($path, '.');
+                if (! isset($changes[$top]) && filled(Arr::get($raw, $path))) {
+                    $changes[$top] = ['old' => $before[$top] ?? null, 'new' => $after[$top] ?? null];
                 }
             }
 
-            return $changes;
+            return PasswordFields::mask($changes, $fields);
         });
-    }
-
-    /**
-     * The names of the password fields of a row form, at any depth of nested rows.
-     *
-     * @return list<string>
-     */
-    protected function passwordNames(Form $row): array
-    {
-        $names = [];
-        foreach ($row->fields() as $path => $field) {
-            if ($field->type() === 'password') {
-                $names[] = Str::afterLast((string) $path, '.');
-            }
-            if (method_exists($field, 'rowForm')) {
-                $names = [...$names, ...$this->passwordNames($field->rowForm())];
-            }
-        }
-
-        return array_values(array_unique($names));
-    }
-
-    /**
-     * $value with every value under a key named in $names replaced by the mask, at any depth.
-     *
-     * @param  list<string>  $names
-     */
-    protected function maskKeys(mixed $value, array $names): mixed
-    {
-        if (! is_array($value)) {
-            return $value;
-        }
-        foreach ($value as $key => $item) {
-            $value[$key] = is_string($key) && in_array($key, $names, true) ? Masker::MASK : $this->maskKeys($item, $names);
-        }
-
-        return $value;
     }
 
     protected function fill(array $fields, Model $record, array $values): void
