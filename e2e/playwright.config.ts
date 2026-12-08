@@ -24,7 +24,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: ["grid.spec.ts", "form.spec.ts", "composition.spec.ts", "polish.spec.ts", "catalog.spec.ts", "promotions.spec.ts", "ordering.spec.ts", "rich-text.spec.ts", "fields-3.spec.ts", "fields-4.spec.ts", "fields-5.spec.ts", "fields-6.spec.ts", "page.spec.ts", "list-tools.spec.ts", "metrics.spec.ts", "menu.spec.ts", "precompiled.spec.ts"],
+      testIgnore: ["grid.spec.ts", "form.spec.ts", "composition.spec.ts", "polish.spec.ts", "catalog.spec.ts", "promotions.spec.ts", "ordering.spec.ts", "rich-text.spec.ts", "fields-3.spec.ts", "fields-4.spec.ts", "fields-5.spec.ts", "fields-6.spec.ts", "page.spec.ts", "list-tools.spec.ts", "metrics.spec.ts", "menu.spec.ts", "operation-log.spec.ts", "precompiled.spec.ts"],
     },
     // grid.spec.ts ships and deletes seeded orders, which the dashboard and 訂單 checks above
     // count on, so it runs once they are done.
@@ -77,8 +77,11 @@ export default defineConfig({
     // 系統管理 → 選單: edits the stored menu every other user sees, so it runs after everything that reads the sidebar and puts the
     // imported menu back (/admin/_demo/menu/reset) before and after.
     { name: 'menu', use: { ...devices['Desktop Chrome'] }, testMatch: 'menu.spec.ts', dependencies: ['metrics'], retries: 0, fullyParallel: false },
+    // 系統管理 → 操作紀錄: edits an order status and 倉管's password (to the same value) and reads the log rows they write, so it runs
+    // after everything else that writes; puts the seeded orders back afterwards (/admin/_demo/orders/reset).
+    { name: 'operation-log', use: { ...devices['Desktop Chrome'] }, testMatch: 'operation-log.spec.ts', dependencies: ['menu'], retries: 0, fullyParallel: false },
     // The committed dist/ (precompiled mode) in a real browser: the lazy editor chunk and its CSS.
-    { name: 'precompiled', use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${PRECOMPILED_PORT}` }, testMatch: 'precompiled.spec.ts', dependencies: ['menu'], retries: 0 },
+    { name: 'precompiled', use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${PRECOMPILED_PORT}` }, testMatch: 'precompiled.spec.ts', dependencies: ['operation-log'], retries: 0 },
   ],
   webServer: [
     {

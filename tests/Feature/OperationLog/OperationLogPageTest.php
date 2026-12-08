@@ -194,3 +194,33 @@ it('is super only until granted', function () {
     $this->actingAs(brumeUserWith(['brume.logs.view'], ['username' => 'auditor']), 'brume');
     $this->get('/admin/auth/logs')->assertOk();
 });
+
+it('sends a guest to login and refuses support on every route of the page, the _brume endpoints included', function () {
+    $routes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => $route->uri() === 'admin/auth/logs' || str_starts_with($route->uri(), 'admin/auth/logs/'));
+    $requests = $routes->flatMap(fn ($route) => collect($route->methods())
+        ->reject(fn (string $method) => $method === 'HEAD')
+        ->map(fn (string $method) => [$method, '/'.preg_replace('/\{[^}]+\}/', 'x', $route->uri())]))
+        ->values();
+
+    // brumeGrid adds no middleware of its own: the hand-added brume.auth and brume.authorize must reach every endpoint.
+    expect($requests->map(fn (array $r) => implode(' ', $r))->all())->toContain(
+        'GET /admin/auth/logs',
+        'GET /admin/auth/logs/_brume/export',
+        'GET /admin/auth/logs/_brume/options/x',
+        'GET /admin/auth/logs/_brume/reorder',
+        'POST /admin/auth/logs/_brume/reorder',
+        'POST /admin/auth/logs/_brume/actions/x',
+        'POST /admin/auth/logs/_brume/quick-create',
+        'PATCH /admin/auth/logs/_brume/cells/x',
+    );
+
+    foreach ($requests as [$method, $uri]) {
+        $this->call($method, $uri)->assertRedirect('/admin/login');
+    }
+
+    $this->actingAs(brumeUserWith(['brume.users.view', 'orders.view'], ['username' => 'support']), 'brume');
+    foreach ($requests as [$method, $uri]) {
+        expect($this->call($method, $uri)->status())->toBeIn([403, 404], "{$method} {$uri}");
+    }
+});

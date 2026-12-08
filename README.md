@@ -1185,6 +1185,122 @@ longer add 系統管理 to a published `config/brume.php` by hand. Afterwards ed
 menu in the admin; to throw those edits away and start from the config again, run
 `php artisan brume:menu-import --force`.
 
+## Operation log
+
+Brume writes one row to `brume_operation_logs` for every write that goes through it, and super admins
+(or anyone given the `brume.logs` permission) read them at 系統管理 → 操作紀錄 (`/admin/auth/logs`).
+The page lists the newest first, filters by 帳號, 時間, 資源 and 事件 (資源 appears once a row has
+one), and opens 修改內容 in a dialog. It is read only: rows cannot be edited, deleted or exported
+from the admin.
+
+### What is logged
+
+| Event | When | `record_key` | `changes` |
+|---|---|---|---|
+| `login`, `login_failed`, `logout` | signing in and out; `login_failed` keeps the username that was tried | null | null |
+| `create`, `update` | a form save (page, modal or embedded form) | the record's key | the changed fields |
+| `quick_create` | the grid's quick create row | the new record's key | the changed fields |
+| `cell` | an inline cell edit | the record's key | the one field |
+| `delete` | a row or batch delete | the keys really deleted, joined with `,` | null |
+| `action` | a row, batch or tool action | the keys it ran on (null for a tool action) | `{"action": "<key>", "input": {…}}` |
+| `reorder` | a drag-to-order save | null | null |
+| `export` | an xlsx export | null | `{"scope": "all\|page\|selected", "filters": {…}, "search": "…", "count": 12}` |
+
+Each row also keeps the user's id and a snapshot of the username (still readable after the account is
+renamed or removed), the catalog key of the page (`resource`, e.g. `orders`), the permission the write
+was checked against (`permission`, e.g. `orders.update` or `orders.refund`), the IP and the user agent.
+
+The field changes are `{"<field name>": {"old": …, "new": …}}`, keyed by the `name` the form
+declares, with only the fields whose value changed. On `create` every `old` is `null`. A save that
+changes nothing writes no row. An action's `input` is left out when the action has no form; an
+export leaves `search` out when nothing was searched.
+
+What is **not** logged:
+
+- page views, opening a form, filtering or searching a list;
+- writes that do not go through Brume: your own controllers, jobs, `tinker`, a seeder, or SQL. Log them with
+  `Brume::log()` (below);
+- changes made inside a form's `saved` hook: `changes` is taken before it runs;
+- an export the client cancels by disconnecting may write no row;
+- a cancelled save (`Feedback` from a hook), a validation error, a 403 or a 404 writes nothing.
+
+Rows are written after the operation's transaction commits. A failing log write (a missing table, a
+database error) never fails or rolls back the operation: the error goes to `report()` and the request
+answers as usual.
+
+### Masking
+
+These values are stored as the string `"***"`, so the clear text never reaches the table:
+
+- a form field whose type is `password` (filled in, it logs `{"old": "***", "new": "***"}`; left empty, it is
+  unchanged and not logged);
+- any key, at any depth of `changes` (repeater rows, action input), whose name contains `password`, `token` or
+  `secret`, in any case;
+- any key listed in `operation_log.mask`, matched by exact name at any depth.
+
+```php
+// config/brume.php
+'operation_log' => [
+    'mask' => ['national_id', 'bank_account'],
+],
+```
+
+### Configuration
+
+```php
+'operation_log' => [
+    'enabled' => true,          // false writes nothing; rows already written stay listed
+    'retention_days' => 180,    // null or 0 keeps rows forever
+    'mask' => [],               // extra key names stored as "***"
+    'schedule_prune' => true,   // false leaves model:prune to your own schedule
+],
+```
+
+Old rows are removed by Laravel's `model:prune`, which Brume schedules daily for
+`Brume\Models\OperationLog`. The schedule only runs when your project runs the scheduler
+(`* * * * * php artisan schedule:run` in cron, or `php artisan schedule:work`); without it rows are
+never pruned. With `schedule_prune` off, schedule it yourself:
+
+```php
+Schedule::command('model:prune', ['--model' => [\Brume\Models\OperationLog::class]])->daily();
+```
+
+### Logging your own writes: `Brume::log()`
+
+A write your own code makes is not seen by Brume. Record it with `Brume::log(event, context)`; the user, IP
+and user agent come from the current request, `changes` is masked the same way, and a failure is
+reported, never thrown.
+
+```php
+use Brume\Facades\Brume;
+
+public function approve(Invoice $invoice)
+{
+    $before = $invoice->status;
+    $invoice->update(['status' => 'approved']);
+
+    Brume::log('invoice_approved', [
+        'resource' => 'invoices',
+        'permission' => 'invoices.approve',
+        'record_key' => $invoice->getKey(),           // or a list of keys
+        'changes' => ['status' => ['old' => $before, 'new' => 'approved']],
+    ]);
+
+    return back();
+}
+```
+
+The event is any string up to 32 characters. Brume's own events show translated in the list and the 事件
+filter; a project's own event shows as written. Every context key is optional; pass `user` (or
+`username`) to log for someone other than the signed-in user.
+
+### Upgrading
+
+Run `php artisan migrate`. It creates `brume_operation_logs`, and an install whose `brume_menu` already
+has rows gains 操作紀錄 under 系統管理 (once; migrating again or `brume:menu-import --force` does not
+duplicate it). Until the migration has run, logging reports the missing table once per process and every
+request still succeeds.
+
 ## Not yet available
 
 These are planned for later sub-plans and phases:
