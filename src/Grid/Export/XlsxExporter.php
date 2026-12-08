@@ -5,8 +5,11 @@ namespace Brume\Grid\Export;
 use Brume\Grid\Column;
 use Brume\Grid\Grid;
 use Brume\Grid\GridQuery;
+use Brume\OperationLog\OperationLogger;
+use Brume\Permissions\Permissions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +27,9 @@ use Throwable;
  * - selected: the rows of ids[] among those (an id the list could not show is skipped), at most
  *   the grid's largest page of them, as the selection only ever holds rows of the shown page.
  * Rows come in the list's order. Text is always written as text, never as a formula. The first
- * row is checked before the response starts; an error later on ends the file with a 匯出中斷 row.
+ * row is checked before the response starts; an error later on ends the file with a 匯出中斷 row. When
+ * the stream ends, interrupted or not, the operation log gets an `export` row with the scope, the
+ * applied filters, the search and the number of rows written.
  *
  * @internal
  */
@@ -56,8 +61,10 @@ class XlsxExporter
 
         $headings = $grid->exportHeadings();
         $filename = $grid->exportFilename();
+        $log = $this->logContext($grid, $state, $request);
 
-        return new StreamedResponse(function () use ($columns, $headings, $rows) {
+        return new StreamedResponse(function () use ($columns, $headings, $rows, $log) {
+            $count = 0;
             $writer = new Writer;
             $writer->openToFile('php://output');
             $writer->addRow(new Row(
@@ -68,6 +75,7 @@ class XlsxExporter
             try {
                 foreach ($rows as $model) {
                     $writer->addRow(new Row(array_map($this->cell(...), $this->values($columns, $model))));
+                    $count++;
                 }
             } catch (Throwable $e) {
                 // Too late for an error response: log it and end the file with a row saying so. The
@@ -80,12 +88,32 @@ class XlsxExporter
             }
 
             $writer->close();
+            $log['changes']['count'] = $count;
+            app(OperationLogger::class)->record('export', $log);
         }, 200, [
             'Content-Type' => self::CONTENT_TYPE,
             'Content-Disposition' => $this->disposition($filename),
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /**
+     * The `export` row's context but the count, read while the request is being answered (the stream runs later).
+     *
+     * @return array{resource: ?string, permission: ?string, user: mixed, changes: array<string, mixed>}
+     */
+    protected function logContext(Grid $grid, GridQuery $state, Request $request): array
+    {
+        $scope = $request->query('export_scope');
+
+        return app(OperationLogger::class)->routeContext($request->route() instanceof Route ? $request->route() : null) + [
+            'user' => app(Permissions::class)->user(),
+            'changes' => [
+                'scope' => in_array($scope, ['page', 'selected'], true) ? $scope : 'all',
+                'filters' => $grid->filters()->applied($state->filters, $state->scope),
+            ] + ($state->q !== null ? ['search' => $state->q] : []),
+        ];
     }
 
     /**

@@ -12,6 +12,7 @@ use Brume\Grid\Ordering\ReorderConflict;
 use Brume\Grid\Ordering\Reorderer;
 use Brume\Http\ErrorResponse;
 use Brume\Http\Middleware\HandleGridEndpoint;
+use Brume\OperationLog\OperationLogger;
 use Brume\Options\OptionContext;
 use Brume\Pages\ErrorPage;
 use Brume\Permissions\Permissions;
@@ -53,7 +54,7 @@ class GridEndpointController
             return $this->unavailable();
         }
         try {
-            return new JsonResponse(app(FormSaver::class)->save($form, null, $request));
+            return new JsonResponse(app(FormSaver::class)->save($form, null, $request, 'quick_create'));
         } catch (ValidationException $e) {
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         }
@@ -170,16 +171,32 @@ class GridEndpointController
                 }
 
                 $reorderer->saveList($grid, $ids);
+                $this->logReorder($grid, $request, null);
 
                 return new JsonResponse((object) []);
             }
 
-            return new JsonResponse((object) $reorderer->move($grid, $request->all()));
+            $undo = $reorderer->move($grid, $request->all());
+            $this->logReorder($grid, $request, $request->input('id'));
+
+            return new JsonResponse((object) $undo);
         } catch (ValidationException $e) {
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         } catch (ReorderConflict $e) {
             return ErrorResponse::make($e->getMessage(), 409);
         }
+    }
+
+    /**
+     * The `reorder` row of a saved move (the moved row's id; an undo is a move too) or list (no record key).
+     */
+    protected function logReorder(Grid $grid, Request $request, mixed $id): void
+    {
+        $logger = app(OperationLogger::class);
+        $logger->record('reorder', [
+            ...$logger->routeContext($request->route() instanceof Route ? $request->route() : null),
+            'record_key' => is_scalar($id) ? ($grid->rows()->normalizeId($id) ?? $id) : null,
+        ]);
     }
 
     /**

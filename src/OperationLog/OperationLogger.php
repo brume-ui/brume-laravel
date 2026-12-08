@@ -30,7 +30,8 @@ final class OperationLogger
     /**
      * Writes one row for the current request. $context keys: user (Authenticatable|null; default Permissions::user()),
      * username (string; default user's `username` attribute, else auth identifier), permission, resource,
-     * record_key (string|int|list<string|int>|null), changes (array|null; masked here). Never throws.
+     * record_key (string|int|list<string|int>|null), changes (array|null; masked here). An event longer than the column's 32
+     * characters is cut to 32. Never throws.
      */
     public function record(string $event, array $context = []): void
     {
@@ -47,7 +48,7 @@ final class OperationLogger
             OperationLog::query()->create([
                 'user_id' => $user?->getAuthIdentifier(),
                 'username' => mb_substr((string) ($context['username'] ?? $this->username($user)), 0, 191),
-                'event' => $event,
+                'event' => mb_substr($event, 0, 32),
                 'permission' => $context['permission'] ?? null,
                 'resource' => $context['resource'] ?? null,
                 'record_key' => is_array($key) ? implode(',', $key) : ($key === null ? null : (string) $key),
@@ -88,10 +89,28 @@ final class OperationLogger
     }
 
     /**
+     * The permission an action or editable cell was checked against, from Permissions::actionRequirement() or
+     * columnRequirement(): the full declared name, else "{resource}.{ability}" (null on a route the catalog does not know).
+     *
+     * @param  array{0: ?string, 1: ?string}  $requirement  [declared, ability]
+     */
+    public function requirementPermission(array $requirement, ?Route $route): ?string
+    {
+        [$declared, $ability] = $requirement;
+        if ($declared !== null) {
+            return app(Permissions::class)->declaredName($declared, $route);
+        }
+        $resource = $route !== null ? $this->brume->permissions()->keyForRoute($route) : null;
+
+        return $resource !== null && $ability !== null ? "{$resource}.{$ability}" : null;
+    }
+
+    /**
      * {"path": {"old", "new"}} of the top-level paths whose values differ. Values are compared as their json_encode() text, the
-     * form they are stored in, so "1" and 1 differ, as do 1 and 1.0. A path missing on one side counts as null. A path in
+     * form they are stored in, so "1" and 1 differ, as do 1 and 1.0; the key order of an object (an associative array) does not
+     * count, the order of a list does. A path missing on one side counts as null. A path in
      * $passwordPaths logs {"old": "***", "new": "***"} when its $submittedPasswords value is non-empty, and nothing otherwise
-     * (an empty password field means unchanged).
+     * (an empty password field means unchanged), whether or not the snapshots hold the path.
      *
      * @param  list<string>  $passwordPaths
      * @param  array<string, mixed>  $submittedPasswords
@@ -101,7 +120,7 @@ final class OperationLogger
     {
         $changes = [];
 
-        foreach (array_keys($after + $before) as $path) {
+        foreach (array_keys($after + $before + array_flip($passwordPaths)) as $path) {
             if (in_array($path, $passwordPaths, true)) {
                 if (filled($submittedPasswords[$path] ?? null)) {
                     $changes[$path] = ['old' => Masker::MASK, 'new' => Masker::MASK];
@@ -112,12 +131,26 @@ final class OperationLogger
 
             $old = $before[$path] ?? null;
             $new = $after[$path] ?? null;
-            if (json_encode($old) !== json_encode($new)) {
+            if (json_encode($this->canonical($old)) !== json_encode($this->canonical($new))) {
                 $changes[$path] = ['old' => $old, 'new' => $new];
             }
         }
 
         return $changes;
+    }
+
+    /** $value with every associative array (not a list) sorted by key, at any depth. */
+    private function canonical(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        $value = array_map($this->canonical(...), $value);
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     private function username(?Authenticatable $user): string

@@ -220,3 +220,27 @@ it('masks a submitted password path and leaves out an empty one', function () {
     ))->toBe(['pin' => ['old' => '***', 'new' => '***']])
         ->and($logger->diff(['pin' => 'h'], ['pin' => 'h'], ['pin'], []))->toBe([]);
 });
+
+it('masks a submitted password path missing from both snapshots', function () {
+    expect(app(OperationLogger::class)->diff(['name' => 'a'], ['name' => 'a'], ['pin'], ['pin' => 'clear-new']))
+        ->toBe(['pin' => ['old' => '***', 'new' => '***']]);
+});
+
+it('ignores the key order of objects but not the order of lists', function () {
+    $logger = app(OperationLogger::class);
+
+    expect($logger->diff(
+        ['map' => ['b' => 1, 'a' => ['y' => 2, 'x' => 1]], 'list' => [1, 2]],
+        ['map' => ['a' => ['x' => 1, 'y' => 2], 'b' => 1], 'list' => [1, 2]],
+    ))->toBe([])
+        ->and($logger->diff(['list' => [1, 2]], ['list' => [2, 1]]))
+        ->toBe(['list' => ['old' => [1, 2], 'new' => [2, 1]]]);
+});
+
+it('cuts an event longer than 32 characters', function () {
+    $this->actingAs(brumeUser(), 'brume');
+
+    Brume::log(str_repeat('事', 40));
+
+    expect(OperationLog::query()->sole()->event)->toBe(str_repeat('事', 32));
+});

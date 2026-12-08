@@ -7,6 +7,7 @@ use Brume\Form\JsonValues;
 use Brume\Grid\Column;
 use Brume\Grid\Grid;
 use Brume\Grid\RowLookup;
+use Brume\OperationLog\OperationLogger;
 use Brume\Permissions\Permissions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -81,7 +82,25 @@ class CellUpdater
             default => $model->setAttribute($column->key(), $value),
         };
 
-        $model->save();
+        $changes = [];
+        foreach (array_keys($model->getDirty()) as $attribute) {
+            $changes[$attribute] = ['old' => $model->getOriginal($attribute)];
+        }
+
+        // A saving listener that returns false keeps the row as it was: nothing to log.
+        if ($model->save() !== false && $changes !== []) {
+            foreach ($changes as $attribute => $change) {
+                $changes[$attribute]['new'] = $model->getAttribute($attribute);
+            }
+            $route = $request->route() instanceof Route ? $request->route() : null;
+            $logger = app(OperationLogger::class);
+            $logger->record('cell', [
+                'resource' => $logger->routeContext($route)['resource'],
+                'permission' => $logger->requirementPermission($permissions->columnRequirement($column), $route),
+                'record_key' => $model->getKey(),
+                'changes' => $changes,
+            ]);
+        }
 
         // Read back through the grid's query, so its selects and eager loads are there for the
         // display closures; a row the edit moved out of the query is answered as saved.

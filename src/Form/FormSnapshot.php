@@ -15,16 +15,22 @@ final class FormSnapshot
 
     private array $contexts = [];
 
+    /**
+     * $capabilities false reads the values only: no row's readOnly callbacks or client rules are evaluated (the operation
+     * log's before/after snapshots, which must not call the developer's callbacks with contexts a save never passes).
+     */
+    public function __construct(private bool $capabilities = true) {}
+
     public function values(Form $form, ?Model $record, ?array $json = null, array $context = [], string $template = '', ?Model $root = null, ?Model $storage = null): array
     {
         $values = $capabilities = [];
         foreach ($form->fields() as $path => $field) {
-            if ($context !== []) {
+            if ($this->capabilities && $context !== []) {
                 $capabilities[$path] = ['readOnly' => $field->isReadOnly($record), 'rules' => ClientRules::for($field, $path, $record)];
             }
             data_set($values, $path, $this->value($field, $record, $json, $context, $template.$path, $root, $storage));
         }
-        if ($context !== []) {
+        if ($this->capabilities && $context !== []) {
             $key = json_encode($context, JSON_THROW_ON_ERROR);
             if (isset($this->contexts[$key])) {
                 throw new \InvalidArgumentException('Duplicate resolved row context.');

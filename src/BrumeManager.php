@@ -61,7 +61,8 @@ class BrumeManager
 
     /**
      * Add a row to the operation log (spec §7), for writes that do not go through a Brume form or action. Any event name is
-     * allowed; see OperationLogger::record() for the $context keys. Never throws.
+     * allowed up to 32 characters (a longer one is cut to 32); see OperationLogger::record() for the $context keys. Never
+     * throws.
      */
     public function log(string $event, array $context = []): void
     {
