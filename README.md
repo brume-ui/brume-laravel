@@ -89,7 +89,9 @@ class OrderController
 remote filters) also works on a plain `Route::get`.
 
 Paging (`?page=`) is handled for you. To show the page in the sidebar, add it to `menu` in
-`config/brume.php` (`url` is relative to the prefix):
+`config/brume.php` (`url` is relative to the prefix). The config is only the first seed: once
+`php artisan migrate` has imported it, the menu is edited in the admin under 系統管理 → 選單
+(see [Menu](#menu)):
 
 ```php
 'menu' => [
@@ -978,21 +980,11 @@ page needs.
 behaves exactly as before until you create roles. No migration leaves a project without an active
 super admin.
 
-Your published `config/brume.php` keeps its own `auth` and `menu` arrays (Laravel merges only the
-top-level keys of a package config). Without `auth.role_model` Brume uses `Brume\Models\Role`; add
-the key only to use a role model of your own. The 系統管理 group is **not** added to a published
-menu, so add it by hand:
-
-```php
-// config/brume.php
-'menu' => [
-    // ... your items ...
-    ['title' => 'brume::menu.system', 'icon' => 'settings', 'children' => [
-        ['title' => 'brume::menu.users', 'icon' => 'users', 'url' => '/auth/users'],
-        ['title' => 'brume::menu.roles', 'icon' => 'shield', 'url' => '/auth/roles'],
-    ]],
-],
-```
+Your published `config/brume.php` keeps its own `auth` array (Laravel merges only the top-level
+keys of a package config). Without `auth.role_model` Brume uses `Brume\Models\Role`; add the key
+only to use a role model of your own. The menu needs nothing by hand: `php artisan migrate`
+imports your `menu` config into the menu table and adds the package pages (管理員, 角色, 選單)
+under 系統管理, see [Menu](#menu).
 
 The role migration creates `brume_role_user.user_id` with `foreignId()` (an unsigned big integer).
 If your admin model's table uses UUID or ULID keys (`brume.auth.model` other than Brume's `User`),
@@ -1034,8 +1026,8 @@ Route::brumeResource('orders', OrderController::class)
 Route::brumeGrid('reports', ReportController::class)->abilities(['export']); // brumeGrid / brumePage: which abilities beyond view
 ```
 
-`->menu(false)` is accepted and stored; it does not change what the menu shows today (the menu
-follows the route's permissions, see below).
+`->menu(false)` keeps a page out of the menu editor's 頁面 list (see [Menu](#menu)); it does not
+hide anything from a menu that already points at it, and it does not change who may open the route.
 
 The same custom ability can be declared on the controller, which keeps it next to the action that uses it:
 
@@ -1121,7 +1113,7 @@ in your own code use the same rules, for any user that is an instance of `config
   Super admins do **not** bypass your project's gates.
 
 Roles are read from the database on each request, so changing a role or disabling a user takes effect on that user's next request.
-The menu leaves out items the user may not open, and a group with nothing left.
+The menu leaves out items the user may not open, and a group with nothing left (see [Menu](#menu) for the rules).
 
 ```php
 // A policy or a Blade view in your own code:
@@ -1131,6 +1123,58 @@ abort_unless($request->user('brume')->can('orders.refund'), 403);
 Two Laravel tools still work next to this: `->middleware('can:viewAny,App\Models\Order')` on the
 route, and declaring only what a request may use (`if ($request->user()->can('refund', Order::class)) { ... }`
 before adding an action or an editable column).
+
+## Menu
+
+The sidebar and the top menu are read from the `brume_menu` table, and super admins (or anyone given
+the `brume.menu` permission) edit it at 系統管理 → 選單 (`/admin/auth/menu`). The table is the
+source of truth; `config('brume.menu')` is only the first seed.
+
+```bash
+php artisan migrate                    # creates brume_menu and imports the config menu once
+php artisan brume:menu-import          # imports it again (refuses when the table already has rows)
+php artisan brume:menu-import --force  # replaces what is stored with the config menu
+```
+
+The import keeps your config order, titles (translation keys such as `brume::menu.users` stay
+keys and follow the locale) and icons, and appends the package pages under 系統管理 when your
+config lacks them. A third level, or a group that also has a `url`, is skipped with a warning.
+Until the migration has run (or when the table cannot be read) Brume falls back to the config menu,
+so an upgrade never shows an empty sidebar or answers 500.
+
+### Page, link and group
+
+| Type | Points at | Shown to |
+|---|---|---|
+| 頁面 (`page`) | a page Brume lists: the list page of a resource, grid or `brumePage`, or a plain route that declares a `permissionKey()` | users who pass `<key>.view` (super admins always), while the page still exists |
+| 連結 (`link`) | an `http(s)://` url or a path starting with a single `/` | with 「需要的權限」: users who hold it. Without: everyone for an external url, and for a path whoever may open that route (an unmarked plain route stays super-only) |
+| 群組 (`group`) | nothing; it holds items | users who can see at least one of its items |
+
+The menu has two levels: a group is only ever at the top, and a page or link sits at the top or
+inside a group. The editor enforces it on save and on drag (a refused move is undone with a
+message). A disabled item (停用) is hidden from everyone, and so are the items inside a disabled
+group. A group that still has items cannot be deleted. A page whose route was removed or
+renamed disappears from the menu and shows 「頁面不存在」 in the editor until you point it at
+another page. Links refuse `javascript:`, `data:` and `//host` urls.
+
+### Keeping a page out of the 頁面 list
+
+`->menu(false)` on `brumeResource`, `brumeGrid` or `brumePage` leaves the route out of the list,
+which suits a helper resource that is only opened from a dialog or an embedded form. Plain
+`Route::get` routes with a `permissionKey()` are listed, and have no `menu(false)`. When several
+listable routes share one permission key the first registered wins the list; give the later ones
+`->menu(false)` where they can, or link to them instead.
+
+```php
+Route::brumeResource('category-entries', CategoryEntryController::class)->menu(false);
+```
+
+### Upgrading
+
+Run `php artisan migrate`. An existing install shows the same menu as before, plus 選單 under
+系統管理. You no longer add 系統管理 to a published `config/brume.php` by hand. Afterwards edit the
+menu in the admin; to throw those edits away and start from the config again, run
+`php artisan brume:menu-import --force`.
 
 ## Not yet available
 

@@ -6,6 +6,8 @@
 use Brume\Dashboard\Dashboard;
 use Brume\Facades\Brume;
 use Brume\Html\HtmlSanitizer;
+use Brume\Menu\MenuBuilder;
+use Brume\Menu\MenuImporter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Workbench\App\Http\Controllers\CaptchaDemoController;
@@ -38,7 +40,7 @@ Route::brumeResource('orders', OrderController::class)->names('brume.orders');
 Route::brumeResource('grid-showcase', GridShowcaseController::class)->names('brume.grid-showcase');
 Route::brumeResource('products', ProductController::class)->names('brume.products');
 Route::brumeResource('product-categories', ProductCategoryController::class)->names('brume.product-categories');
-Route::brumeResource('captcha-demos', CaptchaDemoController::class)->names('brume.captcha-demos');
+Route::brumeResource('captcha-demos', CaptchaDemoController::class)->names('brume.captcha-demos')->menu(false);
 Route::brumeResource('promotions', PromotionController::class)->names('brume.promotions');
 Route::brumeResource('nav-menus', NavMenuController::class)->names('brume.nav-menus');
 Route::brumeResource('home-banners', HomeBannerController::class)->names('brume.home-banners');
@@ -50,16 +52,18 @@ Route::brumeResource('product-category-tree', ProductCategoryTreeController::cla
 // permission group, so a role granted `widgets.view` sees the page and its fragments.
 Route::get('widgets', WidgetGalleryController::class)->name('brume.widgets')->permissionKey('widgets')->label('Widgets 總覽');
 // The embedded form submits to this resource (store, remote options, upload); it is not in the menu.
-Route::brumeResource('category-entries', CategoryEntryController::class)->names('brume.category-entries');
+Route::brumeResource('category-entries', CategoryEntryController::class)->names('brume.category-entries')->menu(false);
 Route::brumePage('category-board', CategoryBoardController::class)->name('brume.category-board');
 Route::brumePage('order-summary', OrderSummaryController::class)->name('brume.order-summary');
 Route::get('fragments/gallery-details', [WidgetGalleryController::class, 'details'])->name('brume.fragments.gallery-details')->permissionKey('widgets');
 Route::get('fragments/order-history', [WidgetGalleryController::class, 'history'])->name('brume.fragments.order-history')->permissionKey('widgets');
 Route::get('fragments/order-notes', [OrderSummaryController::class, 'notes'])->name('brume.fragments.order-notes')->permissionKey('order-summary');
-// 列表工具 (Grid 示範 toolbar and row tools, 商品分類 row tools): two small resources the dialogs open, not in the menu,
+// 列表工具 (Grid 示範 toolbar and row tools, 商品分類 row tools): two small resources the dialogs open, not in the menu
+// (showcase-stock is also kept out of the menu editor's 頁面 list; stock-imports stays listed, because a plain route has no
+// ->menu(false) and its fragment below would then take its place),
 // and the fragments the lazy dialogs fetch.
 Route::brumeResource('stock-imports', StockImportController::class)->names('brume.stock-imports');
-Route::brumeResource('showcase-stock', ShowcaseStockController::class)->names('brume.showcase-stock');
+Route::brumeResource('showcase-stock', ShowcaseStockController::class)->names('brume.showcase-stock')->menu(false);
 Route::get('fragments/stock-imports', [StockImportController::class, 'log'])->name('brume.fragments.stock-imports')->permissionKey('stock-imports');
 Route::get('fragments/category-products/{category}', [ProductCategoryController::class, 'products'])->name('brume.fragments.category-products')->permissionKey('product-categories');
 // Workbench only: lazy content that fails on purpose (500, 404, a body that is not a fragment).
@@ -124,6 +128,16 @@ Route::post('_demo/orders/reset', function () {
 
     return response()->json(['ok' => true]);
 })->name('brume.demo.orders.reset');
+
+// Workbench only (e2e, not in the menu): replaces the stored menu with the one imported from the workbench config, as
+// `php artisan brume:menu-import --force` does. 404 outside the e2e suite (E2e::only): it deletes every menu row.
+Route::post('_demo/menu/reset', function () {
+    E2e::only();
+    app(MenuImporter::class)->import();
+    app(MenuBuilder::class)->flush();
+
+    return response()->json(['ok' => true]);
+})->name('brume.demo.menu.reset');
 
 // Workbench only (e2e, not in the menu): the 商品 rich text columns. `reset` puts the seeded values
 // back on every DEMO product, `legacy` writes HTML straight into the database (as a
