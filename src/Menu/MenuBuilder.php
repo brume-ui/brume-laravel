@@ -58,6 +58,12 @@ final class MenuBuilder
         return $items;
     }
 
+    /** Whether the table has any row: an empty table means the menu was never imported, and the config menu is shown instead. */
+    public function hasRows(): bool
+    {
+        return $this->rows()->isNotEmpty();
+    }
+
     /** Forget the rows read so far, e.g. after the editor saved in this request. */
     public function flush(): void
     {
@@ -135,24 +141,28 @@ final class MenuBuilder
         return $url === null ? null : [...$item, 'url' => $url];
     }
 
-    /** The prefixed url of a page or link the user may see, else null. */
+    /**
+     * The prefixed url of a page or link the user may see, else null. A page needs `<key>.view` and whatever brume.authorize
+     * checks on its route; a relative link needs that too (plus its permission, if any); an absolute link only its permission.
+     * A stored link the editor would refuse (`javascript:`, `//host`, ...) is never shown.
+     */
     private function url(MenuItem $row, Authenticatable $user): ?string
     {
         if ($row->type === 'page') {
             $url = $this->pages->url((string) $row->target);
 
-            return $url !== null && $this->permissions->allows($user, $row->target.'.view') ? $url : null;
+            return $url !== null && $this->permissions->allows($user, $row->target.'.view') && $this->permissions->opens($user, $url) ? $url : null;
         }
 
-        if ($row->type !== 'link' || $row->target === null || $row->target === '') {
+        if ($row->type !== 'link' || $row->target === null || ! MenuItem::isSafeUrl($row->target)) {
             return null;
         }
 
-        $absolute = (bool) preg_match('#^([a-z][a-z0-9+.-]*:)?//#i', $row->target);
+        $absolute = ! str_starts_with($row->target, '/');
         $url = $absolute ? $row->target : Brume::url($row->target);
 
-        if ($row->permission !== null && $row->permission !== '') {
-            return $this->permissions->allows($user, $row->permission) ? $url : null;
+        if ($row->permission !== null && $row->permission !== '' && ! $this->permissions->allows($user, $row->permission)) {
+            return null;
         }
 
         return $absolute || $this->permissions->opens($user, $url) ? $url : null;

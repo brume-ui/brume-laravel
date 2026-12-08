@@ -54,6 +54,41 @@ it('copies brumePermission onto a link to a plain route', function () {
         ->and(MenuItem::query()->where('title', 'E')->first())->target->toBe('https://example.com/x')->permission->toBeNull();
 });
 
+it('keeps a url with a query string, a fragment or a host as a link', function () {
+    menuRoutes(fn () => Route::brumeResource('orders', PermOrdersResource::class));
+
+    importMenu([
+        ['title' => 'Q', 'url' => '/orders?status=pending'],
+        ['title' => 'F', 'url' => '/orders#top'],
+        ['title' => 'H', 'url' => 'https://other.host/admin/orders'],
+        ['title' => 'P', 'url' => '/orders'],
+        ['title' => 'N', 'url' => 'orders'],
+        ['title' => 'NQ', 'url' => 'orders?x=1'],
+    ]);
+
+    $rows = MenuItem::query()->get()->keyBy('title');
+
+    expect($rows['Q'])->type->toBe('link')->target->toBe('/orders?status=pending')
+        ->and($rows['F'])->type->toBe('link')->target->toBe('/orders#top')
+        ->and($rows['H'])->type->toBe('link')->target->toBe('https://other.host/admin/orders')->permission->toBeNull()
+        ->and($rows['P'])->type->toBe('page')->target->toBe('orders')
+        ->and($rows['N'])->type->toBe('page')->target->toBe('orders')
+        ->and($rows['NQ'])->type->toBe('link')->target->toBe('/orders?x=1');
+});
+
+it('skips an item or child that is not an array with a warning', function () {
+    $warnings = importMenu([
+        'oops',
+        ['title' => 'G', 'children' => [42, ['title' => 'ok', 'url' => 'https://example.com/ok']]],
+        ['title' => 'fine', 'url' => 'https://example.com/fine'],
+    ]);
+
+    expect($warnings)->toHaveCount(2)
+        ->and($warnings[0])->toContain('string')->and($warnings[1])->toContain('int')
+        ->and(MenuItem::query()->where('title', 'G')->first()->children->pluck('title')->all())->toBe(['ok'])
+        ->and(MenuItem::query()->where('title', 'fine')->exists())->toBeTrue();
+});
+
 it('appends missing package pages under 系統管理', function () {
     importMenu([['title' => 'D', 'icon' => 'x', 'url' => '/']]);
 

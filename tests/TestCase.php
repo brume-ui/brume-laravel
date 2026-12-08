@@ -3,6 +3,7 @@
 namespace Brume\Tests;
 
 use Brume\BrumeServiceProvider;
+use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Support\Assets;
 use Illuminate\Database\Migrations\Migrator;
 use Mews\Captcha\CaptchaServiceProvider;
@@ -17,6 +18,7 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
 
+        HandleBrumeRequests::flushState();
         Assets::$manifestPath = __DIR__.'/fixtures/manifest.json';
     }
 

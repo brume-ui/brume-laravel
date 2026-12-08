@@ -14,6 +14,18 @@ final class MenuItem extends Model
 {
     public const TYPES = ['page', 'link', 'group'];
 
+    /**
+     * A link's url: only http://, https:// or a single leading slash; no whitespace or control characters (browsers drop some,
+     * which could turn "/\t/x" into "//x"). The editor validates with it and MenuBuilder drops stored links that fail it.
+     */
+    public const URL_PATTERN = '^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\s\x00-\x1F\x7F]+|/(?![/\\\\])[^\s\x00-\x1F\x7F]*)$';
+
+    /** Whether $url passes URL_PATTERN, checked the way the editor's validation checks it. */
+    public static function isSafeUrl(string $url): bool
+    {
+        return preg_match('~'.self::URL_PATTERN.'~uD', $url) === 1;
+    }
+
     protected $table = 'brume_menu';
 
     protected $fillable = ['parent_id', 'order', 'type', 'title', 'icon', 'target', 'permission', 'enabled'];

@@ -3,6 +3,7 @@
 use Brume\Menu\MenuImporter;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -23,11 +24,15 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Existing installs keep their menu: the config becomes the first rows. Never fails the migration; an empty table
-        // is recoverable with `php artisan brume:menu-import`.
+        // Existing installs keep their menu: the config becomes the first rows. Never fails the migration: each warning and a
+        // failure are logged (a failure also reported), and an empty table shows the config menu until
+        // `php artisan brume:menu-import` fills it.
         try {
-            app(MenuImporter::class)->import();
+            foreach (app(MenuImporter::class)->import() as $warning) {
+                Log::warning($warning);
+            }
         } catch (Throwable $e) {
+            Log::warning(__('brume::menu.import_failed', ['message' => $e->getMessage()]));
             report($e);
         }
     }

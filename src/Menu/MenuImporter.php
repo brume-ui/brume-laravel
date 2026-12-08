@@ -10,9 +10,10 @@ use Illuminate\Routing\Route;
 
 /**
  * Turns the menu config (`brume.menu`) into `brume_menu` rows, replacing whatever is there. Run by the migration that creates the
- * table and by `brume:menu-import`. A url that is a listed page becomes a `page` item, any other url a `link` (keeping the
- * `brumePermission` of the route it reaches), an item with children a `group`. The package's own pages the config left out are
- * appended under 系統管理 so an upgrade never loses them.
+ * table and by `brume:menu-import`. A relative url (no query string or fragment) that is a listed page becomes a `page` item,
+ * any other url a `link` as written (keeping the `brumePermission` of the route it reaches), an item with children a `group`;
+ * an entry that is not an array is skipped with a warning. The package's own pages the config left out are appended under
+ * 系統管理 so an upgrade never loses them.
  */
 final class MenuImporter
 {
@@ -38,6 +39,11 @@ final class MenuImporter
             $roots = 0;
 
             foreach (array_values($config) as $item) {
+                if (! is_array($item)) {
+                    $warnings[] = __('brume::menu.import_invalid', ['type' => get_debug_type($item)]);
+
+                    continue;
+                }
                 $title = (string) ($item['title'] ?? '');
                 if (! is_array($item['children'] ?? null)) {
                     $row = $this->create($this->row($item, $pages), null, ++$roots);
@@ -56,6 +62,11 @@ final class MenuImporter
 
                 $order = 0;
                 foreach (array_values($item['children']) as $child) {
+                    if (! is_array($child)) {
+                        $warnings[] = __('brume::menu.import_invalid', ['type' => get_debug_type($child)]);
+
+                        continue;
+                    }
                     if (is_array($child['children'] ?? null)) {
                         $warnings[] = __('brume::menu.import_nested', ['title' => (string) ($child['title'] ?? '')]);
 
@@ -96,7 +107,14 @@ final class MenuImporter
             return $row;
         }
 
-        $key = $pages->keyForUrl($url);
+        // A path written without its leading slash ('orders') is relative like '/orders' was in the config menu.
+        if (! preg_match('#^([a-z][a-z0-9+.-]*:|/)#i', $url)) {
+            $url = '/'.$url;
+        }
+        // Only a plain relative path becomes a page: a query string or fragment would be lost on a page item, and an absolute
+        // url may point at another host that happens to share the path.
+        $plain = str_starts_with($url, '/') && ! str_starts_with($url, '//') && strpbrk($url, '?#') === false;
+        $key = $plain ? $pages->keyForUrl($url) : null;
         if ($key !== null) {
             return [...$row, 'type' => 'page', 'target' => $key];
         }

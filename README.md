@@ -1089,9 +1089,10 @@ Things to watch on plain routes and endpoints:
 - **A form's `options` endpoint needs only `view`.** A remote select or picker's source therefore answers every
   role that may open the page, even one that may not save the form: do not point a remote source at related
   records a view-only role should not see, or check the user in the source yourself.
-- **List `brume.authorize` directly on the route or group.** The menu filter finds a route's permission by looking
+- **List `brume.authorize` directly on the route or group.** The menu filter finds what a route checks by looking
   for that middleware alias on the route; hidden inside a middleware group of your own (`'admin' => [...,
-  'brume.authorize']`) it still guards the requests, but the menu cannot see it and shows the item to everyone. The Brume home `/` is open to every signed-in
+  'brume.authorize']`) it still guards the requests, but the menu cannot see it: a page item then needs only
+  `<key>.view`, a link only its own 「需要的權限」, and a link without one shows to everyone. The Brume home `/` is open to every signed-in
 user; Brume's own login, logout, upload preview, captcha, geocode and not-found routes are not
 subject to these checks. To change the home page use `config('brume.home')`: a host route that
 redefines `GET /` is an ordinary plain route and is super-only unless you mark it.
@@ -1099,7 +1100,8 @@ redefines `GET /` is an ordinary plain route and is super-only unless you mark i
 Routes registered by the host **outside** the Brume project route group (a `brumeGrid` or `brumePage`
 of your own) must add the middleware themselves: `->middleware(['brume.auth', 'brume.authorize'])`.
 `brumeResource` adds both on its own. A page served behind a different guard without `brume.authorize`
-hides nothing in the menu and shows every button, while its endpoints answer 403.
+shows every button, while its endpoints answer 403, and the menu checks only a page item's `<key>.view`
+and a link's own permission for it.
 
 ### The Gate
 
@@ -1138,16 +1140,20 @@ php artisan brume:menu-import --force  # replaces what is stored with the config
 
 The import keeps your config order, titles (translation keys such as `brume::menu.users` stay
 keys and follow the locale) and icons, and appends the package pages under 系統管理 when your
-config lacks them. A third level, or a group that also has a `url`, is skipped with a warning.
-Until the migration has run (or when the table cannot be read) Brume falls back to the config menu,
-so an upgrade never shows an empty sidebar or answers 500.
+config lacks them. A path that is a listed page becomes a 頁面; a url with a query string or a
+fragment (`/orders?status=pending`), or an `http(s)://` url, stays a 連結 exactly as written. A
+third-level item is skipped, a group's own `url` is ignored, and an entry that is not an array is
+skipped, each with a warning: `brume:menu-import` prints the warnings, and the migration writes them
+(and a failed import) to the log. Until the migration has run, when the table cannot be read, or
+when it is empty (an import that failed), Brume falls back to the config menu, so an upgrade never
+shows an empty sidebar or answers 500.
 
 ### Page, link and group
 
 | Type | Points at | Shown to |
 |---|---|---|
-| 頁面 (`page`) | a page Brume lists: the list page of a resource, grid or `brumePage`, or a plain route that declares a `permissionKey()` | users who pass `<key>.view` (super admins always), while the page still exists |
-| 連結 (`link`) | an `http(s)://` url or a path starting with a single `/` | with 「需要的權限」: users who hold it. Without: everyone for an external url, and for a path whoever may open that route (an unmarked plain route stays super-only) |
+| 頁面 (`page`) | a page Brume lists: the list page of a resource, grid or `brumePage`, or a plain route that declares a `permissionKey()` | users who pass `<key>.view` and everything `brume.authorize` checks on its route, such as a `brumePermission()` ability (super admins always), while the page still exists |
+| 連結 (`link`) | an `http(s)://` url or a path starting with a single `/` | for a path: whoever may open that route (an unmarked plain route stays super-only), and with 「需要的權限」 only those who also hold it. For an external url: everyone, or with 「需要的權限」 those who hold it |
 | 群組 (`group`) | nothing; it holds items | users who can see at least one of its items |
 
 The menu has two levels: a group is only ever at the top, and a page or link sits at the top or
@@ -1155,7 +1161,8 @@ inside a group. The editor enforces it on save and on drag (a refused move is un
 message). A disabled item (停用) is hidden from everyone, and so are the items inside a disabled
 group. A group that still has items cannot be deleted. A page whose route was removed or
 renamed disappears from the menu and shows 「頁面不存在」 in the editor until you point it at
-another page. Links refuse `javascript:`, `data:` and `//host` urls.
+another page. Links refuse `javascript:`, `data:` and `//host` urls, and a stored row with such a
+url (edited in the database by hand) is left out of the menu.
 
 ### Keeping a page out of the 頁面 list
 
@@ -1172,7 +1179,9 @@ Route::brumeResource('category-entries', CategoryEntryController::class)->menu(f
 ### Upgrading
 
 Run `php artisan migrate`. An existing install shows the same menu as before, plus 選單 under
-系統管理. You no longer add 系統管理 to a published `config/brume.php` by hand. Afterwards edit the
+系統管理. A published `config/brume.php` whose menu lacked 系統管理 gets one appended at the end,
+holding 管理員, 角色 and 選單 (shown to super admins only until a role is granted them). You no
+longer add 系統管理 to a published `config/brume.php` by hand. Afterwards edit the
 menu in the admin; to throw those edits away and start from the config again, run
 `php artisan brume:menu-import --force`.
 

@@ -26,6 +26,15 @@ class HandleBrumeRequests extends Middleware
 
     protected $rootView = 'brume::app';
 
+    /** Whether this process already reported an unreadable menu table (reported once, not on every request). */
+    private static bool $menuFailureReported = false;
+
+    /** Forget process-wide state, e.g. between tests. */
+    public static function flushState(): void
+    {
+        self::$menuFailureReported = false;
+    }
+
     public function handle(Request $request, Closure $next)
     {
         // Unencrypted, so a client can send anything, including brume_locale[x]=y (an array).
@@ -76,7 +85,7 @@ class HandleBrumeRequests extends Middleware
         // The menu follows the same permissions as the urls (spec §5.4): pages the user cannot open are left out.
         $permissions = app(Permissions::class);
         $user = $permissions->user();
-        $menu = $this->menu($request, $permissions, $user);
+        $menu = $this->menu($permissions, $user);
 
         return [
             'schemaVersion' => BrumeManager::SCHEMA_VERSION,
@@ -106,21 +115,29 @@ class HandleBrumeRequests extends Middleware
     }
 
     /**
-     * The stored menu for $user; when the table cannot be read (migration not run yet) the config menu filtered by
-     * what the user may open, with the failure reported once per request.
+     * The stored menu for $user. When the table is empty (an import that never ran or failed) or cannot be read (migration
+     * not run yet), the config menu filtered by what the user may open; an unreadable table is reported once per process.
+     * A guest gets no menu either way.
      */
-    private function menu(Request $request, Permissions $permissions, ?Authenticatable $user): Menu
+    private function menu(Permissions $permissions, ?Authenticatable $user): Menu
     {
+        if ($user === null) {
+            return Menu::fromItems([]);
+        }
+
         try {
-            return Menu::fromItems(app(MenuBuilder::class)->itemsFor($user));
+            $builder = app(MenuBuilder::class);
+            if ($builder->hasRows()) {
+                return Menu::fromItems($builder->itemsFor($user));
+            }
         } catch (QueryException $e) {
-            if (! $request->attributes->get('brume.menu_reported')) {
-                $request->attributes->set('brume.menu_reported', true);
+            if (! self::$menuFailureReported) {
+                self::$menuFailureReported = true;
                 report($e);
             }
-
-            return new Menu(config('brume.menu', []), fn (string $url) => $permissions->opens($user, $url));
         }
+
+        return new Menu(config('brume.menu', []), fn (string $url) => $permissions->opens($user, $url));
     }
 
     /**

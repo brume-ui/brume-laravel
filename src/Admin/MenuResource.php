@@ -30,9 +30,6 @@ class MenuResource extends Resource
 
     protected bool $deletable = false;
 
-    /** Only http://, https:// or a single leading slash; no whitespace or control characters (browsers drop some, which could turn "/\t/x" into "//x"). */
-    public const URL_PATTERN = '^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\s\x00-\x1F\x7F]+|/(?![/\\\\])[^\s\x00-\x1F\x7F]*)$';
-
     /** Also sets the translated name: the controller instance outlives one request and one locale. */
     protected function query(): Builder
     {
@@ -133,7 +130,7 @@ class MenuResource extends Resource
         });
         $type->when('link', function (Form $form) use ($permissions) {
             $form->text('target', __('brume::admin.menu.url'))->required()->maxLength(2048)
-                ->pattern(self::URL_PATTERN, __('brume::admin.menu.errors.url'))->help(__('brume::admin.menu.url_help'))
+                ->pattern(MenuItem::URL_PATTERN, __('brume::admin.menu.errors.url'))->help(__('brume::admin.menu.url_help'))
                 ->value(fn (MenuItem $item) => $item->type === 'link' ? $item->target : null)
                 ->saveUsing(function (MenuItem $item, mixed $value) {
                     if ($item->type === 'link') {

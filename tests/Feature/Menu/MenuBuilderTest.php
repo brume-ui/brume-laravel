@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
 beforeEach(function () {
     app()->setLocale('zh_TW');
     MenuItem::query()->delete(); // the migration imported the package default
-    config(['brume.routes.host' => dirname(__DIR__, 2).'/fixtures/permission-routes.php']);
+    config(['brume.routes.host' => dirname(__DIR__, 2).'/fixtures/menu-routes.php']);
     (fn () => $this->registerRoutes())->call(app()->getProvider(BrumeServiceProvider::class));
     app('router')->getRoutes()->refreshNameLookups();
     $this->menuConfig = [
@@ -100,10 +100,40 @@ it('hides disabled items and empty groups', function () {
 it('shows a link with permission only to holders', function () {
     item(['type' => 'link', 'title' => '退款', 'target' => '/refunds', 'permission' => 'orders.refund', 'order' => 1]);
 
-    expect(builtTitles(buildMenu(brumeUserWith(['orders.refund']))))->toBe(['退款'])
+    expect(builtTitles(buildMenu(brumeUserWith(['orders.view', 'orders.refund']))))->toBe(['退款'])
         ->and(builtTitles(buildMenu(brumeUserWith(['orders.view']))))->toBe([])
         ->and(builtTitles(buildMenu(brumeUser())))->toBe(['退款'])
         ->and(buildMenu(brumeUser(['username' => 'x']))[0]['url'])->toBe('/admin/refunds');
+});
+
+it('also requires opening the route for a relative link with permission', function () {
+    // /refunds needs orders.view + orders.refund at brume.authorize; /reports is an unmarked plain route (super only).
+    item(['type' => 'link', 'title' => '退款', 'target' => '/refunds', 'permission' => 'orders.refund', 'order' => 1]);
+    item(['type' => 'link', 'title' => '報表', 'target' => '/reports', 'permission' => 'orders.view', 'order' => 2]);
+    item(['type' => 'link', 'title' => '外部', 'target' => 'https://example.com/x', 'permission' => 'orders.refund', 'order' => 3]);
+
+    expect(builtTitles(buildMenu(brumeUserWith(['orders.refund']))))->toBe(['外部'])
+        ->and(builtTitles(buildMenu(brumeUserWith(['orders.view', 'orders.refund']))))->toBe(['退款', '外部'])
+        ->and(builtTitles(buildMenu(brumeUser())))->toBe(['退款', '報表', '外部']);
+});
+
+it('requires what brume.authorize checks for a page, not only its view', function () {
+    item(['type' => 'page', 'title' => '銷售', 'target' => 'sales', 'order' => 1]);
+
+    expect(builtTitles(buildMenu(brumeUserWith(['sales.view']))))->toBe([])
+        ->and(builtTitles(buildMenu(brumeUserWith(['sales.view', 'sales.export']))))->toBe(['銷售'])
+        ->and(builtTitles(buildMenu(brumeUser())))->toBe(['銷售']);
+});
+
+it('drops stored links the editor would refuse', function () {
+    foreach (['javascript:alert(1)', '/\evil.com', '//evil.com', 'data:text/html,x', 'HTTPS://ok.example/a', '/fine'] as $i => $target) {
+        item(['type' => 'link', 'title' => "t{$i}", 'target' => $target, 'order' => $i + 1]);
+    }
+
+    expect(buildMenu(brumeUser()))->toBe([
+        ['title' => 't4', 'url' => 'HTTPS://ok.example/a'],
+        ['title' => 't5', 'url' => '/admin/fine'],
+    ]);
 });
 
 it('keeps a relative link without permission to who opens it', function () {
@@ -221,12 +251,35 @@ it('falls back to the config menu when the table is missing', function () {
         ->and(builtTitles($props['menu']))->toContain('訂單');
 });
 
-it('reports a missing table once per request', function () {
+it('reports a missing table once per process', function () {
     Schema::drop('brume_menu');
     Exceptions::fake();
     $this->actingAs(brumeUser(), 'brume');
 
     $this->get('/admin')->assertOk();
-
     Exceptions::assertReportedCount(1);
+
+    $this->get('/admin/orders')->assertOk();
+    Exceptions::assertReportedCount(1);
+});
+
+it('falls back to the config menu, unreported, when the table is empty', function () {
+    MenuItem::query()->delete();
+    Exceptions::fake();
+    $user = brumeUserWith(['orders.view']);
+    $this->actingAs($user, 'brume');
+
+    $props = $this->get('/admin')->assertOk()->viewData('page')['props']['brume'];
+
+    expect($props['menu'])->toBe(batchOneMenu($user))
+        ->and(builtTitles($props['menu']))->toContain('訂單');
+    Exceptions::assertNothingReported();
+});
+
+it('shares no menu with a guest, whatever the table holds', function () {
+    MenuItem::query()->delete();
+
+    $props = $this->get('/admin/login')->assertOk()->viewData('page')['props']['brume'];
+
+    expect($props['menu'])->toBe([]);
 });
