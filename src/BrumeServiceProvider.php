@@ -16,6 +16,7 @@ use Brume\Http\Middleware\HandleGridEndpoint;
 use Brume\Http\Middleware\RedirectIfAuthenticated;
 use Brume\Map\Geocoder;
 use Brume\Map\NominatimGeocoder;
+use Brume\Menu\MenuPages;
 use Brume\Permissions\CatalogBuilder;
 use Brume\Permissions\Permissions;
 use Brume\Permissions\RouteMeta;
@@ -49,6 +50,7 @@ class BrumeServiceProvider extends ServiceProvider
 
         $this->app->singleton(BrumeManager::class);
         $this->app->singleton(UploadTransactions::class);
+        $this->app->singleton(MenuPages::class, fn () => new MenuPages);
         // Scoped: a user's permission names are read once per request, never kept across requests.
         $this->app->scoped(Permissions::class);
         // bindIf: a host that binds its own Geocoder, before or after this provider, keeps it.

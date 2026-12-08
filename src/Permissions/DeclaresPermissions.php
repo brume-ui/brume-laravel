@@ -38,7 +38,7 @@ trait DeclaresPermissions
         return $this;
     }
 
-    /** Whether the menu lists this page. Stored only; the menu reads it in a later batch. */
+    /** Whether the menu editor offers this page. */
     public function menu(bool $listed = true): static
     {
         RouteMeta::set($this->permissionRoutes(), [CatalogBuilder::MENU => $listed]);
