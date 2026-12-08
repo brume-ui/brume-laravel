@@ -4,6 +4,7 @@ namespace Brume;
 
 use Brume\Console\CleanUploadsCommand;
 use Brume\Console\InstallCommand;
+use Brume\Console\MenuImportCommand;
 use Brume\Console\PasswordCommand;
 use Brume\Console\UserCommand;
 use Brume\Grid\GridRouteRegistrar;
@@ -50,7 +51,8 @@ class BrumeServiceProvider extends ServiceProvider
 
         $this->app->singleton(BrumeManager::class);
         $this->app->singleton(UploadTransactions::class);
-        $this->app->singleton(MenuPages::class, fn () => new MenuPages);
+        // Scoped: labels are translated, and the request locale can change between requests (a long-lived worker).
+        $this->app->scoped(MenuPages::class, fn () => new MenuPages);
         // Scoped: a user's permission names are read once per request, never kept across requests.
         $this->app->scoped(Permissions::class);
         // bindIf: a host that binds its own Geocoder, before or after this provider, keeps it.
@@ -82,6 +84,7 @@ class BrumeServiceProvider extends ServiceProvider
                 UserCommand::class,
                 PasswordCommand::class,
                 CleanUploadsCommand::class,
+                MenuImportCommand::class,
             ]);
         }
 

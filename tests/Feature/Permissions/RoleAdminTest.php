@@ -172,6 +172,7 @@ it('adds a 系統管理 group with 管理員 and 角色 to the default menu', fu
         ->and($system['children'])->toBe([
             ['title' => '管理員', 'icon' => 'users', 'url' => '/admin/auth/users'],
             ['title' => '角色', 'icon' => 'shield', 'url' => '/admin/auth/roles'],
+            ['title' => '選單', 'icon' => 'list-tree', 'url' => '/admin/auth/menu'],
         ]);
 
     app()->setLocale('en');

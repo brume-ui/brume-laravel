@@ -11,9 +11,12 @@ beforeEach(function () {
     config(['brume.routes.host' => dirname(__DIR__, 2).'/fixtures/permission-routes.php']);
     (fn () => $this->registerRoutes())->call(app()->getProvider(BrumeServiceProvider::class));
     app('router')->getRoutes()->refreshNameLookups();
-    // The package default (儀表板, 系統管理) plus project items: a resource, an unmarked route, an external link.
+    // The package default (儀表板, 系統管理 without 選單, whose page arrives with the menu editor) plus project items: a resource,
+    // an unmarked route, an external link.
+    $default = (require dirname(__DIR__, 3).'/config/brume.php')['menu'];
+    $default[1]['children'] = array_slice($default[1]['children'], 0, 2);
     config(['brume.menu' => [
-        ...(require dirname(__DIR__, 3).'/config/brume.php')['menu'],
+        ...$default,
         ['title' => '訂單', 'icon' => 'receipt', 'url' => '/orders'],
         ['title' => '報表', 'url' => '/reports'],
         ['title' => '說明', 'url' => 'https://example.com/help'],

@@ -1,0 +1,131 @@
+<?php
+
+namespace Brume\Menu;
+
+use Brume\Facades\Brume;
+use Brume\Models\MenuItem;
+use Brume\Permissions\CatalogBuilder;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+
+/**
+ * Turns the menu config (`brume.menu`) into `brume_menu` rows, replacing whatever is there. Run by the migration that creates the
+ * table and by `brume:menu-import`. A url that is a listed page becomes a `page` item, any other url a `link` (keeping the
+ * `brumePermission` of the route it reaches), an item with children a `group`. The package's own pages the config left out are
+ * appended under 系統管理 so an upgrade never loses them.
+ */
+final class MenuImporter
+{
+    private const SYSTEM_TITLE = 'brume::menu.system';
+
+    /**
+     * @param  list<array<string, mixed>>|null  $config  defaults to config('brume.menu')
+     * @return list<string> translated warnings, one per skipped or adjusted item
+     */
+    public function import(?array $config = null): array
+    {
+        $config ??= (array) config('brume.menu', []);
+        // Built from the routes registered right now, with its own catalog: the shared MenuPages and the manager's catalog are
+        // cached per instance, and importing (on migrate, early) must not freeze them before every route is registered.
+        $pages = new MenuPages(null, CatalogBuilder::build(app('router')->getRoutes()->getRoutes()));
+        $warnings = [];
+
+        (new MenuItem)->getConnection()->transaction(function () use ($config, $pages, &$warnings) {
+            MenuItem::query()->delete();
+
+            $systemGroup = null;
+            $imported = [];
+            $roots = 0;
+
+            foreach (array_values($config) as $item) {
+                $title = (string) ($item['title'] ?? '');
+                if (! is_array($item['children'] ?? null)) {
+                    $row = $this->create($this->row($item, $pages), null, ++$roots);
+                    if ($row->type === 'page') {
+                        $imported[$row->target] = true;
+                    }
+
+                    continue;
+                }
+
+                if (isset($item['url'])) {
+                    $warnings[] = __('brume::menu.import_group_url', ['title' => $title]);
+                }
+                $group = $this->create(['type' => 'group', 'title' => $title, 'icon' => $item['icon'] ?? null], null, ++$roots);
+                $systemGroup ??= $title === self::SYSTEM_TITLE ? ['row' => $group, 'count' => 0] : null;
+
+                $order = 0;
+                foreach (array_values($item['children']) as $child) {
+                    if (is_array($child['children'] ?? null)) {
+                        $warnings[] = __('brume::menu.import_nested', ['title' => (string) ($child['title'] ?? '')]);
+
+                        continue;
+                    }
+                    $row = $this->create($this->row($child, $pages), $group->id, ++$order);
+                    if ($row->type === 'page') {
+                        $imported[$row->target] = true;
+                    }
+                }
+                if ($systemGroup !== null && $systemGroup['row']->is($group)) {
+                    $systemGroup['count'] = $order;
+                }
+            }
+
+            $missing = array_values(array_filter(array_keys($pages->all()), fn (string $key) => str_starts_with($key, 'brume.') && ! isset($imported[$key])));
+            if ($missing === []) {
+                return;
+            }
+
+            if ($systemGroup === null) {
+                $systemGroup = ['row' => $this->create(['type' => 'group', 'title' => self::SYSTEM_TITLE, 'icon' => 'settings'], null, ++$roots), 'count' => 0];
+            }
+            foreach ($missing as $key) {
+                $this->create(['type' => 'page', 'title' => $pages->all()[$key]['label'], 'target' => $key], $systemGroup['row']->id, ++$systemGroup['count']);
+            }
+        });
+
+        return $warnings;
+    }
+
+    /** @return array<string, mixed> */
+    private function row(array $item, MenuPages $pages): array
+    {
+        $row = ['type' => 'link', 'title' => (string) ($item['title'] ?? ''), 'icon' => $item['icon'] ?? null];
+        $url = isset($item['url']) ? (string) $item['url'] : null;
+        if ($url === null) {
+            return $row;
+        }
+
+        $key = $pages->keyForUrl($url);
+        if ($key !== null) {
+            return [...$row, 'type' => 'page', 'target' => $key];
+        }
+
+        return [...$row, 'target' => $url, 'permission' => $this->permissionOf($url)];
+    }
+
+    /** The `brumePermission` of the plain route a relative url reaches, or null (absolute urls and unmarked routes have none). */
+    private function permissionOf(string $url): ?string
+    {
+        if (preg_match('#^([a-z][a-z0-9+.-]*:)?//#i', $url)) {
+            return null;
+        }
+
+        try {
+            $request = Request::create('http://localhost'.Brume::url((string) (parse_url($url, PHP_URL_PATH) ?: '/')), 'GET');
+            $route = collect(app('router')->getRoutes()->get('GET'))
+                ->first(fn (Route $route) => ! $route->isFallback && $route->matches($request));
+            $permission = $route?->getAction(CatalogBuilder::PERMISSION);
+
+            return is_string($permission) ? $permission : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function create(array $attributes, ?int $parentId, int $order): MenuItem
+    {
+        return MenuItem::create([...$attributes, 'parent_id' => $parentId, 'order' => $order]);
+    }
+}

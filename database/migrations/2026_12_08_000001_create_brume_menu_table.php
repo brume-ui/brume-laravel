@@ -1,5 +1,6 @@
 <?php
 
+use Brume\Menu\MenuImporter;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -21,6 +22,14 @@ return new class extends Migration
             $table->boolean('enabled')->default(true);
             $table->timestamps();
         });
+
+        // Existing installs keep their menu: the config becomes the first rows. Never fails the migration; an empty table
+        // is recoverable with `php artisan brume:menu-import`.
+        try {
+            app(MenuImporter::class)->import();
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     public function down(): void
