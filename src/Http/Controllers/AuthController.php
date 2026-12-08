@@ -49,6 +49,8 @@ class AuthController
 
         if (! $this->guard()->attemptWhen($credentials, $enabled, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
+            // Only the attempted username: never the password, and no user even when the username exists.
+            Brume::log('login_failed', ['user' => null, 'username' => $credentials['username']]);
 
             throw ValidationException::withMessages([
                 'username' => __('brume::auth.failed'),
@@ -57,12 +59,14 @@ class AuthController
 
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
+        Brume::log('login', ['user' => $this->guard()->user()]);
 
         return redirect()->to($this->intendedUrl($request) ?? route('brume.home'));
     }
 
     public function logout(Request $request): RedirectResponse
     {
+        Brume::log('logout', ['user' => $this->guard()->user()]);
         $this->guard()->logout();
 
         $request->session()->invalidate();

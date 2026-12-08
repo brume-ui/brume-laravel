@@ -3,6 +3,7 @@
 namespace Brume;
 
 use Brume\Contracts\Renderable;
+use Brume\OperationLog\OperationLogger;
 use Brume\Permissions\Catalog;
 use Brume\Permissions\CatalogBuilder;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +57,15 @@ class BrumeManager
     public function permissions(): Catalog
     {
         return $this->catalog ??= CatalogBuilder::build(Route::getRoutes()->getRoutes());
+    }
+
+    /**
+     * Add a row to the operation log (spec §7), for writes that do not go through a Brume form or action. Any event name is
+     * allowed; see OperationLogger::record() for the $context keys. Never throws.
+     */
+    public function log(string $event, array $context = []): void
+    {
+        app(OperationLogger::class)->record($event, $context);
     }
 
     /**

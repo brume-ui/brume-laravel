@@ -19,6 +19,8 @@ use Brume\Map\Geocoder;
 use Brume\Map\NominatimGeocoder;
 use Brume\Menu\MenuBuilder;
 use Brume\Menu\MenuPages;
+use Brume\Models\OperationLog;
+use Brume\OperationLog\OperationLogger;
 use Brume\Permissions\CatalogBuilder;
 use Brume\Permissions\Permissions;
 use Brume\Permissions\RouteMeta;
@@ -52,6 +54,7 @@ class BrumeServiceProvider extends ServiceProvider
 
         $this->app->singleton(BrumeManager::class);
         $this->app->singleton(UploadTransactions::class);
+        $this->app->singleton(OperationLogger::class);
         // Scoped: labels are translated, and the request locale can change between requests (a long-lived worker).
         $this->app->scoped(MenuPages::class, fn () => new MenuPages);
         $this->app->scoped(MenuBuilder::class);
@@ -95,6 +98,13 @@ class BrumeServiceProvider extends ServiceProvider
                 $schedule->command('brume:uploads:clean')->hourly();
             });
         }
+
+        // Read when the schedule is built, so turning it off in config needs no re-registration.
+        $this->callAfterResolving(Schedule::class, function ($schedule) {
+            if (config('brume.operation_log.schedule_prune', true)) {
+                $schedule->command('model:prune', ['--model' => [OperationLog::class]])->daily();
+            }
+        });
 
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'brume');

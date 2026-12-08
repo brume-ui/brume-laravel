@@ -109,6 +109,18 @@ return [
         'configure_version' => null,
     ],
 
+    // Writes that change data (sign-in, forms, actions, cells, reorder, export) are logged and listed at /auth/logs.
+    'operation_log' => [
+        // false writes nothing; rows already written stay listed.
+        'enabled' => true,
+        // Days a row is kept; null or 0 keeps rows forever. Pruned daily by model:prune (needs `schedule:run`).
+        'retention_days' => 180,
+        // Exact key names stored as "***", at any depth, besides any key containing password, token or secret.
+        'mask' => [],
+        // false leaves model:prune to your own schedule.
+        'schedule_prune' => true,
+    ],
+
     'locale' => 'zh_TW',
     'locales' => ['zh_TW', 'en', 'zh_CN'],
 

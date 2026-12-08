@@ -13,6 +13,7 @@ use Inertia\Response;
  * @method static Response page(string $component, array $props = [])
  * @method static void toast(string $type, string $message)
  * @method static Catalog permissions()
+ * @method static void log(string $event, array $context = [])
  * @method static string url(string $path = '/')
  *
  * @see BrumeManager
