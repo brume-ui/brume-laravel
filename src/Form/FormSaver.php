@@ -6,11 +6,13 @@ use Brume\Form\Fields\Captcha;
 use Brume\Form\Relations\RelationPlanner;
 use Brume\Form\Relations\RelationSynchronizer;
 use Brume\Grid\Actions\Feedback;
+use Brume\OperationLog\Masker;
 use Brume\OperationLog\OperationLogger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class FormSaver
@@ -81,7 +83,7 @@ class FormSaver
             app(UploadArchiver::class)->archivePlan($archiveForm, $record, $values, $plan);
             (new RelationSynchronizer)->save($plan->withArchivedValues($values));
             // Read back from the database, so both snapshots go through the same casts.
-            $changes = $this->changes($form, $snapshot, $snapshot === null ? null : $this->snapshot($form, $record->fresh() ?? $record), $raw);
+            $changes = $snapshot === null ? null : $this->changes($form, $snapshot, $this->snapshot($form, $record, fresh: true), $raw);
             $feedback = $form->fire('saved', $record);
             $urls = $form->saveUrls($record);
             $result = $feedback instanceof Feedback ? $feedback->toArray() : [];
@@ -90,11 +92,11 @@ class FormSaver
             $connection->commit();
             if ($creating || $changes !== []) {
                 $logger = app(OperationLogger::class);
-                $logger->record($event ?? ($creating ? 'create' : 'update'), [
+                $logger->guard(fn () => $logger->record($event ?? ($creating ? 'create' : 'update'), [
                     ...$logger->routeContext($request->route() instanceof Route ? $request->route() : null),
                     'record_key' => $record->getKey(),
                     'changes' => $changes,
-                ]);
+                ]));
             }
 
             return $response;
@@ -105,14 +107,23 @@ class FormSaver
     }
 
     /**
-     * The form's values for $record as the edit page reads them, without evaluating any row's readOnly or rules callbacks;
-     * null when reading them fails (reported): the log must never fail the save, which then logs no changes.
+     * The form's values for $record (read back from the database when $fresh) as the edit page reads them, without
+     * evaluating any row's readOnly or rules callbacks. Read under a savepoint: when reading fails, the failure is reported
+     * and rolled back to the savepoint (a failed query would otherwise abort a PostgreSQL transaction), the save goes on,
+     * and null is returned, so the log has no changes.
      */
-    protected function snapshot(Form $form, Model $record): ?array
+    protected function snapshot(Form $form, Model $record, bool $fresh = false): ?array
     {
+        $connection = $record->getConnection();
+        $connection->beginTransaction();
         try {
-            return (new FormSnapshot(capabilities: false))->values($form, $record, root: $record);
+            $read = $fresh ? ($record->fresh() ?? $record) : $record;
+            $values = (new FormSnapshot(capabilities: false))->values($form, $read, root: $read);
+            $connection->commit();
+
+            return $values;
         } catch (\Throwable $e) {
+            $connection->rollBack();
             report($e);
 
             return null;
@@ -120,23 +131,71 @@ class FormSaver
     }
 
     /**
-     * The changed top-level paths between the two snapshots; a password field counts as changed when it was submitted non-empty.
-     * Null when a snapshot could not be read.
+     * The changed top-level paths between the two snapshots; a password field counts as changed when it was submitted
+     * non-empty, and a password field inside a repeater or relation row is masked wherever its name appears under its
+     * container. Null when a snapshot could not be read, or the diff failed (reported).
      *
      * @return array<string, array{old: mixed, new: mixed}>|null
      */
-    protected function changes(Form $form, ?array $before, ?array $after, array $raw): ?array
+    protected function changes(Form $form, array $before, ?array $after, array $raw): ?array
     {
-        if ($before === null || $after === null) {
+        if ($after === null) {
             return null;
         }
-        $passwords = array_keys(array_filter($form->fields(), fn ($field) => $field->type() === 'password'));
-        $submitted = [];
-        foreach ($passwords as $path) {
-            $submitted[$path] = Arr::get($raw, $path);
+
+        return app(OperationLogger::class)->guard(function () use ($form, $before, $after, $raw) {
+            $fields = $form->fields();
+            $passwords = array_keys(array_filter($fields, fn ($field) => $field->type() === 'password'));
+            $submitted = [];
+            foreach ($passwords as $path) {
+                $submitted[$path] = Arr::get($raw, $path);
+            }
+            $changes = app(OperationLogger::class)->diff($before, $after, $passwords, $submitted);
+            foreach ($fields as $path => $field) {
+                if (isset($changes[$path]) && method_exists($field, 'rowForm') && ($names = $this->passwordNames($field->rowForm())) !== []) {
+                    $changes[$path] = $this->maskKeys($changes[$path], $names);
+                }
+            }
+
+            return $changes;
+        });
+    }
+
+    /**
+     * The names of the password fields of a row form, at any depth of nested rows.
+     *
+     * @return list<string>
+     */
+    protected function passwordNames(Form $row): array
+    {
+        $names = [];
+        foreach ($row->fields() as $path => $field) {
+            if ($field->type() === 'password') {
+                $names[] = Str::afterLast((string) $path, '.');
+            }
+            if (method_exists($field, 'rowForm')) {
+                $names = [...$names, ...$this->passwordNames($field->rowForm())];
+            }
         }
 
-        return app(OperationLogger::class)->diff($before, $after, $passwords, $submitted);
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * $value with every value under a key named in $names replaced by the mask, at any depth.
+     *
+     * @param  list<string>  $names
+     */
+    protected function maskKeys(mixed $value, array $names): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        foreach ($value as $key => $item) {
+            $value[$key] = is_string($key) && in_array($key, $names, true) ? Masker::MASK : $this->maskKeys($item, $names);
+        }
+
+        return $value;
     }
 
     protected function fill(array $fields, Model $record, array $values): void

@@ -61,7 +61,7 @@ class XlsxExporter
 
         $headings = $grid->exportHeadings();
         $filename = $grid->exportFilename();
-        $log = $this->logContext($grid, $state, $request);
+        $log = app(OperationLogger::class)->guard(fn () => $this->logContext($grid, $state, $request));
 
         return new StreamedResponse(function () use ($columns, $headings, $rows, $log) {
             $count = 0;
@@ -88,8 +88,10 @@ class XlsxExporter
             }
 
             $writer->close();
-            $log['changes']['count'] = $count;
-            app(OperationLogger::class)->record('export', $log);
+            if ($log !== null) {
+                $log['changes']['count'] = $count;
+                app(OperationLogger::class)->record('export', $log);
+            }
         }, 200, [
             'Content-Type' => self::CONTENT_TYPE,
             'Content-Disposition' => $this->disposition($filename),

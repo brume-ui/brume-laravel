@@ -193,10 +193,10 @@ class GridEndpointController
     protected function logReorder(Grid $grid, Request $request, mixed $id): void
     {
         $logger = app(OperationLogger::class);
-        $logger->record('reorder', [
+        $logger->guard(fn () => $logger->record('reorder', [
             ...$logger->routeContext($request->route() instanceof Route ? $request->route() : null),
             'record_key' => is_scalar($id) ? ($grid->rows()->normalizeId($id) ?? $id) : null,
-        ]);
+        ]));
     }
 
     /**

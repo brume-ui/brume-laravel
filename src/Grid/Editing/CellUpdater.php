@@ -82,24 +82,31 @@ class CellUpdater
             default => $model->setAttribute($column->key(), $value),
         };
 
-        $changes = [];
-        foreach (array_keys($model->getDirty()) as $attribute) {
-            $changes[$attribute] = ['old' => $model->getOriginal($attribute)];
-        }
+        $logger = app(OperationLogger::class);
+        // The attributes the edit changes, with their stored values (null, so nothing is logged, when reading them fails).
+        $changes = $logger->guard(function () use ($model) {
+            $old = [];
+            foreach (array_keys($model->getDirty()) as $attribute) {
+                $old[$attribute] = ['old' => $model->getOriginal($attribute)];
+            }
+
+            return $old;
+        });
 
         // A saving listener that returns false keeps the row as it was: nothing to log.
-        if ($model->save() !== false && $changes !== []) {
-            foreach ($changes as $attribute => $change) {
-                $changes[$attribute]['new'] = $model->getAttribute($attribute);
-            }
-            $route = $request->route() instanceof Route ? $request->route() : null;
-            $logger = app(OperationLogger::class);
-            $logger->record('cell', [
-                'resource' => $logger->routeContext($route)['resource'],
-                'permission' => $logger->requirementPermission($permissions->columnRequirement($column), $route),
-                'record_key' => $model->getKey(),
-                'changes' => $changes,
-            ]);
+        if ($model->save() !== false && $changes) {
+            $logger->guard(function () use ($logger, $changes, $model, $request, $permissions, $column) {
+                foreach (array_keys($changes) as $attribute) {
+                    $changes[$attribute]['new'] = $model->getAttribute($attribute);
+                }
+                $route = $request->route() instanceof Route ? $request->route() : null;
+                $logger->record('cell', [
+                    'resource' => $logger->routeContext($route)['resource'],
+                    'permission' => $logger->requirementPermission($permissions->columnRequirement($column), $route),
+                    'record_key' => $model->getKey(),
+                    'changes' => $changes,
+                ]);
+            });
         }
 
         // Read back through the grid's query, so its selects and eager loads are there for the

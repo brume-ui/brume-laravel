@@ -83,7 +83,7 @@ class ActionRunner
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         }
 
-        $this->log($action, $models, $input, $route, $rows);
+        app(OperationLogger::class)->guard(fn () => $this->log($action, $models, $input, $route, $rows));
 
         $feedback ??= Feedback::toast('success', __('brume::grid.action.done', ['label' => $action->label()]))->refresh();
 

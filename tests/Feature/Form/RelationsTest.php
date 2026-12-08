@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -1033,6 +1034,7 @@ class GraphReaderRoot extends GraphRoot
 }
 
 it('round two separates JSON container reader context from newly associated storage', function ($mode, $creating) {
+    Exceptions::fake();
     $root = $creating ? null : GraphReaderRoot::create();
     $product = GraphReaderProduct::create(['data' => [], 'stored' => [['_brume' => ['key' => 'owned'], 'name' => 'authoritative', 'opaque' => (object) [], 'list' => []]]]);
     $readers = [];
@@ -1053,7 +1055,7 @@ it('round two separates JSON container reader context from newly associated stor
 
                 return false;
             });
-        })->value(function (?GraphReaderRoot $context) use (&$readers) {
+        })->value(function (?Model $context) use (&$readers) {
             $readers[] = $context;
 
             return [];
@@ -1076,9 +1078,19 @@ it('round two separates JSON container reader context from newly associated stor
     expect($saved->stored[0]['name'])->toBe('authoritative');
     $raw = json_decode($saved->getRawOriginal('stored'));
     expect($raw[0]->opaque)->toBeInstanceOf(stdClass::class)->and($raw[0]->list)->toBe([]);
-    // Null association context preserves Field::valueFor(null): default, without invoking a reader.
-    expect($readers)->toBe([])->and($writers)->toBe([[GraphReaderProduct::class, $product->id, true]]);
+    // The save itself never reads the newly associated storage through the reader: a null association context keeps
+    // Field::valueFor(null)'s default. The only reads are the operation log's snapshot of the saved record, which calls
+    // the reader as the edit page does, with the associated row (never null or the root).
+    expect($readers)->not->toBeEmpty()
+        ->and(collect($readers)->every(fn ($context) => $context instanceof GraphReaderProduct && $context->id === $product->id))->toBeTrue()
+        ->and($writers)->toBe([[GraphReaderProduct::class, $product->id, true]]);
+    Exceptions::assertNothingReported();
     expect($jsonContexts)->not->toBeEmpty()->and(collect($jsonContexts)->every(fn ($context) => $context === $root))->toBeTrue();
+    // The same contexts the edit page passes when it renders the saved record.
+    $logged = collect($readers)->map(fn (Model $context) => [$context::class, $context->getKey()])->all();
+    $readers = [];
+    $form->submitTo('put', '/roots')->optionsUrl('/roots/options')->forRecord($savedRoot)->toSchema(Request::create('/'));
+    expect(collect($readers)->map(fn (Model $context) => [$context::class, $context->getKey()])->all())->toBe($logged);
 })->with(['owner', 'products'])->with([false, true]);
 
 it('persists 101 eligible picker selections and hydrates them in bounded transport batches', function () {

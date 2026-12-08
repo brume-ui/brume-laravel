@@ -5,6 +5,7 @@ namespace Brume\OperationLog;
 use Brume\BrumeManager;
 use Brume\Models\OperationLog;
 use Brume\Permissions\Permissions;
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Routing\Route;
@@ -63,6 +64,26 @@ final class OperationLogger
             }
         } catch (Throwable $e) {
             report($e);
+        }
+    }
+
+    /**
+     * Runs $build, the log-side work around an operation (building a row's context, writing it), and report()s whatever it
+     * throws instead of failing the operation, which has already succeeded. Returns $build's result, or null when it threw.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $build
+     * @return T|null
+     */
+    public function guard(Closure $build): mixed
+    {
+        try {
+            return $build();
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
     }
 

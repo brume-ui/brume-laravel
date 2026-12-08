@@ -198,3 +198,41 @@ it('still saves when the table is missing', function () {
     expect($order->fresh()->status)->toBe('paid');
     Exceptions::assertReportedCount(1);
 });
+
+it('still saves, and logs no changes, when a snapshot query fails', function () {
+    Exceptions::fake();
+    $record = OplogRecord::query()->create(['name' => 'a']);
+    $form = oplogSecretForm($record);
+    // Queries a missing table on the saved row only. The snapshot runs under a savepoint, so the failed query is rolled
+    // back to it (PostgreSQL would otherwise abort the whole save transaction).
+    $form->text('label')->value(fn (?OplogRecord $r) => $r?->name === 'b' ? DB::table('no_such_table')->value('id') : 'x');
+
+    app(FormSaver::class)->save($form, $record, Request::create('/', 'PUT', ['values' => ['name' => 'b']]));
+
+    expect($record->fresh()->name)->toBe('b')
+        ->and(OperationLog::query()->sole()->changes)->toBeNull();
+    Exceptions::assertReportedCount(1);
+});
+
+it('masks a password field inside a repeater by its type', function () {
+    $record = OplogRecord::query()->create(['name' => 'a', 'clients' => []]);
+    $form = Form::make(OplogRecord::class)->forRecord($record)->submitTo('put', '/records')->urls(fn () => ['edit' => '/records/1']);
+    $form->repeater('clients', 'Clients', function (Form $row) {
+        $row->text('label');
+        $row->password('pin');
+    });
+
+    app(FormSaver::class)->save($form, $record, Request::create('/', 'PUT', ['values' => [
+        'clients' => [['_brume' => ['key' => 'k1'], 'label' => 'shop', 'pin' => 'clear-pin-1']],
+    ]]));
+
+    $stored = $record->fresh()->clients[0]['pin'];
+    $raw = DB::table('brume_operation_logs')->value('changes');
+    $row = OperationLog::query()->sole()->changes['clients']['new'][0];
+    // The row stores the pin's hash, which the log must not copy either.
+    expect($stored)->toBeString()->not->toBeEmpty()
+        ->and($row['label'])->toBe('shop')
+        ->and($row['pin'])->toBe('***')
+        ->and($raw)->not->toContain('clear-pin-1')
+        ->and($raw)->not->toContain(trim(json_encode($stored), '"'));
+});

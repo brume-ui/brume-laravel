@@ -1,11 +1,15 @@
 <?php
 
+use Brume\BrumeManager;
 use Brume\Form\Form;
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Grid;
 use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Models\OperationLog;
+use Brume\OperationLog\Masker;
+use Brume\OperationLog\OperationLogger;
+use Brume\Permissions\Catalog;
 use Brume\Tests\Support\Models\ActionItem;
 use Brume\Tests\Support\Models\SortItem;
 use Illuminate\Support\Facades\DB;
@@ -239,4 +243,34 @@ it('runs the action when the table is missing', function () {
 
     expect($order->fresh()->status)->toBe('cancelled');
     Exceptions::assertReportedCount(1);
+});
+
+it('answers every write normally when building the log context fails', function () {
+    Exceptions::fake();
+    // The logger's catalog lookups throw; authorization keeps the real catalog.
+    app()->instance(OperationLogger::class, new OperationLogger(new class extends BrumeManager
+    {
+        public function permissions(): Catalog
+        {
+            throw new RuntimeException('catalog lookup failed');
+        }
+    }, new Masker));
+    $order = Order::factory()->create(['status' => 'paid']);
+    $items = collect(['A', 'B'])->map(fn (string $name, int $i) => SortItem::query()->create(['shop_id' => 1, 'name' => $name, 'sort' => $i + 1]));
+    oplogSortRoutes();
+
+    $this->postJson('/admin/orders/_brume/actions/refund', ['target' => 'row', 'ids' => [$order->id]])
+        ->assertOk()->assertJsonPath('feedback.toast.message', '已退款');
+    $this->patchJson("/admin/orders/_brume/cells/{$order->id}", ['column' => 'status', 'value' => 'paid'])->assertOk();
+    $this->putJson("/admin/orders/{$order->id}", ['values' => [...$order->fresh()->only(['customer', 'status', 'category', 'note']), 'amount' => (string) $order->amount, 'customer' => '改名']])
+        ->assertOk();
+    $this->postJson('/admin/log-sorts/_brume/reorder', ['ids' => [$items[1]->id, $items[0]->id]])->assertOk();
+    $rows = oplogSheet($this->get('/admin/orders/_brume/export')->assertOk()->streamedContent());
+
+    expect($order->fresh()->only(['status', 'customer']))->toBe(['status' => 'paid', 'customer' => '改名'])
+        ->and(SortItem::query()->orderBy('sort')->pluck('name')->all())->toBe(['B', 'A'])
+        ->and($rows)->toHaveCount(2)
+        ->and(OperationLog::query()->count())->toBe(0);
+    Exceptions::assertReportedCount(5);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'catalog lookup failed');
 });
