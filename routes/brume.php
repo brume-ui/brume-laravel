@@ -5,6 +5,7 @@
 // Project-specific admin routes live in the project's own routes/brume.php,
 // loaded in the same group behind brume.auth and brume.authorize.
 
+use Brume\Admin\MenuResource;
 use Brume\Admin\RoleResource;
 use Brume\Admin\UserResource;
 use Brume\Http\Controllers\AuthController;
@@ -30,10 +31,11 @@ Route::name('brume.')->group(function () {
         RouteMeta::set([Route::get('/', config('brume.home'))->name('home')], [Permissions::HOME => true]);
     });
 
-    // The built-in 管理員 and 角色 pages (spec §5.7). Unlike the routes above they are checked like
+    // The built-in 管理員, 角色 (spec §5.7) and 選單 (spec §6) pages. Unlike the routes above they are checked like
     // any resource: brumeResource adds brume.auth and brume.authorize, and the reserved brume.* keys
     // make them grantable to a role (super admins only until then). The labels are
     // translation keys, read in the request's locale when the catalog is (route:cache keeps the string).
     Route::brumeResource('auth/users', UserResource::class)->package()->permissionKey('brume.users')->label('brume::menu.users');
     Route::brumeResource('auth/roles', RoleResource::class)->package()->permissionKey('brume.roles')->label('brume::menu.roles');
+    Route::brumeResource('auth/menu', MenuResource::class)->package()->permissionKey('brume.menu')->label('brume::menu.menu');
 });

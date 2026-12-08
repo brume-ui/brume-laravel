@@ -156,7 +156,7 @@ class Grid implements Renderable, Responsable
     /** @var list<array{label: string, keys: list<string>}> */
     protected array $columnGroups = [];
 
-    /** @var array{parent: string, maxDepth: ?int, root: int|string|null, addChild: bool}|null */
+    /** @var array{parent: string, maxDepth: ?int, root: int|string|null, addChild: bool|Closure}|null */
     protected ?array $tree = null;
 
     /** The tree of the grid's query, once built for this request (see tree()). */
@@ -589,11 +589,12 @@ class Grid implements Renderable, Responsable
      * the first save). The tree covers the grid's query as given to make() and shows every row at
      * once, without paging; a row whose parent is outside it is shown as a root. $maxDepth limits
      * the levels (a root is level 1). With a resource, each node offers 新增子項 ($addChild),
-     * which opens the create form with the parent field filled in.
+     * which opens the create form with the parent field filled in. $addChild may also be
+     * fn (Model $row): bool, which picks the nodes that offer it; a node at maxDepth never does.
      *
      * A tree has no search, filters, sortable columns, batch actions or inline editing.
      */
-    public function treeView(string $parent = 'parent_id', string $order = 'order', ?int $maxDepth = null, int|string|null $root = null, bool $addChild = true): static
+    public function treeView(string $parent = 'parent_id', string $order = 'order', ?int $maxDepth = null, int|string|null $root = null, bool|Closure $addChild = true): static
     {
         if ($maxDepth !== null && $maxDepth < 1) {
             throw new InvalidArgumentException("treeView() 的 maxDepth 至少是 1（只有根節點），目前是 {$maxDepth}。");
@@ -1592,7 +1593,7 @@ class Grid implements Renderable, Responsable
 
     /**
      * 新增子項 on a treeView() grid with a resource create form: it opens the form with
-     * ?_brume_parent={id}, and is left out on the nodes at maxDepth.
+     * ?_brume_parent={id}, and is left out on the nodes at maxDepth and those an addChild closure refuses.
      */
     protected function addChildAction(): ?AddChildAction
     {
@@ -1610,9 +1611,16 @@ class Grid implements Renderable, Responsable
 
         $action = AddChildAction::to($createUrl);
         $maxDepth = $this->tree['maxDepth'];
+        $rule = $this->tree['addChild'] instanceof Closure ? $this->tree['addChild'] : null;
 
-        if ($maxDepth !== null) {
-            $action->visible(function (Model $row) use ($maxDepth) {
+        if ($maxDepth !== null || $rule !== null) {
+            $action->visible(function (Model $row) use ($maxDepth, $rule) {
+                if ($rule !== null && ! $rule($row)) {
+                    return false;
+                }
+                if ($maxDepth === null) {
+                    return true;
+                }
                 $tree = $this->tree();
                 $id = (string) $row->getKey();
 

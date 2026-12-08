@@ -1,6 +1,6 @@
 <?php
 
-// The built-in Admins and Roles pages (Brume\Admin).
+// The built-in Admins, Roles and Menu pages (Brume\Admin).
 return [
     'users' => [
         'name' => 'Admin',
@@ -49,6 +49,43 @@ return [
             'unused' => 'No admin has this role. This cannot be undone.',
             'batch_confirm' => 'Delete the {count} selected roles?',
             'batch_description' => 'Roles in use are deleted too; their admins lose those permissions.',
+        ],
+    ],
+    'menu' => [
+        'name' => 'Menu',
+        'title' => 'Title',
+        'icon' => 'Icon',
+        'type' => 'Type',
+        'page' => 'Page',
+        'url' => 'URL',
+        'permission' => 'Required permission',
+        'parent' => 'Parent',
+        'enabled' => 'Enabled',
+        'status' => 'Status',
+        'disabled' => 'Disabled',
+        'target' => 'Target',
+        'missing_page' => 'Page not found',
+        'root' => 'None (top level)',
+        'url_help' => 'Starts with http://, https:// or /, e.g. /reports.',
+        'permission_help' => 'Without one, an external url shows to everyone and an internal one follows that page\'s permission.',
+        'types' => ['page' => 'Page', 'link' => 'Link', 'group' => 'Group'],
+        'abilities' => ['view' => 'View', 'create' => 'Create', 'update' => 'Update', 'delete' => 'Delete', 'export' => 'Export'],
+        'disable' => [
+            'label' => 'Disable',
+            'confirm' => 'Disable this menu item?',
+            'description' => 'Nobody will see it; disabling a group hides its items too.',
+            'done' => 'Disabled ":title"',
+        ],
+        'enable' => [
+            'label' => 'Enable',
+            'confirm' => 'Enable this menu item?',
+            'done' => 'Enabled ":title"',
+        ],
+        'errors' => [
+            'url' => 'The url must start with http://, https:// or a single /.',
+            'parent' => 'The parent must be a top-level group.',
+            'group_parent' => '":title" is a group and can only be at the top level.',
+            'item_parent' => '":title" can only be at the top level or inside a group.',
         ],
     ],
 ];

@@ -73,7 +73,8 @@ it('matches batch 1 filtering for support', function () {
     $user = brumeUserWith(['orders.view', 'audit.view']);
 
     expect(buildMenu($user))->toBe(batchOneMenu($user))
-        ->and(builtTitles(buildMenu($user)))->toBe(['儀表板', '訂單', '說明', '工具', '工具/稽核', '系統管理', '系統管理/選單']);
+        // 選單 is the brume.menu page now: super only until granted, so 系統管理 has nothing left to show.
+        ->and(builtTitles(buildMenu($user)))->toBe(['儀表板', '訂單', '說明', '工具', '工具/稽核']);
 });
 
 it('returns nothing when signed out', function () {

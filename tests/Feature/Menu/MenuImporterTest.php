@@ -60,9 +60,9 @@ it('appends missing package pages under 系統管理', function () {
     $group = MenuItem::query()->where('type', 'group')->sole();
 
     expect($group->title)->toBe('brume::menu.system')->and($group->icon)->toBe('settings')->and($group->order)->toBe(2)
-        ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles'])
+        ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu'])
         ->and($group->children->pluck('type')->unique()->all())->toBe(['page'])
-        ->and($group->children->pluck('order')->all())->toBe([1, 2]);
+        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3]);
 });
 
 it('stores package page titles as translation keys, not the import-time locale', function () {
@@ -81,7 +81,7 @@ it('appends only the missing package pages to an existing 系統管理 group', f
 
     $group = MenuItem::query()->where('type', 'group')->sole();
 
-    expect($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles'])
+    expect($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu'])
         ->and($group->children->pluck('title')->first())->toBe('U')
         ->and(MenuItem::query()->where('type', 'group')->count())->toBe(1);
 });

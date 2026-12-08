@@ -221,7 +221,8 @@ Esc 取消。成功後出現「已更新順序」提示與「復原」按鈕。
   上層不在範圍內的列視為根節點，在根節點之間調整順序時保留原本的上層值，拖進某個節點底下才會改寫。
   `maxDepth` 限制層數（根為第 1 層），到上限的節點不能再被放進子層（沒有放置目標，鍵盤縮排會被忽略）；
   已經超過上限的舊資料仍可在原本的上層底下調整順序。
-  有 Resource 時，每個節點的列選單有「新增子項」（`addChild`），會前往新增頁並預填上層欄位。工具列有「全部展開」／「全部收合」，
+  有 Resource 時，每個節點的列選單有「新增子項」（`addChild`），會前往新增頁並預填上層欄位；`addChild` 也可以是
+  `fn (Model $row): bool`，只讓它回傳 true 的節點有這個操作（到 `maxDepth` 的節點仍然沒有）。工具列有「全部展開」／「全部收合」，
   每個節點也可個別展開。樹狀列表不能搭配 `orderable()` 與 `defaultSort()`，也沒有搜尋、篩選、欄位排序、批次動作與行內編輯。
 - `orderSaved(fn (array $changedIds) => ...)`：順序儲存後、在同一個 transaction 內呼叫，參數是值有變動的列的 id；
   丟出例外會讓整次排序 rollback。寫回只更新有變動的列：在同一個 transaction 內，每一筆有變動的列各用 query builder
@@ -1007,7 +1008,7 @@ into `.`, lower case: `orders` -> `orders`, `product-categories` -> `product-cat
 built-in abilities are, in this order, `view` 檢視, `create` 新增, `update` 修改, `delete` 刪除 and
 `export` 匯出. Two routes that derive the same key (without an explicit shared `permissionKey()`)
 raise a `LogicException` naming both URIs when the catalog is built. Keys starting with `brume.`
-belong to the package (`brume.users`, `brume.roles`).
+belong to the package (`brume.users`, `brume.roles`, `brume.menu`).
 
 | Request | Needs |
 |---|---|

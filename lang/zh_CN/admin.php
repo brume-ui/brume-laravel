@@ -1,6 +1,6 @@
 <?php
 
-// The built-in 管理员 and 角色 pages (Brume\Admin).
+// The built-in 管理员, 角色 and 菜单 pages (Brume\Admin).
 return [
     'users' => [
         'name' => '管理员',
@@ -49,6 +49,43 @@ return [
             'unused' => '目前没有管理员使用这个角色。删除后无法恢复。',
             'batch_confirm' => '删除所选的 {count} 个角色？',
             'batch_description' => '使用中的角色也会删除，使用它们的管理员会失去这些角色的权限。',
+        ],
+    ],
+    'menu' => [
+        'name' => '菜单',
+        'title' => '名称',
+        'icon' => '图标',
+        'type' => '类型',
+        'page' => '页面',
+        'url' => '网址',
+        'permission' => '需要的权限',
+        'parent' => '上级',
+        'enabled' => '启用',
+        'status' => '状态',
+        'disabled' => '已停用',
+        'target' => '目标',
+        'missing_page' => '页面不存在',
+        'root' => '无（最上层）',
+        'url_help' => '以 http://、https:// 或 / 开头，例如 /reports。',
+        'permission_help' => '不选时，外部网址所有人可见，站内网址依该页面的权限。',
+        'types' => ['page' => '页面', 'link' => '链接', 'group' => '分组'],
+        'abilities' => ['view' => '查看', 'create' => '新增', 'update' => '修改', 'delete' => '删除', 'export' => '导出'],
+        'disable' => [
+            'label' => '停用',
+            'confirm' => '停用这个菜单项目？',
+            'description' => '停用后所有人都看不到它；停用分组时，下面的项目也会一起隐藏。',
+            'done' => '已停用“:title”',
+        ],
+        'enable' => [
+            'label' => '启用',
+            'confirm' => '启用这个菜单项目？',
+            'done' => '已启用“:title”',
+        ],
+        'errors' => [
+            'url' => '网址只能以 http://、https:// 或单一个 / 开头。',
+            'parent' => '上级只能是最上层的分组。',
+            'group_parent' => '“:title”是分组，只能放在最上层。',
+            'item_parent' => '“:title”只能放在最上层或分组下面。',
         ],
     ],
 ];

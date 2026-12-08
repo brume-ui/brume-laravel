@@ -12,10 +12,8 @@ beforeEach(function () {
     config(['brume.routes.host' => dirname(__DIR__, 2).'/fixtures/permission-routes.php']);
     (fn () => $this->registerRoutes())->call(app()->getProvider(BrumeServiceProvider::class));
     app('router')->getRoutes()->refreshNameLookups();
-    // The package default (儀表板, 系統管理 without 選單, whose page arrives with the menu editor) plus project items: a resource,
-    // an unmarked route, an external link.
+    // The package default (儀表板, 系統管理 with 管理員, 角色 and 選單) plus project items: a resource, an unmarked route, an external link.
     $default = (require dirname(__DIR__, 3).'/config/brume.php')['menu'];
-    $default[1]['children'] = array_slice($default[1]['children'], 0, 2);
     config(['brume.menu' => [
         ...$default,
         ['title' => '訂單', 'icon' => 'receipt', 'url' => '/orders'],
@@ -50,7 +48,7 @@ function menuTitles(array $items, string $prefix = ''): array
 it('shows a super admin every item', function () {
     $this->actingAs(brumeUser(), 'brume');
 
-    expect(menuTitles(menuProps()['menu']))->toBe(['儀表板', '系統管理', '系統管理/管理員', '系統管理/角色', '訂單', '報表', '說明', '工具', '工具/稽核']);
+    expect(menuTitles(menuProps()['menu']))->toBe(['儀表板', '系統管理', '系統管理/管理員', '系統管理/角色', '系統管理/選單', '訂單', '報表', '說明', '工具', '工具/稽核']);
 });
 
 it('omits the 系統管理 group, unmarked routes and resources the role lacks', function () {

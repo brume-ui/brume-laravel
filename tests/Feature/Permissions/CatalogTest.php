@@ -22,7 +22,7 @@ function catalogResource(string $key): ?array
     return Brume::permissions()->resource($key);
 }
 
-/** The catalog's resource keys besides the package's own brume.users and brume.roles. */
+/** The catalog's resource keys besides the package's own brume.users, brume.roles and brume.menu. */
 function projectResourceKeys(): array
 {
     return array_values(array_filter(array_column(Brume::permissions()->toArray()['resources'], 'key'), fn (string $key) => ! str_starts_with($key, 'brume.')));
@@ -253,9 +253,9 @@ it('builds a catalog that satisfies the PermissionCatalog schema and its semanti
     }
 });
 
-it('has only the package\'s own 管理員 and 角色 with no project routes marked', function () {
+it('has only the package\'s own 管理員, 角色 and 選單 with no project routes marked', function () {
     app()->setLocale('zh_TW');
-    expect(array_column(Brume::permissions()->toArray()['resources'], 'label', 'key'))->toBe(['brume.users' => '管理員', 'brume.roles' => '角色']);
+    expect(array_column(Brume::permissions()->toArray()['resources'], 'label', 'key'))->toBe(['brume.users' => '管理員', 'brume.roles' => '角色', 'brume.menu' => '選單']);
 });
 
 it('answers has() from a precomputed name set, without translating labels per check', function () {

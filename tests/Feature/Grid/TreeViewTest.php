@@ -20,7 +20,7 @@ class TreeNodeResource extends Resource
 
     protected string $name = '節點';
 
-    public static bool $addChild = true;
+    public static bool|Closure $addChild = true;
 
     protected function query(): Builder
     {
@@ -459,6 +459,27 @@ test('add_child_action_prefills_the_parent_field', function () {
     // Without a resource there is no create form to open.
     treeRoutes();
     expect(treePage()['actions']['row'])->toBe([]);
+});
+
+test('add_child_takes_a_closure_anded_with_max_depth', function () {
+    $n = treeNodes(['A' => [null, 1], 'A1' => ['A', 1], 'B' => [null, 2]]);
+    Route::prefix('admin')->name('brume.')->middleware(['web', 'brume.auth', HandleBrumeRequests::class])
+        ->group(fn () => Route::brumeResource('nodes', TreeNodeResource::class));
+    Route::getRoutes()->refreshNameLookups();
+
+    TreeNodeResource::$addChild = fn (TreeNode $row) => $row->name !== 'B';
+    try {
+        $page = treePage('/admin/nodes');
+        $actions = array_column(array_map(fn (array $row) => ['name' => $row['name'], 'actions' => $row['_meta']['actions']], $page['rows']), 'actions', 'name');
+
+        // A: the closure and the depth allow it; A1: the closure allows it but A1 is at maxDepth; B: the closure refuses it.
+        expect($actions)->toBe(['A' => ['add-child', 'delete'], 'A1' => ['delete'], 'B' => ['delete']]);
+        $this->postJson('/admin/nodes/_brume/actions/add-child', ['target' => 'row', 'ids' => [$n['A']->id]])->assertOk();
+        $this->postJson('/admin/nodes/_brume/actions/add-child', ['target' => 'row', 'ids' => [$n['B']->id]])->assertForbidden();
+        $this->postJson('/admin/nodes/_brume/actions/add-child', ['target' => 'row', 'ids' => [$n['A1']->id]])->assertForbidden();
+    } finally {
+        TreeNodeResource::$addChild = true;
+    }
 });
 
 test('tree_view_ignores_per_page', function () {

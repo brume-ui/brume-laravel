@@ -1,6 +1,6 @@
 <?php
 
-// The built-in 管理員 and 角色 pages (Brume\Admin).
+// The built-in 管理員, 角色 and 選單 pages (Brume\Admin).
 return [
     'users' => [
         'name' => '管理員',
@@ -49,6 +49,43 @@ return [
             'unused' => '目前沒有管理員使用這個角色。刪除後無法復原。',
             'batch_confirm' => '刪除所選的 {count} 個角色？',
             'batch_description' => '使用中的角色也會刪除，使用它們的管理員會失去這些角色的權限。',
+        ],
+    ],
+    'menu' => [
+        'name' => '選單',
+        'title' => '名稱',
+        'icon' => '圖示',
+        'type' => '類型',
+        'page' => '頁面',
+        'url' => '網址',
+        'permission' => '需要的權限',
+        'parent' => '上層',
+        'enabled' => '啟用',
+        'status' => '狀態',
+        'disabled' => '已停用',
+        'target' => '目標',
+        'missing_page' => '頁面不存在',
+        'root' => '無（最上層）',
+        'url_help' => '以 http://、https:// 或 / 開頭，例如 /reports。',
+        'permission_help' => '不選時，外部網址所有人可見，站內網址依該頁面的權限。',
+        'types' => ['page' => '頁面', 'link' => '連結', 'group' => '群組'],
+        'abilities' => ['view' => '檢視', 'create' => '新增', 'update' => '修改', 'delete' => '刪除', 'export' => '匯出'],
+        'disable' => [
+            'label' => '停用',
+            'confirm' => '停用這個選單項目？',
+            'description' => '停用後所有人都看不到它；停用群組時，底下的項目也會一起隱藏。',
+            'done' => '已停用「:title」',
+        ],
+        'enable' => [
+            'label' => '啟用',
+            'confirm' => '啟用這個選單項目？',
+            'done' => '已啟用「:title」',
+        ],
+        'errors' => [
+            'url' => '網址只能以 http://、https:// 或單一個 / 開頭。',
+            'parent' => '上層只能是最上層的群組。',
+            'group_parent' => '「:title」是群組，只能放在最上層。',
+            'item_parent' => '「:title」只能放在最上層或群組底下。',
         ],
     ],
 ];
