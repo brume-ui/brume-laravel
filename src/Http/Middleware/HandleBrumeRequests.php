@@ -4,6 +4,7 @@ namespace Brume\Http\Middleware;
 
 use Brume\BrumeManager;
 use Brume\Facades\Brume;
+use Brume\Menu\MenuBuilder;
 use Brume\Permissions\Permissions;
 use Brume\Resource\ResourceRouteRegistrar;
 use Brume\Support\Assets;
@@ -11,6 +12,8 @@ use Brume\Support\Color;
 use Brume\Support\LocaleMap;
 use Brume\Support\Menu;
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -73,7 +76,7 @@ class HandleBrumeRequests extends Middleware
         // The menu follows the same permissions as the urls (spec §5.4): pages the user cannot open are left out.
         $permissions = app(Permissions::class);
         $user = $permissions->user();
-        $menu = new Menu(config('brume.menu', []), fn (string $url) => $permissions->opens($user, $url));
+        $menu = $this->menu($request, $permissions, $user);
 
         return [
             'schemaVersion' => BrumeManager::SCHEMA_VERSION,
@@ -100,6 +103,24 @@ class HandleBrumeRequests extends Middleware
                 ? [...$flash, 'id' => (string) Str::uuid()]
                 : null,
         ];
+    }
+
+    /**
+     * The stored menu for $user; when the table cannot be read (migration not run yet) the config menu filtered by
+     * what the user may open, with the failure reported once per request.
+     */
+    private function menu(Request $request, Permissions $permissions, ?Authenticatable $user): Menu
+    {
+        try {
+            return Menu::fromItems(app(MenuBuilder::class)->itemsFor($user));
+        } catch (QueryException $e) {
+            if (! $request->attributes->get('brume.menu_reported')) {
+                $request->attributes->set('brume.menu_reported', true);
+                report($e);
+            }
+
+            return new Menu(config('brume.menu', []), fn (string $url) => $permissions->opens($user, $url));
+        }
     }
 
     /**

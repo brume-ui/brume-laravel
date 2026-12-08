@@ -2,6 +2,7 @@
 
 use Brume\Facades\Brume;
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Menu\MenuImporter;
 use Brume\Tests\Support\JsonSchema;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Vite;
@@ -70,6 +71,7 @@ it('builds breadcrumbs from the menu path, empty on the home page and off-menu p
             ['title' => '使用者列表', 'url' => '/users'],
         ]],
     ]]);
+    app(MenuImporter::class)->import(config('brume.menu'));
     Route::prefix('admin')
         ->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class, 'brume.auth'])
         ->get('users/{id}/edit', fn () => Brume::page('demo/edit'));

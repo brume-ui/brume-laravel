@@ -55,6 +55,19 @@ final class Menu
     }
 
     /**
+     * A menu over items that are already normalized and filtered (the stored menu, see MenuBuilder).
+     *
+     * @param  list<array<string, mixed>>  $items
+     */
+    public static function fromItems(array $items): self
+    {
+        $menu = new self([]);
+        $menu->items = $items;
+
+        return $menu;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function items(): array

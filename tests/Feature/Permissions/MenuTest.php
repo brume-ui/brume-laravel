@@ -4,6 +4,7 @@ use Brume\BrumeServiceProvider;
 use Brume\Dashboard\Dashboard;
 use Brume\Facades\Brume;
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Menu\MenuImporter;
 use Illuminate\Support\Facades\Route;
 use Workbench\App\Models\Order;
 
@@ -22,6 +23,8 @@ beforeEach(function () {
         ['title' => '說明', 'url' => 'https://example.com/help'],
         ['title' => '工具', 'children' => [['title' => '稽核', 'url' => '/audit']]],
     ]]);
+    // The menu is read from the table (the migration imported the package default before these routes existed).
+    app(MenuImporter::class)->import(config('brume.menu'));
 });
 
 /** @return array{menu: list<array<string, mixed>>, breadcrumbs: list<array<string, mixed>>} */
@@ -95,11 +98,13 @@ it('matches menu urls without touching the current request\'s route parameters',
         });
     app('router')->getRoutes()->refreshNameLookups();
     config(['brume.menu' => [['title' => '另一筆', 'url' => '/things/2']]]);
+    app(MenuImporter::class)->import(config('brume.menu'));
     $this->actingAs(brumeUser(), 'brume');
 
     $menu = menuProps("/admin/things/{$first->id}")['menu'];
 
-    expect(array_column($menu, 'title'))->toBe(['另一筆'])
+    // The importer appends the package's own pages (系統管理) that the config left out.
+    expect(array_column($menu, 'title'))->toBe(['另一筆', '系統管理'])
         ->and($captured->parameter('thing'))->toBeInstanceOf(Order::class)
         ->and($captured->parameter('thing')->is($first))->toBeTrue();
 });
