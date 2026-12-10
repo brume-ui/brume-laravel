@@ -119,6 +119,6 @@ function jsonNorm(?string $json): ?string
 /** Registers routes under the admin prefix and refreshes the name lookups (menu tests). */
 function menuRoutes(Closure $routes): void
 {
-    Illuminate\Support\Facades\Route::prefix('admin')->group($routes);
-    Illuminate\Support\Facades\Route::getRoutes()->refreshNameLookups();
+    Route::prefix('admin')->group($routes);
+    Route::getRoutes()->refreshNameLookups();
 }

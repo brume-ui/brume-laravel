@@ -151,7 +151,8 @@ it('never stores password fields or the captcha answer', function () {
         'blocks' => [['_brume' => ['key' => 'a'], 'name' => '王先生', 'pin' => 'p2']],
     ]])->assertOk();
 
-    expect(FormDraft::query()->sole()->values)->toBe([
+    // toEqual, not toBe: a MySQL json column returns object keys in its own order.
+    expect(FormDraft::query()->sole()->values)->toEqual([
         'kind' => 'person',
         'meta' => ['note' => '備註'],
         'blocks' => [['_brume' => ['key' => 'a'], 'name' => '王先生']],
@@ -161,7 +162,7 @@ it('never stores password fields or the captcha answer', function () {
 it('drops undeclared and non editable keys', function () {
     $this->putJson('/admin/drf/_brume/draft', ['step' => 'section-1', 'values' => ['kind' => 'person', 'hacker' => 'x', 'locked' => 'y', 'name' => '林']])->assertOk();
 
-    expect(FormDraft::query()->sole()->values)->toBe(['kind' => 'person', 'name' => '林']);
+    expect(FormDraft::query()->sole()->values)->toEqual(['kind' => 'person', 'name' => '林']);
 });
 
 it('refuses a draft over the size limit', function () {
@@ -197,7 +198,7 @@ it('keeps the user own upload tokens and extends them, dropping anyone else', fu
         'gallery' => [['token' => $theirs->token], ['token' => $mineToo->token], ['path' => 'brume/drf/old.png', 'url' => '/storage/old.png'], ['token' => $farOff->token]],
     ]])->assertOk();
 
-    expect(FormDraft::query()->sole()->values)->toBe(['kind' => 'person',
+    expect(FormDraft::query()->sole()->values)->toEqual(['kind' => 'person',
         'photo' => ['token' => $mine->token],
         'gallery' => [['token' => $mineToo->token], ['path' => 'brume/drf/old.png', 'url' => '/storage/old.png'], ['token' => $farOff->token]],
     ]);
@@ -246,7 +247,7 @@ it('upserts one row per user, form and record', function () {
     $this->putJson('/admin/drf/_brume/draft', ['step' => 'section-3', 'values' => ['kind' => 'person', 'name' => '第二次']])->assertOk();
 
     $row = FormDraft::query()->sole();
-    expect($row->values)->toBe(['kind' => 'person', 'name' => '第二次'])->and($row->step)->toBe('section-3')
+    expect($row->values)->toEqual(['kind' => 'person', 'name' => '第二次'])->and($row->step)->toBe('section-3')
         ->and($row->updated_at->gt($row->created_at))->toBeTrue();
 });
 
