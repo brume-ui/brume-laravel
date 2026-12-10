@@ -3133,8 +3133,15 @@
                         {
                           "const": "tabs",
                           "type": "string"
+                        },
+                        {
+                          "const": "steps",
+                          "type": "string"
                         }
                       ]
+                    },
+                    "drafts": {
+                      "type": "boolean"
                     }
                   }
                 },
@@ -3257,6 +3264,82 @@
                 },
                 "uploadUrl": {
                   "type": "string"
+                },
+                "stepUrl": {
+                  "type": "string"
+                },
+                "draftUrl": {
+                  "type": "string"
+                },
+                "draft": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "step",
+                        "values",
+                        "savedAt",
+                        "recordChangedSince",
+                        "uploads"
+                      ],
+                      "properties": {
+                        "step": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        },
+                        "savedAt": {
+                          "type": "string"
+                        },
+                        "recordChangedSince": {
+                          "type": "boolean"
+                        },
+                        "uploads": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {
+                              "type": "object",
+                              "required": [
+                                "token",
+                                "name",
+                                "size",
+                                "mime",
+                                "expiresAt"
+                              ],
+                              "properties": {
+                                "token": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "size": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "mime": {
+                                  "type": "string"
+                                },
+                                "previewUrl": {
+                                  "type": "string"
+                                },
+                                "expiresAt": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -8049,6 +8132,9 @@
             "description": {
               "type": "string"
             },
+            "showWhen": {
+              "$ref": "#/$defs/Condition"
+            },
             "children": {
               "type": "array",
               "items": {
@@ -10771,8 +10857,15 @@
                         {
                           "const": "tabs",
                           "type": "string"
+                        },
+                        {
+                          "const": "steps",
+                          "type": "string"
                         }
                       ]
+                    },
+                    "drafts": {
+                      "type": "boolean"
                     }
                   }
                 },
@@ -10895,6 +10988,82 @@
                 },
                 "uploadUrl": {
                   "type": "string"
+                },
+                "stepUrl": {
+                  "type": "string"
+                },
+                "draftUrl": {
+                  "type": "string"
+                },
+                "draft": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "step",
+                        "values",
+                        "savedAt",
+                        "recordChangedSince",
+                        "uploads"
+                      ],
+                      "properties": {
+                        "step": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        },
+                        "savedAt": {
+                          "type": "string"
+                        },
+                        "recordChangedSince": {
+                          "type": "boolean"
+                        },
+                        "uploads": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {
+                              "type": "object",
+                              "required": [
+                                "token",
+                                "name",
+                                "size",
+                                "mime",
+                                "expiresAt"
+                              ],
+                              "properties": {
+                                "token": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "size": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "mime": {
+                                  "type": "string"
+                                },
+                                "previewUrl": {
+                                  "type": "string"
+                                },
+                                "expiresAt": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -23064,6 +23233,116 @@
               }
             }
           }
+        }
+      }
+    },
+    "FormDraft": {
+      "type": "object",
+      "required": [
+        "step",
+        "values",
+        "savedAt",
+        "recordChangedSince",
+        "uploads"
+      ],
+      "properties": {
+        "step": {
+          "type": "string"
+        },
+        "values": {
+          "type": "object",
+          "patternProperties": {
+            "^(.*)$": {}
+          }
+        },
+        "savedAt": {
+          "type": "string"
+        },
+        "recordChangedSince": {
+          "type": "boolean"
+        },
+        "uploads": {
+          "type": "object",
+          "patternProperties": {
+            "^(.*)$": {
+              "type": "object",
+              "required": [
+                "token",
+                "name",
+                "size",
+                "mime",
+                "expiresAt"
+              ],
+              "properties": {
+                "token": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "size": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mime": {
+                  "type": "string"
+                },
+                "previewUrl": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "StepRequest": {
+      "type": "object",
+      "required": [
+        "values",
+        "step"
+      ],
+      "properties": {
+        "values": {
+          "type": "object",
+          "patternProperties": {
+            "^(.*)$": {}
+          }
+        },
+        "step": {
+          "type": "string"
+        }
+      }
+    },
+    "DraftSaveRequest": {
+      "type": "object",
+      "required": [
+        "values",
+        "step"
+      ],
+      "properties": {
+        "values": {
+          "type": "object",
+          "patternProperties": {
+            "^(.*)$": {}
+          }
+        },
+        "step": {
+          "type": "string"
+        }
+      }
+    },
+    "DraftSaveResponse": {
+      "type": "object",
+      "required": [
+        "savedAt"
+      ],
+      "properties": {
+        "savedAt": {
+          "type": "string"
         }
       }
     }
