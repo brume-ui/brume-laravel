@@ -22,6 +22,11 @@ class FormNode
         return $copy;
     }
 
+    public function attribute(string $name): mixed
+    {
+        return $this->attributes[$name] ?? null;
+    }
+
     /** @return list<Field|FormNode> */
     public function children(): array
     {

@@ -176,6 +176,7 @@ abstract class Resource extends Controller
             ->uploadUrl($this->url($request, $record === null ? 'upload' : 'record-upload', $record?->getKey()))
             ->listUrl($this->url($request, 'index'))
             ->urls(fn (Model $saved) => $this->saveUrls($request, $saved));
+        $form->markResourceForm();
         $this->form($form);
         // 繼續編輯 needs update and 再新增 create, like the edit and create pages they open.
         $permissions = app(Permissions::class);

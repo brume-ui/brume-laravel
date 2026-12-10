@@ -26,6 +26,15 @@ class Field
         return $this;
     }
 
+    /** Put a section's condition in front of the field's own: all(section, own), or just the section. */
+    public function gatedBy(Conditions $section): static
+    {
+        $own = $this->schema['showWhen'] ?? null;
+        $this->schema['showWhen'] = ($own === null ? $section : Conditions::all($section, Conditions::fromArray($own)))->jsonSerialize();
+
+        return $this;
+    }
+
     /** @var list<array{source: Field, condition: Conditions}> when() branches this field sits in, outermost first. */
     protected array $cascades = [];
 

@@ -62,4 +62,6 @@ return [
     'tree' => [
         'unknown' => 'Choose only items from the tree',
     ],
+    'step_not_found' => 'Step not found.',
+    'draft_too_large' => 'The draft is too large (over 1 MB) to save.',
 ];

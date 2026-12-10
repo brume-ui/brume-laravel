@@ -62,4 +62,6 @@ return [
     'tree' => [
         'unknown' => '只能选择树中的项目',
     ],
+    'step_not_found' => '找不到这个步骤。',
+    'draft_too_large' => '草稿太大（超过 1 MB），无法保存。',
 ];

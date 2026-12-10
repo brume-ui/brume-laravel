@@ -375,9 +375,129 @@ class Form implements Renderable, Responsable
 
     public function tabs(): static
     {
+        if ($this->steps) {
+            throw new LogicException($this->stepsLabel().'不能同時使用 steps() 與 tabs()：分步表單與分頁表單只能擇一。');
+        }
         $this->tabs = true;
 
         return $this;
+    }
+
+    protected bool $steps = false;
+
+    protected bool $drafts = true;
+
+    protected bool $resourceForm = false;
+
+    /**
+     * 分步表單: every top-level section is one step (a section's showWhen hides the step and all its fields).
+     * Only the new/edit form of a resource can be one; drafts (saved per user) are on unless turned off.
+     */
+    public function steps(bool $drafts = true): static
+    {
+        if ($this->tabs) {
+            throw new LogicException($this->stepsLabel().'不能同時使用 steps() 與 tabs()：分步表單與分頁表單只能擇一。');
+        }
+        if (! $this->resourceForm) {
+            throw new LogicException($this->stepsLabel().'不能使用 steps()：只有資源的新增與編輯表單才能分步，頁面表單、快速新增與動作表單都不行。');
+        }
+        if ($this->presentation === 'modal') {
+            throw new LogicException($this->stepsLabel().'不能同時使用 steps() 與 presentation(\'modal\')：分步表單一律以整頁呈現。');
+        }
+        $this->steps = true;
+        $this->drafts = $drafts;
+
+        return $this;
+    }
+
+    /** @internal Called by Resource::buildForm(): only a resource's new/edit form may declare steps(). */
+    public function markResourceForm(): static
+    {
+        $this->resourceForm = true;
+
+        return $this;
+    }
+
+    public function hasSteps(): bool
+    {
+        return $this->steps;
+    }
+
+    public function draftsEnabled(): bool
+    {
+        return $this->steps && $this->drafts;
+    }
+
+    /** @return list<string> the top-level section keys, in order. */
+    public function stepKeys(): array
+    {
+        $this->initialize();
+
+        return array_map(fn (FormNode $node) => $node->attribute('key'), $this->stepNodes());
+    }
+
+    /** @return list<string> the root field paths declared inside the step (empty for an unknown step). */
+    public function stepFields(string $step): array
+    {
+        $this->initialize();
+        $node = $this->stepNode($step);
+        $paths = [];
+        $collect = function (array $children) use (&$collect, &$paths): void {
+            foreach ($children as $child) {
+                $child instanceof Field ? $paths[] = $child->path() : $collect($child->children());
+            }
+        };
+        $collect($node?->children() ?? []);
+
+        return array_values(array_intersect(array_keys($this->fields()), $paths));
+    }
+
+    /** Whether the step's section condition holds for these values; an unknown step is never visible. */
+    public function stepVisible(string $step, array $values): bool
+    {
+        $this->initialize();
+        $node = $this->stepNode($step);
+        if ($node === null) {
+            return false;
+        }
+        $condition = $node->attribute('showWhen');
+        if ($condition === null) {
+            return true;
+        }
+        $definitions = [];
+        foreach ($this->fields() as $path => $field) {
+            $definitions[$path] = ['type' => $field->type()] + $field->settings();
+        }
+
+        return Conditions::fromArray($condition)->evaluate($values, null, $definitions);
+    }
+
+    private function stepNode(string $step): ?FormNode
+    {
+        foreach ($this->stepNodes() as $node) {
+            if ($node->attribute('key') === $step) {
+                return $node;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<FormNode> */
+    private function stepNodes(): array
+    {
+        foreach ($this->nodes as $node) {
+            if (! $node instanceof FormNode || $node->type !== 'section') {
+                throw new LogicException($this->stepsLabel().'的 steps() 只能放 section()：最外層不能有其他欄位或元件，請把它們放進某一個步驟。');
+            }
+        }
+
+        return $this->nodes;
+    }
+
+    private function stepsLabel(): string
+    {
+        return '表單「'.($this->name !== '' ? $this->name : ($this->id ?? '未命名')).'」';
     }
 
     public function recordLabel(Closure $fn): static
@@ -448,7 +568,11 @@ class Form implements Renderable, Responsable
 
     public function presentation(string $presentation): static
     {
-        $this->presentation = $this->choice($presentation, ['auto', 'modal', 'page']);
+        $presentation = $this->choice($presentation, ['auto', 'modal', 'page']);
+        if ($this->steps && $presentation === 'modal') {
+            throw new LogicException($this->stepsLabel().'不能同時使用 steps() 與 presentation(\'modal\')：分步表單一律以整頁呈現。');
+        }
+        $this->presentation = $presentation;
 
         return $this;
     }
@@ -853,11 +977,20 @@ class Form implements Renderable, Responsable
         return $child->nodes;
     }
 
-    public function section(string $title, Closure $fields, ?string $description = null): static
+    /** With $showWhen the section (a step, in a steps() form) and every root field in it show only when it holds. */
+    public function section(string $title, Closure $fields, ?string $description = null, ?Conditions $showWhen = null): static
     {
         $children = $this->capture($fields, 'section');
+        if ($showWhen !== null) {
+            $apply = function (array $nodes) use (&$apply, $showWhen): void {
+                foreach ($nodes as $node) {
+                    $node instanceof Field ? $node->gatedBy($showWhen) : $apply($node->children());
+                }
+            };
+            $apply($children);
+        }
         $root = $this->root ?? $this;
-        $this->nodes[] = new FormNode('section', ['key' => 'section-'.++$root->sectionSequence, 'title' => $title] + ($description !== null ? ['description' => $description] : []), $children);
+        $this->nodes[] = new FormNode('section', ['key' => 'section-'.++$root->sectionSequence, 'title' => $title] + ($description !== null ? ['description' => $description] : []) + ($showWhen !== null ? ['showWhen' => $showWhen->jsonSerialize()] : []), $children);
 
         return $this;
     }
@@ -1049,7 +1182,7 @@ class Form implements Renderable, Responsable
         $page = [
             'type' => 'form', 'title' => $this->title ?? __($this->record === null ? 'brume::form.create_title' : 'brume::form.edit_title', ['name' => $this->name]),
             'formId' => $this->id ?? ($this->needsStableId($this->fields, true) ? $this->formId() : ($request->route()?->getName() ?? $request->path())), 'name' => $this->name, 'mode' => $this->record === null ? 'create' : 'edit',
-            'form' => ['layout' => $this->layout, 'nodes' => $this->nodesSchema($this->record, $this->record)] + ($this->tabs ? ['sections' => 'tabs'] : []),
+            'form' => ['layout' => $this->layout, 'nodes' => $this->nodesSchema($this->record, $this->record)] + ($this->steps ? ['sections' => 'steps', 'drafts' => $this->drafts] : ($this->tabs ? ['sections' => 'tabs'] : [])),
             'values' => array_is_list($values) ? (object) $values : $values,
             'submit' => $this->submit, 'after' => $this->afterSchema(), 'presentation' => $presentation, 'size' => $size,
         ];
@@ -1079,6 +1212,11 @@ class Form implements Renderable, Responsable
     /** Structural list metadata; does not initialize the form lifecycle or read model values. */
     public function resolvedPresentation(): string
     {
+        if ($this->steps) {
+            $this->stepNodes();
+
+            return 'page';
+        }
         $sections = count(array_filter($this->nodes, fn ($node) => $node instanceof FormNode && $node->type === 'section'));
 
         return $this->presentation === 'auto' ? ($sections >= 3 || count($this->fields) > 16 ? 'page' : 'modal') : $this->presentation;
