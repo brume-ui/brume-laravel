@@ -18,4 +18,5 @@ return [
     'widgets' => 'Widgets 总览',
     'category_board' => '分类管理',
     'order_summary' => '订单摘要',
+    'partner_applications' => '合作申请',
 ];

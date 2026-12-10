@@ -8,7 +8,10 @@ use Brume\Facades\Brume;
 use Brume\Html\HtmlSanitizer;
 use Brume\Menu\MenuBuilder;
 use Brume\Menu\MenuImporter;
+use Brume\Resource\ResourceRouteRegistrar;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Workbench\App\Http\Controllers\CaptchaDemoController;
 use Workbench\App\Http\Controllers\CategoryBoardController;
@@ -20,6 +23,7 @@ use Workbench\App\Http\Controllers\MetricsShowcaseController;
 use Workbench\App\Http\Controllers\NavMenuController;
 use Workbench\App\Http\Controllers\OrderController;
 use Workbench\App\Http\Controllers\OrderSummaryController;
+use Workbench\App\Http\Controllers\PartnerApplicationController;
 use Workbench\App\Http\Controllers\ProductCategoryController;
 use Workbench\App\Http\Controllers\ProductCategoryTreeController;
 use Workbench\App\Http\Controllers\ProductController;
@@ -29,11 +33,13 @@ use Workbench\App\Http\Controllers\StockImportController;
 use Workbench\App\Http\Controllers\WidgetGalleryController;
 use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\Order;
+use Workbench\App\Models\PartnerApplication;
 use Workbench\App\Models\ShowcaseItem;
 use Workbench\App\Support\E2e;
 use Workbench\Database\Seeders\CatalogSeeder;
 use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
+use Workbench\Database\Seeders\PartnerApplicationSeeder;
 
 Route::brumeResource('compositions', CompositionController::class)->names('brume.compositions');
 Route::brumeResource('orders', OrderController::class)->names('brume.orders');
@@ -45,6 +51,8 @@ Route::brumeResource('promotions', PromotionController::class)->names('brume.pro
 Route::brumeResource('nav-menus', NavMenuController::class)->names('brume.nav-menus');
 Route::brumeResource('home-banners', HomeBannerController::class)->names('brume.home-banners');
 Route::brumeResource('product-category-tree', ProductCategoryTreeController::class)->names('brume.product-category-tree');
+// 合作申請: a step form (Form::steps()) with a conditional step and drafts.
+Route::brumeResource('partner-applications', PartnerApplicationController::class)->names('brume.partner-applications');
 
 // 自訂頁面: Page layouts with widgets. Fragment routes are ordinary routes inside the Brume group
 // (so they are behind brume.auth) and answer 404 unless the request carries X-Brume-Fragment: 1.
@@ -169,3 +177,38 @@ Route::get('_demo/rich-text/raw/{product}', fn (CatalogProduct $product) => resp
     // The seeded sample as the sanitiser cleans it: what an untouched save must store.
     'sanitisedSample' => app(HtmlSanitizer::class)->clean(CatalogSeeder::storefrontSample()),
 ]))->name('brume.demo.rich-text.raw');
+
+// Workbench only (e2e, not in the menu): 合作申請. `reset` puts the three seeded applications back and forgets every draft
+// of the form; `claim-tax-id` stores an application with the given 統一編號 straight away (another user winning the race
+// between a step check and the submit); `raw` returns the newest application with the given Email as stored and how
+// many drafts of the form the signed-in user has. 404 outside the e2e suite (E2e::only).
+$partnerForm = fn (): string => (string) Route::getRoutes()->getByName('brume.partner-applications.store')?->getAction(ResourceRouteRegistrar::ACTION_KEY);
+
+Route::post('_demo/partner-applications/reset', function () use ($partnerForm) {
+    E2e::only();
+    PartnerApplication::query()->delete();
+    DB::table('brume_form_drafts')->where('form', $partnerForm())->delete();
+    (new PartnerApplicationSeeder)->run();
+
+    return response()->json(['ok' => true]);
+})->name('brume.demo.partner-applications.reset');
+
+Route::post('_demo/partner-applications/claim-tax-id', function (Request $request) {
+    E2e::only();
+    PartnerApplication::query()->forceCreate([
+        'type' => 'company', 'name' => '搶先申請', 'email' => 'first@example.test',
+        'company_name' => '搶先一步有限公司', 'tax_id' => (string) $request->input('tax_id'),
+    ]);
+
+    return response()->json(['ok' => true]);
+})->name('brume.demo.partner-applications.claim-tax-id');
+
+Route::get('_demo/partner-applications/raw', function (Request $request) use ($partnerForm) {
+    E2e::only();
+    $record = PartnerApplication::query()->where('email', (string) $request->query('email'))->latest('id')->first();
+
+    return response()->json([
+        'record' => $record?->makeVisible('password')->toArray(),
+        'drafts' => DB::table('brume_form_drafts')->where('form', $partnerForm())->where('user_id', (string) Auth::guard((string) config('brume.auth.guard'))->id())->count(),
+    ]);
+})->name('brume.demo.partner-applications.raw');

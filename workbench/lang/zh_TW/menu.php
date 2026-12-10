@@ -18,4 +18,5 @@ return [
     'widgets' => 'Widgets 總覽',
     'category_board' => '分類管理',
     'order_summary' => '訂單摘要',
+    'partner_applications' => '合作申請',
 ];

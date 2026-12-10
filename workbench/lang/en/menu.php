@@ -18,4 +18,5 @@ return [
     'widgets' => 'Widgets overview',
     'category_board' => 'Category board',
     'order_summary' => 'Order summary',
+    'partner_applications' => 'Partner applications',
 ];

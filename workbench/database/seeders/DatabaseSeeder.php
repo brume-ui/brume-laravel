@@ -69,6 +69,7 @@ class DatabaseSeeder extends Seeder
         $this->call(CatalogSeeder::class);
         $this->call(OrderingSeeder::class);
         $this->call(PermissionSeeder::class);
+        $this->call(PartnerApplicationSeeder::class);
     }
 
     /**

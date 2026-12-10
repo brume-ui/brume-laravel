@@ -1375,6 +1375,11 @@ What's in it:
   dropdown (two filter links and a 檢查缺貨 action), a link to 商品分類, 匯入庫存 (a `DialogForm` whose CSV of
   `貨號,庫存` lines sets the stock, `StockImportController`) and 匯入紀錄 (a `DialogTable` of the imports). Each row has
   an exposed 調整庫存 button, a small form on its own resource (`ShowcaseStockController`).
+- **合作申請** (`/admin/partner-applications`, `PartnerApplicationController`): the step form demo (see
+  [Step forms and drafts](#step-forms-and-drafts)) over three seeded applications (`PartnerApplicationSeeder`, two 企業
+  and one 個人, every password `partner1234`). Four steps: 申請類型 (個人／企業, 名稱, Email), 公司資料 (企業 only;
+  公司名稱 and an 8-digit 統一編號 that must be unique), 聯絡人與附件 (a 聯絡人 repeater and one 附件 upload) and 帳號設定
+  (登入密碼 with a confirmation). Drafts are on.
 - **元件展示**: every public brume-react component (buttons, inputs, Field, Card, EmptyState,
   Skeleton, DataTable + Pagination, Dialog, confirm, toasts, PageHeader, the charts; breadcrumbs
   come from the shell) in the real shell, as one registered component
@@ -1427,9 +1432,11 @@ What's in it:
 - Not in the menu, used by the e2e suite: `/admin/_demo/toast` (flashes the same toast every
   time), `/admin/_demo/missing-component` (the guidance shown for an unregistered component) and
   `/admin/_demo/rich-text/{reset,legacy/{id},raw/{id}}` (restore the seeded 商品 rich text, write
-  HTML straight into a description as a legacy import would, read what is stored) and `POST /admin/_demo/list-tools/reset`
+  HTML straight into a description as a legacy import would, read what is stored), `POST /admin/_demo/list-tools/reset`
   (puts back the 41 `LT-001`…`LT-041` Grid 示範 items the list-tools e2e pages through, `ListToolsSeeder`, and forgets
-  the stock imports). The resources `stock-imports` and `showcase-stock` only serve the Grid 示範 dialogs.
+  the stock imports) and `/admin/_demo/partner-applications/{reset,claim-tax-id,raw}` (put the seeded 合作申請 back and
+  forget the form's drafts, store an application with a given 統一編號 as another user would, read an application and
+  the signed-in user's draft count; all three answer 404 outside the e2e suite). The resources `stock-imports` and `showcase-stock` only serve the Grid 示範 dialogs.
 
 The demo menu, routes and dashboard live in `workbench/` and are only active on the dev server,
 not under Pest (`tests/Feature/WorkbenchGridsTest.php` registers the two grids itself). Laravel
@@ -1466,7 +1473,9 @@ the read-only view, the save shortcut, axe and screenshots. It restores the seed
 every test. `list-tools.spec.ts` (the `list-tools` project, after `page`) covers the 列表工具 on Grid 示範, 商品分類
 and 訂單摘要 against the real stack; it resets its own `LT-` items before each test that writes. The `precompiled` project (last) runs against a second server on `E2E_PORT + 2`
 (`E2E_PRECOMPILED_PORT`; same database, committed `dist/` frontend) and checks in the browser that
-the lazy editor chunk and its CSS load and the editor is themed.
+the lazy editor chunk and its CSS load and the editor is themed. `step-form.spec.ts` (the `step-form` project, after
+`operation-log` and before `precompiled`) drives 合作申請: step checks, the 企業-only step, drafts with an upload,
+resume and discard, edit-mode jumps, a final 422 that jumps back to an earlier step and the whole flow by keyboard.
 
 CI and `composer e2e` install the published UI packages from `frontend/pnpm-lock.yaml` with a
 frozen lockfile before building the workbench. The frontend dist check and install smoke jobs use
@@ -1918,6 +1927,119 @@ tree nodes and tree search. (`markdown` and `map` are described under "Markdown 
   `true` / `false`.
 - **Server side.** Hidden branches are now ignored by the server, so a field that was always posted in Dcat (hidden by
   CSS only) is no longer saved while hidden.
+
+### Step forms and drafts
+
+A long resource form can be filled in one step at a time, with each step checked by the server before the next one
+opens, and the user can keep a private draft and come back to it later. The workbench's **合作申請**
+(`/admin/partner-applications`, `PartnerApplicationController`) is the demo: 申請類型, then 公司資料 for 企業 only, then
+聯絡人與附件 (a repeater and a file upload), then 帳號設定 (a password and its confirmation).
+
+```php
+use Brume\Form\Conditions;
+
+protected function form(Form $form): void
+{
+    $form->steps();                       // drafts are on; steps(drafts: false) turns them off
+
+    $form->section('申請類型', function (Form $form) {
+        $form->radio('type', '申請類型')->options(['person' => '個人', 'company' => '企業'])->default('person')->required();
+        $form->text('name', '名稱')->required();
+    });
+    $form->section('公司資料', function (Form $form) {
+        $form->text('company_name', '公司名稱')->required();
+        $form->text('tax_id', '統一編號')->required()->pattern('^[0-9]{8}$')->unique();
+    }, '只有企業申請需要填寫。', Conditions::eq(Conditions::root('type'), 'company'));
+    $form->section('帳號設定', function (Form $form) {
+        $form->password('password', '登入密碼')->required($form->record() === null)->rules(['min:8']);
+        // Never stored; the rules sit here so the error shows on the field the user fixes.
+        $form->password('password_confirmation', '確認密碼')->saveUsing(fn () => null)
+            ->rules(['required_with:password', 'same:password']);
+    });
+}
+```
+
+**Declaration.** After `steps()` every top-level node is a `section()`, and each section is one step, in order (its key
+is the section's `section-N`). Inside a step you can use everything a section holds: fieldsets, rows, columns, blocks,
+repeaters, uploads. These throw a `LogicException` that names the form:
+
+- `steps()` together with `tabs()`;
+- a top-level field or other node next to the sections;
+- `presentation('modal')`: a step form is always a page, so the list's 新增 and the row's 編輯 open the page;
+- `steps()` on a form that is not a resource's create/edit form (`Route::brumeResource`). Page forms, quick create and
+  action forms cannot have steps.
+
+**Conditional steps: `section(..., showWhen:)`.** The fourth argument of `section()` is a `Conditions`; it works on any
+form, not only step forms. While it does not hold, the section and every field in it are hidden: each root field in
+it gets `all(section condition, its own showWhen)`. Hidden fields work the way a hidden `showWhen` field always has:
+they are not validated, a posted value is ignored, and **the stored value is kept**. Editing a 企業 application and
+switching it to 個人 therefore leaves its 公司名稱 and 統一編號 as they were; creating a 個人 application stores them as
+`null`. In a step form a hidden section is not a step: the stepper leaves it out and 下一步 skips it.
+
+A step's condition may read any field. Prefer fields of earlier steps: a condition on a field of the same or a later
+step makes the stepper change while the user is still filling it in (allowed, but surprising). Steps are counted
+again after every change, so a step that appears later is simply visited when the user reaches it.
+
+**What the user sees.** A stepper on top (done, current, upcoming, errored; `aria-current="step"`; below 640 px it
+folds into 「第 2／4 步：公司資料」, which opens the list). Only the current step's fields show, and focus moves to the
+step heading on every change. On a new record the footer has 上一步, 存草稿 and 下一步; on the last step 下一步 becomes
+the usual submit button with its 儲存後 choice, and the stepper only goes back to steps already visited. On an edit page
+the submit button is on every step and the stepper goes to any step, because the record is already complete.
+Ctrl/⌘+Enter means 下一步 before the last step of a new record, and submit everywhere else.
+
+**Step check.** 下一步 sends every value of the form (so `same`, `required_with`, `required_if` and the like see the other steps)
+with the step key to the step endpoint. The server builds the form exactly as for the final save, runs the full
+validation, and keeps only the errors of the root fields declared in that step: `204` when there are none, otherwise
+`422` with those errors (same shape as a save). An unknown step, or one whose condition hides it, is a `422` on `step`
+(「找不到這個步驟。」). A captcha is checked only by the final submit. The final store/update still validates the whole
+form; if it fails on an earlier step (a `unique` rule another user won in the meantime), the page jumps to the first
+step with an error, marks every errored step and keeps the values.
+
+**Routes.** `Route::brumeResource()` adds these for every resource. On a form without `steps()` the step routes answer
+`422` on `step`, and the draft routes answer `404` unless the form has steps with drafts on. Permissions follow store and
+update, as the upload routes do, and each has `throttle:120,1`:
+
+| Key | Method and path | Permission of |
+| --- | --- | --- |
+| `step` | `POST {uri}/_brume/step` | `store` |
+| `record-step` | `POST {uri}/{record}/_brume/step` | `update` |
+| `draft-save` | `PUT {uri}/_brume/draft` | `store` |
+| `draft-discard` | `DELETE {uri}/_brume/draft` | `store` |
+| `record-draft-save` | `PUT {uri}/{record}/_brume/draft` | `update` |
+| `record-draft-discard` | `DELETE {uri}/{record}/_brume/draft` | `update` |
+
+Like the upload routes, the step and draft routes always answer JSON, also for 401 (signed out), 403 (no permission)
+and 404 (no such record, or a form without drafts); they never redirect to the login page or render an error page.
+
+**Drafts.** 存草稿 saves what is on screen; every 下一步 that passes the step check saves too (jumping with the stepper
+never does). Saving shows 「草稿已儲存」, a failure 「草稿儲存失敗，畫面上的資料仍保留」 and leaves the screen alone. After a
+save the dirty guard lets the user leave until the next edit. When the create or edit page opens and a draft exists, a
+banner says 「你在 12/10 14:30 存了一份草稿」 with 繼續填寫 (load it and go to the step it was saved on) and 捨棄草稿.
+On an edit page it also warns when the record was changed after the draft was saved: submitting the draft overwrites
+those changes. A successful submit deletes the draft.
+
+- **Private.** One draft per user, form and record (create mode is one more). Every read and write is scoped to the
+  signed-in user; nobody else's draft is ever returned or overwritten. Saving and discarding are not in the operation log.
+- **What is kept.** Only the fields the user may edit (`FormValidator::editableValues`). **Password fields are never
+  stored**, at any depth, nor is a captcha answer; the banner asks the user to type passwords again. Uploaded files stay
+  as temporary uploads: the draft keeps their tokens and extends their expiry to the draft's retention, and a token
+  whose upload is gone is dropped when the draft is loaded. A draft is not validated.
+- **Size.** At most `brume.form_drafts.max_bytes` (1 MB) of JSON; a larger one is refused with 「草稿太大（超過 1 MB），無法儲存。」.
+- **Retention.** `brume.form_drafts.retention_days` (30): a draft not saved again for that long is deleted by
+  `brume:uploads:clean` (already scheduled hourly by `uploads.schedule_cleanup`; there is no separate schedule key).
+- **Table and connections.** Drafts live in `brume_form_drafts` (migration
+  `2026_12_10_000001_create_brume_form_drafts_table`, run by `php artisan migrate`) on the form model's connection, the
+  same one `brume_uploads` uses. **If `brume.uploads.connections` lists other connections, migrate `brume_form_drafts`
+  on each of them too**: the clean command prunes drafts connection by connection, and a step form on a connection
+  without the table cannot save a draft.
+
+```php
+// config/brume.php
+'form_drafts' => [
+    'retention_days' => 30,
+    'max_bytes' => 1048576,
+],
+```
 
 ### Markdown and map fields
 
