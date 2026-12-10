@@ -11,12 +11,6 @@ use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
-function menuRoutes(Closure $routes): void
-{
-    Route::prefix('admin')->group($routes);
-    Route::getRoutes()->refreshNameLookups();
-}
-
 /** The listed keys besides the package's own brume.* pages. */
 function projectPageKeys(?MenuPages $pages = null): array
 {
