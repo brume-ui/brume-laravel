@@ -168,13 +168,7 @@ test('企業 goes through every step; a taken 統一編號 is stopped on 公司�
   expect(drafts).toBe(0);
 });
 
-// KNOWN UI BUG (@brume-ui 0.1.0-alpha.42, renderer use-steps.ts): after the server's step check answers 422, focus is
-// moved to the first errored field while the step controls are still disabled for the check (FormControls is a
-// disabled, inert fieldset while `checking`), so the browser ignores it and focus stays on 下一步. A client-rule failure
-// and a final-submit 422 do move focus (asserted above and below). test.fail keeps the suite green until the fix; once
-// the renderer focuses after `checking` ends this test fails, and the annotation must go.
 test('after the server\'s step 422 the errored field has focus', async ({ page }) => {
-  test.fail(true, 'brume-ui alpha.42: focusFirstError runs while the step fieldset is disabled/inert');
   await openCreate(page);
   await fillApplicant(page, '企業', '黃曉風', 'wind@example.test');
   await next(page);

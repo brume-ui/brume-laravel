@@ -62,7 +62,7 @@ class PartnerApplicationController extends Resource
         $form->section('帳號設定', function (Form $form) use ($creating) {
             $form->password('password', '登入密碼')->required($creating)->rules(['min:8']);
             // Checked against 登入密碼 and never stored. The rules sit here, not as `confirmed` on 登入密碼, so the error
-            // shows on the field the user fixes (a server error stays until its own field changes).
+            // shows on the field the user fixes.
             $form->password('password_confirmation', '確認密碼')->required($creating)->saveUsing(fn () => null)
                 ->rules(['required_with:password', 'same:password'])
                 ->messages(['required_with' => '請再輸入一次登入密碼。', 'same' => '兩次輸入的密碼不一致。']);
