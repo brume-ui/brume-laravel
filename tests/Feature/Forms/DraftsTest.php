@@ -1,6 +1,7 @@
 <?php
 
 use Brume\Form\Conditions;
+use Brume\Form\Drafts;
 use Brume\Form\Form;
 use Brume\Grid\Grid;
 use Brume\Http\Middleware\HandleBrumeRequests;
@@ -173,7 +174,16 @@ it('refuses a draft over the size limit', function () {
 
     config(['brume.form_drafts.max_bytes' => 30]);
     $this->putJson('/admin/drf/_brume/draft', ['step' => 'section-1', 'values' => ['kind' => 'person', 'name' => str_repeat('a', 20)]])
-        ->assertUnprocessable()->assertJsonValidationErrors(['_draft']);
+        ->assertUnprocessable()->assertJsonPath('errors._draft.0', '草稿太大（超過 30 B），無法儲存。');
+
+    config(['brume.form_drafts.max_bytes' => 1536]);
+    $this->putJson('/admin/drf/_brume/draft', ['step' => 'section-1', 'values' => ['kind' => 'person', 'name' => str_repeat('a', 2000)]])
+        ->assertUnprocessable()->assertJsonPath('errors._draft.0', '草稿太大（超過 1.5 KB），無法儲存。');
+});
+
+it('states the configured draft size limit in human units', function () {
+    expect(array_map(fn (int $bytes) => Drafts::humanSize($bytes), [1048576, 1536, 512000, 2621440, 1258291, 30, 1024, 1023]))
+        ->toBe(['1 MB', '1.5 KB', '500 KB', '2.5 MB', '1.2 MB', '30 B', '1 KB', '1023 B']);
 });
 
 it('refuses an unknown, hidden or missing step', function () {

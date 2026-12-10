@@ -63,5 +63,6 @@ return [
         'unknown' => '只能选择树中的项目',
     ],
     'step_not_found' => '找不到这个步骤。',
-    'draft_too_large' => '草稿太大（超过 1 MB），无法保存。',
+    'draft_too_large' => '草稿太大（超过 :size），无法保存。',
+    'drafts_table_missing' => '连接 :connection 没有 brume_form_drafts 数据表，跳过清理草稿；请在这个连接上运行 migrate。',
 ];

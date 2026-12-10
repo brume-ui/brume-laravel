@@ -2024,14 +2024,15 @@ those changes. A successful submit deletes the draft.
   stored**, at any depth, nor is a captcha answer; the banner asks the user to type passwords again. Uploaded files stay
   as temporary uploads: the draft keeps their tokens and extends their expiry to the draft's retention, and a token
   whose upload is gone is dropped when the draft is loaded. A draft is not validated.
-- **Size.** At most `brume.form_drafts.max_bytes` (1 MB) of JSON; a larger one is refused with 「草稿太大（超過 1 MB），無法儲存。」.
+- **Size.** At most `brume.form_drafts.max_bytes` (1 MB) of JSON; a larger one is refused with 「草稿太大（超過 1 MB），無法儲存。」 (the size shown follows `max_bytes`).
 - **Retention.** `brume.form_drafts.retention_days` (30): a draft not saved again for that long is deleted by
   `brume:uploads:clean` (already scheduled hourly by `uploads.schedule_cleanup`; there is no separate schedule key).
 - **Table and connections.** Drafts live in `brume_form_drafts` (migration
   `2026_12_10_000001_create_brume_form_drafts_table`, run by `php artisan migrate`) on the form model's connection, the
   same one `brume_uploads` uses. **If `brume.uploads.connections` lists other connections, migrate `brume_form_drafts`
   on each of them too**: the clean command prunes drafts connection by connection, and a step form on a connection
-  without the table cannot save a draft.
+  without the table cannot save a draft. On a connection without the table the clean command skips drafts and prints a
+  warning naming the connection (run `migrate` there); its temporary uploads are still cleaned.
 
 ```php
 // config/brume.php

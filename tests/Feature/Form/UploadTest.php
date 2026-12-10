@@ -342,6 +342,41 @@ it('uses an allowed secondary model connection for store save preview and cleanu
     DB::purge('upload_secondary');
 });
 
+it('cleans uploads on a connection without the drafts table and warns instead of failing', function () {
+    Storage::fake('local');
+    $this->actingAs(brumeUser(), 'brume');
+    config(['database.connections.upload_nodrafts' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+    $schema = Schema::connection('upload_nodrafts');
+    $schema->create('upload_records', function (Blueprint $table) {
+        $table->id();
+        $table->json('images')->nullable();
+    });
+    $default = config('database.default');
+    config(['database.default' => 'upload_nodrafts']);
+    (require __DIR__.'/../../../database/migrations/2026_10_29_000000_create_brume_uploads_table.php')->up();
+    (require __DIR__.'/../../../database/migrations/2026_10_31_000001_add_row_context_to_brume_uploads_table.php')->up();
+    config(['database.default' => $default]);
+    config(['brume.uploads.connections' => ['upload_nodrafts', $default]]);
+    $record = (new UploadRecord)->setConnection('upload_nodrafts');
+    $record->save();
+    $form = Form::make($record->newQuery())->id('nodrafts')->forRecord($record)->urls(fn () => ['edit' => '/nodrafts/1']);
+    $field = $form->multipleImage('images');
+    $expired = app(TempUploads::class)->store(UploadedFile::fake()->image('a.png'), $form, 'images', $field);
+    TempUpload::on('upload_nodrafts')->where('token', $expired['token'])->update(['expires_at' => now()->subSecond()]);
+    $main = uploadForm();
+    $later = app(TempUploads::class)->store(UploadedFile::fake()->image('b.png'), $main, 'name', $main->fields()['name']);
+    TempUpload::where('token', $later['token'])->update(['expires_at' => now()->subSecond()]);
+
+    $this->artisan('brume:uploads:clean')
+        ->expectsOutputToContain('upload_nodrafts')
+        ->assertExitCode(0);
+
+    $this->assertDatabaseCount('brume_uploads', 0, 'upload_nodrafts');
+    $this->assertDatabaseMissing('brume_uploads', ['token' => $later['token']]);
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+    DB::purge('upload_nodrafts');
+});
+
 it('validates upload value shape and max before the saving hook', function () {
     $user = brumeUser();
     $called = false;

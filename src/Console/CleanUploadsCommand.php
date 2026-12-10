@@ -7,6 +7,7 @@ use Brume\Uploads\TempUpload;
 use Brume\Uploads\TempUploads;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class CleanUploadsCommand extends Command
@@ -21,7 +22,11 @@ class CleanUploadsCommand extends Command
         $disks = [config('brume.uploads.temp_disk', 'local')];
         foreach ($connections as $connection) {
             // A pruned draft's uploads keep their extended expiry and leave with the rows below once it passes.
-            FormDraft::on($connection)->where('updated_at', '<', now()->subDays((int) config('brume.form_drafts.retention_days', 30)))->delete();
+            if (Schema::connection($connection)->hasTable('brume_form_drafts')) {
+                FormDraft::on($connection)->where('updated_at', '<', now()->subDays((int) config('brume.form_drafts.retention_days', 30)))->delete();
+            } else {
+                $this->warn(__('brume::form.drafts_table_missing', ['connection' => $connection]));
+            }
             $disks = array_merge($disks, TempUpload::on($connection)->distinct()->pluck('disk')->all());
             TempUpload::on($connection)->where('expires_at', '<=', now())->pluck('id')->each(function ($id) use ($connection) {
                 DB::connection($connection)->transaction(function () use ($connection, $id) {

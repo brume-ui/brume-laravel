@@ -109,7 +109,7 @@ return [
         'configure_version' => null,
     ],
 
-    // Writes that change data (sign-in, forms, actions, cells, reorder, export) are logged and listed at /auth/logs.
+    // Step form drafts (存草稿 and every 下一步 of a form with steps()), one per user, form and record.
     'form_drafts' => [
         // Days a step form draft is kept since its last save; pruned by brume:uploads:clean, on every uploads connection.
         'retention_days' => 30,
@@ -117,6 +117,7 @@ return [
         'max_bytes' => 1048576,
     ],
 
+    // Writes that change data (sign-in, forms, actions, cells, reorder, export) are logged and listed at /auth/logs.
     'operation_log' => [
         // false writes nothing; rows already written stay listed.
         'enabled' => true,

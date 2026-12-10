@@ -21,6 +21,18 @@ use Illuminate\Validation\ValidationException;
  */
 final class Drafts
 {
+    /** A byte count as the size copy shows it: B below 1 KB, KB below 1 MB, else MB; one decimal at most, no trailing `.0`. */
+    public static function humanSize(int $bytes): string
+    {
+        foreach ([['MB', 1048576], ['KB', 1024]] as [$unit, $size]) {
+            if ($bytes >= $size) {
+                return rtrim(rtrim(number_format($bytes / $size, 1, '.', ''), '0'), '.').' '.$unit;
+            }
+        }
+
+        return $bytes.' B';
+    }
+
     /**
      * Cleans $values (editable fields only, no password field at any depth, no captcha answer, only the user's own live
      * upload tokens), checks the size, upserts the draft and extends the uploads it references, in one transaction.
@@ -45,8 +57,9 @@ final class Drafts
             $uploads = [];
             $clean = self::keepUploads($clean, $names, $rows, '', $uploads);
             $json = json_encode($clean === [] ? new \stdClass : $clean, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            if (strlen($json) > (int) config('brume.form_drafts.max_bytes', 1048576)) {
-                throw ValidationException::withMessages(['_draft' => __('brume::form.draft_too_large')]);
+            $max = (int) config('brume.form_drafts.max_bytes', 1048576);
+            if (strlen($json) > $max) {
+                throw ValidationException::withMessages(['_draft' => __('brume::form.draft_too_large', ['size' => self::humanSize($max)])]);
             }
             $now = now();
             // Two tabs saving at once: the unique key makes the last write win, never a duplicate-key error.
