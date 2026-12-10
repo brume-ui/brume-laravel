@@ -44,11 +44,15 @@ final class ResourceRouteRegistrar
             'update' => ['put', "$uri/{_brume_record}", 'update'],
             'upload' => ['post', "$uri/_brume/upload", 'store'],
             'record-upload' => ['post', "$uri/{_brume_record}/_brume/upload", 'update'],
+            'step' => ['post', "$uri/_brume/step", 'store'],
+            'record-step' => ['post', "$uri/{_brume_record}/_brume/step", 'update'],
         ] as $key => [$method, $path, $action]) {
             $route = $this->router->{$method}($path, [$controller, $action]);
-            $route->setAction([...$route->getAction(), 'brume_resource_upload' => str_ends_with($key, 'upload'), Permissions::FORM => $key]);
+            $route->setAction([...$route->getAction(), 'brume_resource_upload' => str_ends_with($key, 'upload'), 'brume_resource_step' => str_ends_with($key, 'step'), Permissions::FORM => $key]);
             if (str_ends_with($key, 'upload')) {
                 $route->middleware('throttle:60,1');
+            } elseif (str_ends_with($key, 'step')) {
+                $route->middleware('throttle:120,1');
             }
             $this->forms[$key] = $route;
         }

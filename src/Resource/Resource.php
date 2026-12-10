@@ -5,6 +5,8 @@ namespace Brume\Resource;
 use Brume\Facades\Brume;
 use Brume\Form\Form;
 use Brume\Form\FormSaver;
+use Brume\Form\JsonValues;
+use Brume\Form\StepValidator;
 use Brume\Grid\Actions\AddChildAction;
 use Brume\Grid\Grid;
 use Brume\Grid\RowLookup;
@@ -162,10 +164,29 @@ abstract class Resource extends Controller
                 return app(UploadController::class)->store($form, $request);
             }
 
+            if ($request->route()->getAction('brume_resource_step')) {
+                $form->initialize();
+                StepValidator::validate($form, $this->stepValues($request), (string) $request->input('step'), $record);
+
+                return response()->noContent();
+            }
+
             return response()->json(app(FormSaver::class)->save($form, $record, $request));
         } catch (ValidationException $e) {
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function stepValues(Request $request): array
+    {
+        $values = JsonValues::requestValue($request, 'values', []);
+        $values = $values instanceof \stdClass ? get_object_vars($values) : $values;
+        if (! is_array($values)) {
+            throw ValidationException::withMessages(['values' => 'Values must be an object.']);
+        }
+
+        return $values;
     }
 
     protected function buildForm(Request $request, ?Model $record = null): Form
@@ -178,6 +199,9 @@ abstract class Resource extends Controller
             ->urls(fn (Model $saved) => $this->saveUrls($request, $saved));
         $form->markResourceForm();
         $this->form($form);
+        if ($form->hasSteps()) {
+            $form->stepUrl($this->url($request, $record === null ? 'step' : 'record-step', $record?->getKey()));
+        }
         // 繼續編輯 needs update and 再新增 create, like the edit and create pages they open.
         $permissions = app(Permissions::class);
         $form->withoutAfter(array_keys(array_filter([
@@ -221,7 +245,7 @@ abstract class Resource extends Controller
     protected function forbidden(Request $request)
     {
         $page = ErrorPage::forbidden();
-        $response = $request->hasHeader('X-Brume-Form') || $request->expectsJson() || $request->route()?->getAction('brume_resource_upload') === true
+        $response = $request->hasHeader('X-Brume-Form') || $request->expectsJson() || ($request->route()?->getAction('brume_resource_upload') === true || $request->route()?->getAction('brume_resource_step') === true)
             ? ErrorResponse::make($page->title(), $page->status())
             : Brume::render($page)->toResponse($request)->setStatusCode($page->status());
         $response->setVary('X-Brume-Form', false);

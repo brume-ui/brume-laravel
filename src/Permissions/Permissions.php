@@ -56,6 +56,8 @@ final class Permissions
         'edit' => 'update',
         'update' => 'update',
         'record-upload' => 'update',
+        'step' => 'create',
+        'record-step' => 'update',
     ];
 
     /** @var WeakMap<Request, array<string, list<string>>> */

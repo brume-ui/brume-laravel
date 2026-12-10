@@ -70,6 +70,15 @@ class Form implements Renderable, Responsable
         return $this;
     }
 
+    protected ?string $stepUrl = null;
+
+    public function stepUrl(string $url): static
+    {
+        $this->stepUrl = Href::checked($url, 'Form::stepUrl');
+
+        return $this;
+    }
+
     public function listUrl(string $url): static
     {
         $this->listUrl = Href::checked($url, 'Form::listUrl');
@@ -1204,6 +1213,9 @@ class Form implements Renderable, Responsable
         }
         if ($this->listUrl !== null) {
             $page['listUrl'] = $this->listUrl;
+        }
+        if ($this->steps && $this->stepUrl !== null) {
+            $page['stepUrl'] = $this->stepUrl;
         }
 
         return $page;
