@@ -79,6 +79,26 @@ class Form implements Renderable, Responsable
         return $this;
     }
 
+    protected ?string $draftUrl = null;
+
+    /** @var array<string, mixed>|null */
+    protected ?array $draft = null;
+
+    public function draftUrl(string $url): static
+    {
+        $this->draftUrl = Href::checked($url, 'Form::draftUrl');
+
+        return $this;
+    }
+
+    /** @param  array<string, mixed>|null  $draft  the FormDraft wire shape (Drafts::forPage()), or null for none */
+    public function draft(?array $draft): static
+    {
+        $this->draft = $draft;
+
+        return $this;
+    }
+
     public function listUrl(string $url): static
     {
         $this->listUrl = Href::checked($url, 'Form::listUrl');
@@ -1217,6 +1237,10 @@ class Form implements Renderable, Responsable
         if ($this->steps && $this->stepUrl !== null) {
             $page['stepUrl'] = $this->stepUrl;
         }
+        if ($this->draftsEnabled() && $this->draftUrl !== null) {
+            $page['draftUrl'] = $this->draftUrl;
+            $page['draft'] = $this->draft;
+        }
 
         return $page;
     }
@@ -1247,6 +1271,16 @@ class Form implements Renderable, Responsable
         }
 
         return false;
+    }
+
+    /**
+     * @internal The paths of the form's embeds() objects.
+     *
+     * @return list<string>
+     */
+    public function embedsPaths(): array
+    {
+        return array_keys($this->embeds);
     }
 
     protected function hasEmbeds(): bool

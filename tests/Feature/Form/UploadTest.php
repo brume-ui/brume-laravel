@@ -319,6 +319,7 @@ it('uses an allowed secondary model connection for store save preview and cleanu
     config(['database.default' => 'upload_secondary']);
     (require __DIR__.'/../../../database/migrations/2026_10_29_000000_create_brume_uploads_table.php')->up();
     (require __DIR__.'/../../../database/migrations/2026_10_31_000001_add_row_context_to_brume_uploads_table.php')->up();
+    (require __DIR__.'/../../../database/migrations/2026_12_10_000001_create_brume_form_drafts_table.php')->up();
     config(['database.default' => $default]);
     $record = (new UploadRecord)->setConnection('upload_secondary');
     $record->save();

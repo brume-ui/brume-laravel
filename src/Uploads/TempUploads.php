@@ -92,10 +92,16 @@ class TempUploads
             throw $e;
         }
 
-        $response = ['token' => $token, 'name' => $row->original_name, 'size' => $row->size, 'mime' => $mime,
+        return self::response($row);
+    }
+
+    /** The UploadTempResponse of a stored row. */
+    public static function response(TempUpload $row): array
+    {
+        $response = ['token' => $row->token, 'name' => $row->original_name, 'size' => $row->size, 'mime' => $row->mime,
             'expiresAt' => $row->expires_at->toIso8601String()];
-        if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
-            $response['previewUrl'] = Href::checked(route('brume.uploads.preview', $token), 'upload preview');
+        if (in_array($row->mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+            $response['previewUrl'] = Href::checked(route('brume.uploads.preview', $row->token), 'upload preview');
         }
 
         return $response;

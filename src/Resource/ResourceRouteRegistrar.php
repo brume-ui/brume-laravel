@@ -46,12 +46,17 @@ final class ResourceRouteRegistrar
             'record-upload' => ['post', "$uri/{_brume_record}/_brume/upload", 'update'],
             'step' => ['post', "$uri/_brume/step", 'store'],
             'record-step' => ['post', "$uri/{_brume_record}/_brume/step", 'update'],
+            'draft-save' => ['put', "$uri/_brume/draft", 'store'],
+            'draft-discard' => ['delete', "$uri/_brume/draft", 'store'],
+            'record-draft-save' => ['put', "$uri/{_brume_record}/_brume/draft", 'update'],
+            'record-draft-discard' => ['delete', "$uri/{_brume_record}/_brume/draft", 'update'],
         ] as $key => [$method, $path, $action]) {
             $route = $this->router->{$method}($path, [$controller, $action]);
-            $route->setAction([...$route->getAction(), 'brume_resource_upload' => str_ends_with($key, 'upload'), 'brume_resource_step' => str_ends_with($key, 'step'), Permissions::FORM => $key]);
+            $draft = str_contains($key, 'draft-');
+            $route->setAction([...$route->getAction(), 'brume_resource_upload' => str_ends_with($key, 'upload'), 'brume_resource_step' => str_ends_with($key, 'step'), 'brume_resource_draft' => $draft, Permissions::FORM => $key]);
             if (str_ends_with($key, 'upload')) {
                 $route->middleware('throttle:60,1');
-            } elseif (str_ends_with($key, 'step')) {
+            } elseif (str_ends_with($key, 'step') || $draft) {
                 $route->middleware('throttle:120,1');
             }
             $this->forms[$key] = $route;
@@ -133,6 +138,16 @@ final class ResourceRouteRegistrar
         $result = $this->page()->{$method}(...$arguments);
 
         return $result === $this->page() ? $this : $result;
+    }
+
+    /** Whether the request is on a resource form endpoint that only answers JSON: an upload, step or draft route. */
+    public static function isJsonEndpoint(Request $request): bool
+    {
+        $route = $request->route();
+
+        return $route instanceof Route && ($route->getAction('brume_resource_upload') === true
+            || $route->getAction('brume_resource_step') === true
+            || $route->getAction('brume_resource_draft') === true);
     }
 
     public static function takeArgument(Route $route, Request $request): void

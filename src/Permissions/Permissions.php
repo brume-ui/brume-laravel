@@ -58,6 +58,10 @@ final class Permissions
         'record-upload' => 'update',
         'step' => 'create',
         'record-step' => 'update',
+        'draft-save' => 'create',
+        'draft-discard' => 'create',
+        'record-draft-save' => 'update',
+        'record-draft-discard' => 'update',
     ];
 
     /** @var WeakMap<Request, array<string, list<string>>> */

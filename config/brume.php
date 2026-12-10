@@ -110,6 +110,13 @@ return [
     ],
 
     // Writes that change data (sign-in, forms, actions, cells, reorder, export) are logged and listed at /auth/logs.
+    'form_drafts' => [
+        // Days a step form draft is kept since its last save; pruned by brume:uploads:clean, on every uploads connection.
+        'retention_days' => 30,
+        // Largest draft accepted, in bytes of its JSON-encoded values.
+        'max_bytes' => 1048576,
+    ],
+
     'operation_log' => [
         // false writes nothing; rows already written stay listed.
         'enabled' => true,

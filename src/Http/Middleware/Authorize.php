@@ -68,8 +68,7 @@ class Authorize
             || $request->hasHeader(Metric::HEADER)
             || $request->hasHeader(Fragment::HEADER)
             || GridRouteRegistrar::isEndpointRequest($request)
-            || $request->route()?->getAction('brume_resource_upload') === true
-            || $request->route()?->getAction('brume_resource_step') === true
+            || ResourceRouteRegistrar::isJsonEndpoint($request)
             || ($request->expectsJson() && ! $request->hasHeader('X-Inertia'));
     }
 }

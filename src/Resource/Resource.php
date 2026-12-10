@@ -3,6 +3,7 @@
 namespace Brume\Resource;
 
 use Brume\Facades\Brume;
+use Brume\Form\Drafts;
 use Brume\Form\Form;
 use Brume\Form\FormSaver;
 use Brume\Form\JsonValues;
@@ -67,7 +68,7 @@ abstract class Resource extends Controller
         $form = $this->buildForm($request);
         $this->prefillParent($form, $request);
 
-        return $form->toResponse($request);
+        return $this->withDraft($form, null)->toResponse($request);
     }
 
     /**
@@ -101,8 +102,19 @@ abstract class Resource extends Controller
         return match (true) {
             ($record = $this->record($request)) === null => $this->notFound($request),
             ! $this->mayEdit($request, $record) => $this->forbidden($request),
-            default => $this->buildForm($request, $record)->toResponse($request),
+            default => $this->withDraft($this->buildForm($request, $record), $record)->toResponse($request),
         };
+    }
+
+    /** The signed-in user's draft of a step form, for its create or edit page. */
+    private function withDraft(Form $form, ?Model $record): Form
+    {
+        if ($form->draftsEnabled()) {
+            $form->initialize();
+            $form->draft(Drafts::forPage($form, $record));
+        }
+
+        return $form;
     }
 
     final public function options(Request $request)
@@ -171,7 +183,27 @@ abstract class Resource extends Controller
                 return response()->noContent();
             }
 
-            return response()->json(app(FormSaver::class)->save($form, $record, $request));
+            if ($request->route()->getAction('brume_resource_draft')) {
+                if (! $form->draftsEnabled()) {
+                    return $this->notFound($request);
+                }
+                $form->initialize();
+                if ($request->isMethod('DELETE')) {
+                    Drafts::discard($form, $record);
+
+                    return response()->noContent();
+                }
+
+                return response()->json(['savedAt' => Drafts::savedAt(Drafts::save($form, $record, $this->stepValues($request), (string) $request->input('step')))]);
+            }
+
+            $result = app(FormSaver::class)->save($form, $record, $request);
+            if ($form->draftsEnabled() && ! isset($result['cancelled'])) {
+                // The record is saved; a draft that cannot be deleted is reported, not turned into a failed save.
+                rescue(fn () => Drafts::discard($form, $record));
+            }
+
+            return response()->json($result);
         } catch (ValidationException $e) {
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         }
@@ -201,6 +233,9 @@ abstract class Resource extends Controller
         $this->form($form);
         if ($form->hasSteps()) {
             $form->stepUrl($this->url($request, $record === null ? 'step' : 'record-step', $record?->getKey()));
+        }
+        if ($form->draftsEnabled()) {
+            $form->draftUrl($this->url($request, $record === null ? 'draft-save' : 'record-draft-save', $record?->getKey()));
         }
         // 繼續編輯 needs update and 再新增 create, like the edit and create pages they open.
         $permissions = app(Permissions::class);
@@ -245,7 +280,7 @@ abstract class Resource extends Controller
     protected function forbidden(Request $request)
     {
         $page = ErrorPage::forbidden();
-        $response = $request->hasHeader('X-Brume-Form') || $request->expectsJson() || ($request->route()?->getAction('brume_resource_upload') === true || $request->route()?->getAction('brume_resource_step') === true)
+        $response = $request->hasHeader('X-Brume-Form') || $request->expectsJson() || ResourceRouteRegistrar::isJsonEndpoint($request)
             ? ErrorResponse::make($page->title(), $page->status())
             : Brume::render($page)->toResponse($request)->setStatusCode($page->status());
         $response->setVary('X-Brume-Form', false);
@@ -255,7 +290,7 @@ abstract class Resource extends Controller
 
     protected function notFound(Request $request)
     {
-        if ($request->hasHeader('X-Brume-Form') || $request->expectsJson()) {
+        if ($request->hasHeader('X-Brume-Form') || $request->expectsJson() || ResourceRouteRegistrar::isJsonEndpoint($request)) {
             $response = ErrorResponse::make(__('brume::error.not_found.message'), 404);
         } else {
             $response = Brume::render(ErrorPage::notFound())->toResponse($request)->setStatusCode(404);
