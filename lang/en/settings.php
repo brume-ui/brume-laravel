@@ -11,6 +11,7 @@ return [
         'menu_position' => 'Menu position',
     ],
     'menu_positions' => [
+        'config' => 'Use config default (:position)',
         'side' => 'Side',
         'top' => 'Top',
     ],

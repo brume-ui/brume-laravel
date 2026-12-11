@@ -5,8 +5,10 @@ use Brume\Form\Form;
 use Brume\Models\MenuItem;
 use Brume\Models\OperationLog;
 use Brume\Models\Setting;
+use Brume\Settings\Branding;
 use Brume\Settings\SettingsForm;
 use Brume\Settings\SettingsStore;
+use Brume\Support\Color;
 use Brume\Tests\Support\JsonSchema;
 use Brume\Uploads\TempUpload;
 use Illuminate\Http\Request;
@@ -65,7 +67,7 @@ it('renders the built-in section as a page form without tabs, with stored values
         ->and(array_column($page['form']['nodes'], 'title'))->toBe(['後台'])
         ->and(array_keys(settingsFields($page['form']['nodes'])))->toBe(['brume.name', 'brume.logo', 'brume.accent', 'brume.menu_position'])
         ->and(array_column(settingsFields($page['form']['nodes']), 'label'))->toBe(['後台名稱', 'Logo', '主色', '選單位置'])
-        ->and(settingsFields($page['form']['nodes'])['brume.menu_position']['options'])->toBe([['value' => 'side', 'label' => '側邊'], ['value' => 'top', 'label' => '上方']])
+        ->and(settingsFields($page['form']['nodes'])['brume.menu_position']['options'])->toBe([['value' => '', 'label' => '依設定檔（側邊）'], ['value' => 'side', 'label' => '側邊'], ['value' => 'top', 'label' => '上方']])
         ->and($page['values'])->toEqual(['brume' => ['name' => 'Acme', 'logo' => null, 'accent' => '#123456', 'menu_position' => 'top']]);
 });
 
@@ -79,7 +81,51 @@ it('adds developer sections as tabs after 後台, with their stored values and d
     expect($page['form']['sections'])->toBe('tabs')
         ->and(array_column($page['form']['nodes'], 'title'))->toBe(['後台', '商店'])
         ->and(array_keys(settingsFields($page['form']['nodes'])))->toBe(['brume.name', 'brume.logo', 'brume.accent', 'brume.menu_position', 'shop.phone', 'shop.open'])
-        ->and($page['values']['shop'])->toEqual(['phone' => '02-1234', 'open' => false]);
+        ->and($page['values']['shop'])->toEqual(['phone' => '02-1234', 'open' => true]);
+});
+
+it('shows the config values in effect as placeholders and selects 依設定檔 when nothing is stored', function (string $locale, string $follow) {
+    config(['brume.name' => 'FromConfig', 'brume.layout.accent' => '#123456', 'brume.layout.menu_position' => 'top']);
+    $this->actingAs(brumeUser(), 'brume');
+    $this->withCredentials()->withUnencryptedCookie('brume_locale', $locale);
+
+    $page = settingsPage();
+    $fields = settingsFields($page['form']['nodes']);
+
+    expect($fields['brume.name']['placeholder'])->toBe('FromConfig')
+        ->and($fields['brume.accent']['placeholder'])->toBe('#123456')
+        ->and($fields['brume.menu_position']['options'][0])->toBe(['value' => '', 'label' => $follow])
+        // Nothing stored: no real value is prefilled (a first save would freeze it); null selects the '' choice.
+        ->and($page['values']['brume'])->toEqual(['name' => null, 'logo' => null, 'accent' => null, 'menu_position' => null]);
+})->with([
+    ['zh_TW', '依設定檔（上方）'],
+    ['zh_CN', '依配置文件（上方）'],
+    ['en', 'Use config default (Top)'],
+]);
+
+it('shows the default accent as the placeholder when the config accent is not a hex colour', function () {
+    config(['brume.layout.accent' => 'teal']);
+    $this->actingAs(brumeUser(), 'brume');
+
+    expect(settingsFields(settingsPage()['form']['nodes'])['brume.accent']['placeholder'])->toBe(Color::DEFAULT_ACCENT);
+});
+
+it('stores null for the 依設定檔 choice and a cleared name, so Branding follows the config again', function () {
+    config(['brume.name' => 'FromConfig', 'brume.layout.menu_position' => 'side']);
+    app(SettingsStore::class)->put(['brume.name' => 'Old', 'brume.menu_position' => 'top']);
+    $this->actingAs(brumeUser(), 'brume');
+
+    saveSettings(['brume' => ['name' => '', 'menu_position' => '']])->assertOk();
+
+    expect(nextSettings())->toMatchArray(['brume.name' => null, 'brume.menu_position' => null])
+        ->and(OperationLog::query()->sole()->changes)->toEqual([
+            'brume.name' => ['old' => 'Old', 'new' => null],
+            'brume.menu_position' => ['old' => 'top', 'new' => null],
+        ]);
+    $branding = new Branding;
+    expect($branding->name())->toBe('FromConfig')
+        ->and($branding->menuPosition())->toBe('side')
+        ->and(settingsPage()['values']['brume']['menu_position'])->toBeNull();
 });
 
 it('emits a page envelope the v0 schema accepts, for an editor and a view-only user', function () {

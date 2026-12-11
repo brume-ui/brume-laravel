@@ -18,7 +18,8 @@ return [
         'model' => User::class,
         'table' => 'brume_users',
         'role_model' => Role::class,
-        // The column admins sign in with; 'email' asks for an email address on the login page.
+        // The column admins sign in with; 'email' asks for an email address on the login page. A column other than
+        // 'username' needs your own accounts table: brume_users has no email column.
         'username' => 'username',
     ],
 

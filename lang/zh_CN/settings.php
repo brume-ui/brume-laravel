@@ -11,6 +11,7 @@ return [
         'menu_position' => '菜单位置',
     ],
     'menu_positions' => [
+        'config' => '依配置文件（:position）',
         'side' => '侧边',
         'top' => '上方',
     ],

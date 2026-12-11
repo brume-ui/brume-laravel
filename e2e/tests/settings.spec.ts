@@ -77,6 +77,26 @@ test('the name and accent change the sidebar, the accent variable and the login 
   await expect(page.getByRole('heading', { name: NAME, level: 1 })).toBeVisible();
 });
 
+test('nothing stored shows the config values; 依設定檔 returns the menu to the config after 上方', async ({ page }) => {
+  await openSettings(page);
+  await expect(textbox(page, '後台名稱')).toHaveValue('');
+  await expect(textbox(page, '後台名稱')).toHaveAttribute('placeholder', 'Brume');
+  await expect(textbox(page, '主色')).toHaveAttribute('placeholder', '#0e7490');
+  const follow = page.getByRole('radio', { name: '依設定檔（側邊）', exact: true });
+  await expect(follow).toBeChecked();
+
+  await page.getByRole('radio', { name: '上方', exact: true }).check();
+  await save(page);
+  await page.reload();
+  await expect(sidebar(page)).toHaveCount(0);
+
+  await follow.check();
+  await save(page);
+  await page.reload();
+  await expect(sidebar(page)).toBeVisible();
+  await expect(follow).toBeChecked();
+});
+
 test('an uploaded png logo shows in the sidebar and on the login page', async ({ page }) => {
   await openSettings(page);
   await expect(sidebar(page).getByRole('img')).toHaveCount(0);

@@ -71,7 +71,8 @@ class WorkbenchServiceProvider extends ServiceProvider
     {
         $form->section('商店', function (Form $form) {
             $form->text('shop.phone', '客服電話')->rules('nullable|max:20');
-            $form->switch('shop.open', '接受訂單');
+            // Agrees with how it is read, Brume::setting('shop.open', true): open until an admin closes it.
+            $form->switch('shop.open', '接受訂單')->default(true);
         });
     }
 

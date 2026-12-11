@@ -1327,16 +1327,21 @@ table on the default connection, one row per key.
 | `brume.name` | 後台名稱 | `brume.name` | up to 60 characters; empty uses the config |
 | `brume.logo` | Logo | (none) | png, jpeg or webp, up to 1 MB |
 | `brume.accent` | 主色 | `brume.layout.accent` | `#rgb` or `#rrggbb`, dark enough for white text |
-| `brume.menu_position` | 選單位置 | `brume.layout.menu_position` | `side` (側邊) or `top` (上方) |
+| `brume.menu_position` | 選單位置 | `brume.layout.menu_position` | `side` (側邊), `top` (上方), or 依設定檔 (clears the value) |
 
 The sidebar, the top menu and the login page read the stored value and fall back to the config. A stored value
 Brume cannot use (an accent that is not a hex colour, an unknown menu position, a logo whose file is gone)
 is ignored: the page renders with the config value and one warning per request goes to the log.
 
+With nothing stored, the page shows the config values in effect without filling them in: 後台名稱 and 主色 show
+them as placeholders, and 選單位置 selects 依設定檔（側邊） (the config's position in brackets). Clearing a field, or
+choosing 依設定檔, clears the stored value, so the admin follows the config again.
+
 The logo is stored on `brume.uploads.disk` under `brume/settings`, so that disk must be publicly reachable
 (`php artisan storage:link` for the default `public` disk). Replacing or clearing it deletes the old file. SVG is
 not accepted, because an SVG can carry script. The logo shows at the top of the sidebar (or left of the top
-menu) and above the login form.
+menu) and above the login form. While a logo is stored, every admin page and the login page check that its file
+still exists: a stat on a local disk, but one remote request per page on an S3-like disk.
 
 ### Permissions
 
@@ -1356,8 +1361,8 @@ $all = Brume::settings();                            // ['brume.name' => '…', 
 ```
 
 `Brume::setting()` returns the default when the key is not stored or its value is `null` or `''`. Reading
-never throws: before `php artisan migrate` has created the table, or when the cache store fails, you get the
-default.
+never throws: before `php artisan migrate` has created the table, or when the database read fails, you get the
+default. When only the cache store fails, the values are read from the database.
 
 ### Your own settings: `Brume::settingsForm()`
 
@@ -1372,10 +1377,14 @@ public function boot(): void
 {
     Brume::settingsForm(fn (Form $form) => $form->section('商店', function (Form $form) {
         $form->text('shop.phone', '客服電話')->rules('nullable|max:20');
-        $form->switch('shop.open', '接受訂單');
+        $form->switch('shop.open', '接受訂單')->default(true);
     }));
 }
 ```
+
+For a key that was never stored, the page shows the field's `default()`, while `Brume::setting()` returns the default
+you pass it. **Keep the two in agreement**: above, the shop is open (`Brume::setting('shop.open', true)`), so the
+switch defaults to on. With no `default(true)` the page would show 接受訂單 off while orders are still accepted.
 
 - Any form field works, with its rules, defaults and uploads. A key with dots is stored whole (`shop.phone`);
   an array value (a multiple select, for example) is stored as one JSON value under its key.
@@ -1408,6 +1417,11 @@ database or the cache. Keep API keys, passwords and tokens in `.env` and config,
 Run `php artisan migrate`. It creates `brume_settings` and, when `brume_menu` already has rows, appends 設定
 under 系統管理 (once), the same way 操作紀錄 was added. Until a role is given `brume.settings.view`, only super
 admins see it. With nothing stored, the admin looks exactly as before: every value comes from the config.
+
+**If `brume.auth.model` is your own class**, even one over the default `brume_users` table, add the
+`Brume\Contracts\BrumeUser` contract and the `BrumeAccount` trait to it **before** you upgrade (see step 2 of
+[Using your own accounts table](#using-your-own-accounts-table)). Brume now checks the model at boot, so without
+them every artisan command fails, including the `package:discover` that `composer install` and `composer update` run.
 
 ## Using your own accounts table
 
@@ -1464,9 +1478,15 @@ example one `users` table shared by staff and customers, can sign admins in from
    falling back to the login) and the avatar from `avatar` when the row has that column (`brumeAvatarUrl()`).
    Override any of these when your columns differ.
 
+   Keep `is_super` and `disabled_at` out of the model's `$fillable` (or list them in `$guarded`). On a shared
+   table, a storefront form that mass-assigns the request (an "edit profile" page, say) could otherwise set them.
+   `canAccessBrume()` still keeps a customer out, so this is defence in depth.
+
 3. **`brume.auth.username`.** Defaults to `username`. Set to `email`, the login page asks for an Email (an
    `email` input, validated as an email address). The login form still posts the field as `username`; Brume maps
-   it to the configured column. The login throttle and the operation log use the same value.
+   it to the configured column. The login throttle and the operation log use the same value. Any column other
+   than `username` works only on your own table: `brume_users` has no `email` column, so `'username' => 'email'`
+   with the default table fails with a SQL error on login and in `brume:user`.
 
 4. **Migrate.** Create your accounts table **before** Brume's migrations run (`brume_role_user.user_id` has a
    foreign key to it), then run `php artisan migrate`. When `brume.auth.table` is not `brume_users`, Brume:

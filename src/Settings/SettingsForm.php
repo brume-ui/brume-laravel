@@ -51,18 +51,31 @@ class SettingsForm
         return $form->forRecord($this->record($form));
     }
 
+    /**
+     * Never stored keys show what is in effect without prefilling it (a first save would freeze the config into the DB):
+     * name and accent as placeholders, the menu as a 依設定檔 choice whose '' value (null once saved) follows the config.
+     */
     protected function builtIn(Form $form): void
     {
-        $form->text('brume.name', __('brume::settings.fields.name'))->rules('nullable|string|max:60');
+        $form->text('brume.name', __('brume::settings.fields.name'))
+            ->rules('nullable|string|max:60')
+            ->placeholder((string) config('brume.name'));
         // On brume.uploads.disk, where Branding::logoUrl() reads it. No SVG: it can carry script.
         $form->image('brume.logo', __('brume::settings.fields.logo'))
             ->accept(['image/png', 'image/jpeg', 'image/webp'])
             ->maxSize(1024)
             ->directory('brume/settings');
-        $form->color('brume.accent', __('brume::settings.fields.accent'))->rules([$this->contrastRule()]);
-        $form->radio('brume.menu_position', __('brume::settings.fields.menu_position'))->options([
+        $form->color('brume.accent', __('brume::settings.fields.accent'))
+            ->rules([$this->contrastRule()])
+            ->placeholder(Branding::configAccent());
+        $positions = [
             'side' => __('brume::settings.menu_positions.side'),
             'top' => __('brume::settings.menu_positions.top'),
+        ];
+        $config = (string) config('brume.layout.menu_position');
+        $form->radio('brume.menu_position', __('brume::settings.fields.menu_position'))->options([
+            '' => __('brume::settings.menu_positions.config', ['position' => $positions[$config] ?? $config]),
+            ...$positions,
         ]);
     }
 
@@ -80,6 +93,10 @@ class SettingsForm
     protected function record(Form $form): SettingsRecord
     {
         $stored = $this->store->all();
+        // Branding ignores a logo that is not a path (or an upload value); the form shows it as empty, so it can be cleared.
+        if (isset($stored['brume.logo']) && ! is_string($stored['brume.logo']) && ! is_array($stored['brume.logo'])) {
+            $stored['brume.logo'] = null;
+        }
         $defaults = [];
         foreach ($form->fields() as $path => $field) {
             if (! array_key_exists($path, $stored)) {

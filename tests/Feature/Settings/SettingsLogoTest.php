@@ -183,3 +183,17 @@ it('archives developer upload fields too, single and multiple', function () {
     expect($values['banner']['path'])->toBe($stored['shop.banner'])
         ->and(array_column($values['files'], 'path'))->toBe($stored['shop.files']);
 });
+
+it('opens the page and clears a stored logo that is neither a path nor an upload value', function (mixed $bad) {
+    Setting::query()->upsert([['key' => 'brume.logo', 'value' => json_encode($bad), 'updated_at' => now()]], ['key']);
+    expect(storedLogo())->toBe($bad);
+
+    expect($this->getJson('/admin/auth/settings', ['X-Brume-Form' => '1'])->assertOk()->json('page.values.brume.logo'))->toBeNull();
+
+    settingsSave(['brume' => ['logo' => null]])->assertOk();
+    expect(storedLogo())->toBeNull();
+})->with([
+    'int' => [123],
+    'bool' => [true],
+    'float' => [1.5],
+]);

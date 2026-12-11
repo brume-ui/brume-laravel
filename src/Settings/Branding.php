@@ -73,10 +73,16 @@ class Branding
                 $this->invalid('brume.accent');
             }
 
-            $config = config('brume.layout.accent');
-
-            return Color::isHex($config) ? $config : Color::DEFAULT_ACCENT;
+            return self::configAccent();
         });
+    }
+
+    /** The accent used when none is stored: the config's when it is a hex colour, else Brume's default. */
+    public static function configAccent(): string
+    {
+        $config = config('brume.layout.accent');
+
+        return Color::isHex($config) ? $config : Color::DEFAULT_ACCENT;
     }
 
     public function menuPosition(): string
