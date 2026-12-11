@@ -25,6 +25,7 @@ use Brume\Permissions\CatalogBuilder;
 use Brume\Permissions\Permissions;
 use Brume\Permissions\RouteMeta;
 use Brume\Resource\ResourceRouteRegistrar;
+use Brume\Settings\Branding;
 use Brume\Settings\SettingsStore;
 use Brume\Support\Assets;
 use Brume\Support\Color;
@@ -57,6 +58,7 @@ class BrumeServiceProvider extends ServiceProvider
         $this->app->singleton(UploadTransactions::class);
         $this->app->singleton(OperationLogger::class);
         $this->app->singleton(SettingsStore::class);
+        $this->app->scoped(Branding::class);
         // Scoped: labels are translated, and the request locale can change between requests (a long-lived worker).
         $this->app->scoped(MenuPages::class, fn () => new MenuPages);
         $this->app->scoped(MenuBuilder::class);

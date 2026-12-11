@@ -2,6 +2,7 @@
 
 namespace Brume\Support;
 
+use Brume\Settings\Branding;
 use InvalidArgumentException;
 
 final class Color
@@ -14,14 +15,12 @@ final class Color
     }
 
     /**
-     * The configured accent if it is a hex color, else the default. It ends up in an inline
+     * The stored or configured accent if it is a hex color, else the default. It ends up in an inline
      * style on <html>, so anything else must never reach the page.
      */
     public static function accent(): string
     {
-        $accent = config('brume.layout.accent');
-
-        return self::isHex($accent) ? $accent : self::DEFAULT_ACCENT;
+        return app(Branding::class)->accent();
     }
 
     /**

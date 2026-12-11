@@ -7,8 +7,8 @@ use Brume\Facades\Brume;
 use Brume\Menu\MenuBuilder;
 use Brume\Permissions\Permissions;
 use Brume\Resource\ResourceRouteRegistrar;
+use Brume\Settings\Branding;
 use Brume\Support\Assets;
-use Brume\Support\Color;
 use Brume\Support\LocaleMap;
 use Brume\Support\Menu;
 use Closure;
@@ -86,18 +86,20 @@ class HandleBrumeRequests extends Middleware
         $permissions = app(Permissions::class);
         $user = $permissions->user();
         $menu = $this->menu($permissions, $user);
+        $branding = app(Branding::class);
 
         return [
             'schemaVersion' => BrumeManager::SCHEMA_VERSION,
             'app' => [
-                'name' => config('brume.name'),
+                'name' => $branding->name(),
+                'logo' => $branding->logoUrl(),
                 'locale' => LocaleMap::toFrontend(app()->getLocale()),
                 'locales' => array_map(LocaleMap::toFrontend(...), config('brume.locales')),
                 'homeUrl' => Brume::url('/'),
                 'logoutUrl' => route('brume.logout', absolute: false),
                 'layout' => [
-                    'menuPosition' => config('brume.layout.menu_position'),
-                    'accent' => Color::accent(),
+                    'menuPosition' => $branding->menuPosition(),
+                    'accent' => $branding->accent(),
                     'sidebarCollapsible' => (bool) config('brume.layout.sidebar_collapsible'),
                     'breadcrumbs' => (bool) config('brume.layout.breadcrumbs'),
                 ],
