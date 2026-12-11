@@ -129,6 +129,11 @@ return [
         'schedule_prune' => true,
     ],
 
+    'settings' => [
+        // Cache store for the settings map (key brume:settings:v1); null uses the app's default store.
+        'cache_store' => null,
+    ],
+
     'locale' => 'zh_TW',
     'locales' => ['zh_TW', 'en', 'zh_CN'],
 

@@ -14,6 +14,8 @@ use Inertia\Response;
  * @method static void toast(string $type, string $message)
  * @method static Catalog permissions()
  * @method static void log(string $event, array $context = [])
+ * @method static mixed setting(string $key, mixed $default = null)
+ * @method static array settings()
  * @method static string url(string $path = '/')
  *
  * @see BrumeManager

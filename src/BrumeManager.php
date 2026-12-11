@@ -6,6 +6,7 @@ use Brume\Contracts\Renderable;
 use Brume\OperationLog\OperationLogger;
 use Brume\Permissions\Catalog;
 use Brume\Permissions\CatalogBuilder;
+use Brume\Settings\SettingsStore;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,6 +68,18 @@ class BrumeManager
     public function log(string $event, array $context = []): void
     {
         app(OperationLogger::class)->record($event, $context);
+    }
+
+    /** A stored setting by its full dotted key; $default when it is missing, null or ''. Never throws. */
+    public function setting(string $key, mixed $default = null): mixed
+    {
+        return app(SettingsStore::class)->get($key, $default);
+    }
+
+    /** @return array<string, mixed> Every stored setting, flat dotted key => value. */
+    public function settings(): array
+    {
+        return app(SettingsStore::class)->all();
     }
 
     /**
