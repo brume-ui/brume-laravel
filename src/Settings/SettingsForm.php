@@ -54,6 +54,11 @@ class SettingsForm
     protected function builtIn(Form $form): void
     {
         $form->text('brume.name', __('brume::settings.fields.name'))->rules('nullable|string|max:60');
+        // On brume.uploads.disk, where Branding::logoUrl() reads it. No SVG: it can carry script.
+        $form->image('brume.logo', __('brume::settings.fields.logo'))
+            ->accept(['image/png', 'image/jpeg', 'image/webp'])
+            ->maxSize(1024)
+            ->directory('brume/settings');
         $form->color('brume.accent', __('brume::settings.fields.accent'))->rules([$this->contrastRule()]);
         $form->radio('brume.menu_position', __('brume::settings.fields.menu_position'))->options([
             'side' => __('brume::settings.menu_positions.side'),

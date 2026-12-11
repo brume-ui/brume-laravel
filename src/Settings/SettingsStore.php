@@ -36,6 +36,17 @@ class SettingsStore
         return $value === null || $value === '' ? $default : $value;
     }
 
+    /**
+     * Every stored key read from the DB (never the cache) with its rows locked: a save's view of the old values, inside its
+     * transaction.
+     *
+     * @return array<string, mixed>
+     */
+    public function lockedAll(): array
+    {
+        return Setting::query()->lockForUpdate()->get()->mapWithKeys(fn (Setting $row) => [$row->key => $row->value])->all();
+    }
+
     /** Upsert the given full keys in one transaction, then forget the cache. Other keys are left alone. */
     public function put(array $values): void
     {

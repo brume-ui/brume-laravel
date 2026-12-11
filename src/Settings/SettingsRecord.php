@@ -33,6 +33,20 @@ final class SettingsRecord extends Model
         return $record;
     }
 
+    /**
+     * Every setting is stored whole as JSON (one row per full key), so any root can hold a structured value: an upload field
+     * named `shop.banner` or a multiple one passes Upload::assertStorage(). Only the json/array question answers yes; the
+     * attributes stay the already decoded raw values, so reads are untouched.
+     */
+    public function hasCast($key, $types = null): bool
+    {
+        if ($types !== null && array_intersect((array) $types, ['array', 'json']) !== []) {
+            return true;
+        }
+
+        return parent::hasCast($key, $types);
+    }
+
     /** The form's record id (page.record.id); the attributes are the settings, so it is not read from them. */
     public function getKey(): string
     {

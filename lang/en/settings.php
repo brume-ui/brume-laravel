@@ -6,6 +6,7 @@ return [
     'saved' => 'Settings saved',
     'fields' => [
         'name' => 'Admin name',
+        'logo' => 'Logo',
         'accent' => 'Accent colour',
         'menu_position' => 'Menu position',
     ],

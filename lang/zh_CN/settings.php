@@ -6,6 +6,7 @@ return [
     'saved' => '设置已保存',
     'fields' => [
         'name' => '后台名称',
+        'logo' => 'Logo',
         'accent' => '主色',
         'menu_position' => '菜单位置',
     ],

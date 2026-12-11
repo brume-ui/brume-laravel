@@ -8,8 +8,10 @@ use Brume\Models\Setting;
 use Brume\Settings\SettingsForm;
 use Brume\Settings\SettingsStore;
 use Brume\Tests\Support\JsonSchema;
+use Brume\Uploads\TempUpload;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Workbench\App\Providers\WorkbenchServiceProvider;
 
 beforeEach(function () {
@@ -61,10 +63,10 @@ it('renders the built-in section as a page form without tabs, with stored values
         ->and($page['submit'])->toMatchArray(['method' => 'put', 'url' => '/admin/auth/settings'])
         ->and($page['form'])->not->toHaveKey('sections')
         ->and(array_column($page['form']['nodes'], 'title'))->toBe(['後台'])
-        ->and(array_keys(settingsFields($page['form']['nodes'])))->toBe(['brume.name', 'brume.accent', 'brume.menu_position'])
-        ->and(array_column(settingsFields($page['form']['nodes']), 'label'))->toBe(['後台名稱', '主色', '選單位置'])
+        ->and(array_keys(settingsFields($page['form']['nodes'])))->toBe(['brume.name', 'brume.logo', 'brume.accent', 'brume.menu_position'])
+        ->and(array_column(settingsFields($page['form']['nodes']), 'label'))->toBe(['後台名稱', 'Logo', '主色', '選單位置'])
         ->and(settingsFields($page['form']['nodes'])['brume.menu_position']['options'])->toBe([['value' => 'side', 'label' => '側邊'], ['value' => 'top', 'label' => '上方']])
-        ->and($page['values'])->toEqual(['brume' => ['name' => 'Acme', 'accent' => '#123456', 'menu_position' => 'top']]);
+        ->and($page['values'])->toEqual(['brume' => ['name' => 'Acme', 'logo' => null, 'accent' => '#123456', 'menu_position' => 'top']]);
 });
 
 it('adds developer sections as tabs after 後台, with their stored values and defaults', function () {
@@ -76,7 +78,7 @@ it('adds developer sections as tabs after 後台, with their stored values and d
 
     expect($page['form']['sections'])->toBe('tabs')
         ->and(array_column($page['form']['nodes'], 'title'))->toBe(['後台', '商店'])
-        ->and(array_keys(settingsFields($page['form']['nodes'])))->toBe(['brume.name', 'brume.accent', 'brume.menu_position', 'shop.phone', 'shop.open'])
+        ->and(array_keys(settingsFields($page['form']['nodes'])))->toBe(['brume.name', 'brume.logo', 'brume.accent', 'brume.menu_position', 'shop.phone', 'shop.open'])
         ->and($page['values']['shop'])->toEqual(['phone' => '02-1234', 'open' => false]);
 });
 
@@ -218,18 +220,36 @@ it('shows a view-only user every field read only', function () {
 
     $fields = settingsFields(settingsPage()['form']['nodes']);
 
-    expect($fields)->toHaveCount(5)
+    expect($fields)->toHaveCount(6)
         ->and(array_unique(array_column($fields, 'readOnly')))->toBe([true]);
 });
 
+it('lets a non-super user whose role holds view and update edit and save', function () {
+    shopSettings();
+    $this->actingAs(brumeUserWith(['brume.settings.view', 'brume.settings.update']), 'brume');
+
+    $fields = settingsFields(settingsPage()['form']['nodes']);
+    expect($fields)->toHaveCount(6)
+        ->and(array_filter(array_column($fields, 'readOnly')))->toBe([]);
+
+    saveSettings(['brume' => ['name' => 'Role'], 'shop' => ['phone' => '07-1']])->assertOk();
+
+    expect(nextSettings())->toMatchArray(['brume.name' => 'Role', 'shop.phone' => '07-1']);
+});
+
 it('refuses a save and an upload without update', function () {
+    Storage::fake('local');
     $this->actingAs(brumeUserWith(['brume.settings.view']), 'brume');
+    // The real brume.logo field: it is declared, so only the missing ability refuses the upload.
+    expect(settingsFields(settingsPage()['form']['nodes'])['brume.logo']['type'])->toBe('upload');
 
     saveSettings(['brume' => ['name' => 'X']])->assertForbidden();
     $this->post('/admin/auth/settings/upload', ['field' => 'brume.logo', 'file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])
         ->assertForbidden();
 
-    expect(Setting::query()->count())->toBe(0);
+    expect(Setting::query()->count())->toBe(0)
+        ->and(TempUpload::query()->count())->toBe(0)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
 });
 
 it('refuses the page without view and leaves 設定 out of the menu', function () {
@@ -266,6 +286,13 @@ it('refuses a developer key under brume.', function () {
 
     expect(thrownMessage(fn () => app(SettingsForm::class)->build(Request::create('/admin/auth/settings')), LogicException::class))
         ->toBe('設定鍵「brume.x」以 brume. 開頭，這是 Brume 內建設定保留的前綴，請換一個名稱。');
+});
+
+it('refuses a developer key named brume', function () {
+    Brume::settingsForm(fn (Form $form) => $form->section('X', fn (Form $form) => $form->text('brume', 'X')));
+
+    expect(thrownMessage(fn () => app(SettingsForm::class)->build(Request::create('/admin/auth/settings')), LogicException::class))
+        ->toBe('設定鍵「brume」是 Brume 內建設定保留的名稱，請換一個名稱。');
 });
 
 it('appends 設定 under 系統管理 once on an install with a stored menu', function () {
