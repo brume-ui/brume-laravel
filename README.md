@@ -1345,8 +1345,8 @@ still exists: a stat on a local disk, but one remote request per page on an S3-l
 
 ### Permissions
 
-The page has the key `brume.settings` with two abilities: `view` (檢視) shows the form read only, and `update`
-(修改) may save it and upload a logo. A request to save without `update` gets a 403. Super admins have both.
+The page has the key `brume.settings` with two abilities: `view` (檢視) shows the form read only, with no 儲存
+button, and `update` (修改) may save it and upload a logo. A request to save without `update` gets a 403. Super admins have both.
 Every save writes one `update` row to the [operation log](#operation-log), resource `brume.settings`, with the
 changed keys only and the usual masking.
 
@@ -1824,7 +1824,9 @@ soft deletion, veto, cancellation and rollback preserve files.
 
 Submit `{values: {...}}` to the schema's `submit.url` with its `submit.method`. Success includes
 `id`, `feedback` and safe `urls` for list, edit, create and optional view. `after()` selects the
-allowed post-save destinations. Request create/edit with `X-Brume-Form: 1` to receive a JSON
+allowed post-save destinations. A page the user may only view calls `withoutSubmit()` (and marks its fields
+`readOnly()`): the schema then has no `submit`, so there is no 儲存, no 儲存後 picker and no Ctrl+Enter. Rendering a
+form that has neither `submitTo()` nor `withoutSubmit()` throws a `LogicException`. Request create/edit with `X-Brume-Form: 1` to receive a JSON
 `PageEnvelope` instead of Inertia; both representations vary on `X-Brume-Form`, preserving other
 Vary values. Missing scoped records return 404, as an ErrorPage for pages or ErrorResponse for
 JSON/Form-header requests. Every POST/PUT uses CSRF protection; send the encrypted `X-XSRF-TOKEN`.

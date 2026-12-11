@@ -134,6 +134,9 @@ class Form implements Renderable, Responsable
 
     protected ?array $submit = null;
 
+    /** Set by withoutSubmit(): render with no `submit`, so the page has no save button. */
+    protected bool $withoutSubmit = false;
+
     /** @var list<Field|FormNode> */
     protected array $nodes = [];
 
@@ -630,6 +633,19 @@ class Form implements Renderable, Responsable
             throw new InvalidArgumentException('Unsafe form submit URL.');
         }
         $this->submit = ['method' => $method, 'url' => $safe, 'label' => __('brume::form.save')];
+        $this->withoutSubmit = false;
+
+        return $this;
+    }
+
+    /**
+     * Renders the form with no `submit`: no save button, no 儲存後 picker, no Ctrl+Enter. For a page the user may only
+     * view (mark its fields readOnly() too). Explicit on purpose: a form that merely forgot submitTo() still throws.
+     */
+    public function withoutSubmit(): static
+    {
+        $this->submit = null;
+        $this->withoutSubmit = true;
 
         return $this;
     }
@@ -1193,7 +1209,7 @@ class Form implements Renderable, Responsable
 
     public function toSchema(Request $request): array
     {
-        if ($this->submit === null) {
+        if ($this->submit === null && ! $this->withoutSubmit) {
             throw new LogicException('Configure Form::submitTo() before rendering.');
         }
         $this->initialize();
@@ -1213,7 +1229,7 @@ class Form implements Renderable, Responsable
             'formId' => $this->id ?? ($this->needsStableId($this->fields, true) ? $this->formId() : ($request->route()?->getName() ?? $request->path())), 'name' => $this->name, 'mode' => $this->record === null ? 'create' : 'edit',
             'form' => ['layout' => $this->layout, 'nodes' => $this->nodesSchema($this->record, $this->record)] + ($this->steps ? ['sections' => 'steps', 'drafts' => $this->drafts] : ($this->tabs ? ['sections' => 'tabs'] : [])),
             'values' => array_is_list($values) ? (object) $values : $values,
-            'submit' => $this->submit, 'after' => $this->afterSchema(), 'presentation' => $presentation, 'size' => $size,
+            ...($this->submit !== null ? ['submit' => $this->submit] : []), 'after' => $this->afterSchema(), 'presentation' => $presentation, 'size' => $size,
         ];
         if ($snapshot->rowFields !== []) {
             $page['form']['rowFields'] = $snapshot->rowFields;

@@ -143,6 +143,10 @@ test('a role holding only 檢視 on 設定 sees the form read only and cannot sa
     await expect(main.getByRole('radio')).toHaveCount(0);
     await expect(main.getByRole('switch')).toHaveCount(0);
     await expect(main.locator('input[type=file]')).toHaveCount(0);
+    // No save at all: neither 儲存 nor the 儲存後 picker.
+    await expect(support.getByRole('button', { name: '儲存', exact: true })).toHaveCount(0);
+    await expect(support.getByText('儲存後', { exact: true })).toHaveCount(0);
+    await expect(support.getByRole('combobox', { name: '儲存後' })).toHaveCount(0);
 
     const response = await support.request.put(SETTINGS, {
       headers: await headers(support),

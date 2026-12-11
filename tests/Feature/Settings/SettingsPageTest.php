@@ -128,13 +128,19 @@ it('stores null for the 依設定檔 choice and a cleared name, so Branding foll
         ->and(settingsPage()['values']['brume']['menu_position'])->toBeNull();
 });
 
-it('emits a page envelope the v0 schema accepts, for an editor and a view-only user', function () {
+it('emits a page envelope the v0 schema accepts: with submit for an editor, without submit or uploadUrl for a view-only user', function () {
     shopSettings();
-    foreach ([brumeUser(), brumeUserWith(['brume.settings.view'])] as $user) {
+    foreach ([[brumeUser(), true], [brumeUserWith(['brume.settings.view']), false]] as [$user, $editor]) {
         $this->actingAs($user, 'brume');
-        $envelope = json_decode(json_encode($this->get('/admin/auth/settings')->assertOk()->viewData('page')['props']['envelope']));
+        $envelope = $this->get('/admin/auth/settings')->assertOk()->viewData('page')['props']['envelope'];
 
-        expect(JsonSchema::errors($envelope, 'PageEnvelope'))->toBe([]);
+        expect(JsonSchema::errors(json_decode(json_encode($envelope)), 'PageEnvelope'))->toBe([])
+            ->and(array_key_exists('submit', $envelope['page']))->toBe($editor)
+            ->and(array_key_exists('uploadUrl', $envelope['page']))->toBe($editor)
+            ->and($envelope['page'])->toHaveKey('after');
+        if ($editor) {
+            expect($envelope['page']['submit'])->toMatchArray(['method' => 'put', 'url' => '/admin/auth/settings']);
+        }
     }
 });
 

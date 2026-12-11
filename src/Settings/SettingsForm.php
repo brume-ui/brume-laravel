@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 /**
  * Builds the 系統管理 → 設定 form (spec §5.4): the built-in 後台 section, then each Brume::settingsForm() closure in order.
  * Shown as tabs only when a developer added a section. Over a SettingsRecord holding the stored values; for a user without
- * `brume.settings.update` every field is read only.
+ * `brume.settings.update` every field is read only and the page has no 儲存 (withoutSubmit()) and no upload URL.
  */
 class SettingsForm
 {
@@ -23,15 +23,20 @@ class SettingsForm
 
     public function build(Request $request): Form
     {
-        $url = route('brume.settings.update', [], false);
         $form = SettingsFormDeclaration::make(SettingsRecord::query())
             ->id(self::ID)
             ->name(__('brume::menu.settings'))
             ->title(__('brume::menu.settings'))
             ->presentation('page')
-            ->submitTo('put', $url)
-            ->uploadUrl(route('brume.settings.upload', [], false))
             ->after(['edit'], 'edit');
+        $editable = app(Permissions::class)->shows('brume.settings.update', null, $request);
+        if ($editable) {
+            $form->submitTo('put', route('brume.settings.update', [], false))
+                ->uploadUrl(route('brume.settings.upload', [], false));
+        } else {
+            // View only: no 儲存 at all (the fields are read only below; a PUT would get a 403 anyway).
+            $form->withoutSubmit();
+        }
 
         $form->section(__('brume::settings.section_brume'), $this->builtIn(...));
         $form->reserveBrumeKeys();
@@ -42,7 +47,7 @@ class SettingsForm
             $form->tabs();
         }
 
-        if (! app(Permissions::class)->shows('brume.settings.update', null, $request)) {
+        if (! $editable) {
             foreach ($form->fields() as $field) {
                 $field->readOnly();
             }

@@ -1,5 +1,6 @@
 <?php
 
+use Brume\BrumeManager;
 use Brume\Form\Form;
 use Brume\Models\User;
 use Brume\Tests\Support\JsonSchema;
@@ -299,3 +300,21 @@ it('emits numeric-key archived upload extras as UploadValue objects', function (
         ->and($values->single->extra)->toBeInstanceOf(stdClass::class)
         ->and($values->single->extra->{'0'})->toBe('only zero');
 });
+
+it('renders a read-only page without a submit key only after an explicit withoutSubmit()', function () {
+    $form = Form::make(User::class)->name('User')->withoutSubmit();
+    $form->text('name')->readOnly();
+    $page = $form->toSchema(Request::create('/'));
+
+    expect($page)->not->toHaveKey('submit')
+        ->and($page['after'])->toBe(['options' => ['list', 'edit', 'create'], 'default' => 'list'])
+        ->and(JsonSchema::errors(['schemaVersion' => BrumeManager::SCHEMA_VERSION, 'page' => $page], 'PageEnvelope'))->toBe([]);
+
+    // submitTo() afterwards turns saving back on, and the reverse turns it off again.
+    expect(Form::make(User::class)->withoutSubmit()->submitTo('post', '/users')->toSchema(Request::create('/')))->toHaveKey('submit')
+        ->and(Form::make(User::class)->submitTo('post', '/users')->withoutSubmit()->toSchema(Request::create('/')))->not->toHaveKey('submit');
+});
+
+it('still refuses to render a form that forgot submitTo()', function () {
+    Form::make(User::class)->toSchema(Request::create('/'));
+})->throws(LogicException::class, 'Configure Form::submitTo() before rendering.');
