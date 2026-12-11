@@ -3,6 +3,7 @@
 namespace Brume\Permissions;
 
 use Brume\BrumeManager;
+use Brume\Contracts\BrumeUser;
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\AddChildAction;
 use Brume\Grid\Actions\DeleteAction;
@@ -426,15 +427,12 @@ final class Permissions
     /**
      * Whether $user may be signed in to the admin at all: not disabled, and the account model's
      * canAccessBrume() agrees (a customer row of a shared accounts table never may). Checked at login
-     * and on every request by Authenticate; isDisabled() alone stays the 管理員 page's 停用 state.
+     * and on every request by Authenticate; isDisabled() alone stays the 管理員 page's 停用 state. Fails
+     * closed: a user outside the BrumeUser contract (a guard provider pointed at another model) never may.
      */
     public function mayEnter(Authenticatable $user): bool
     {
-        if ($this->isDisabled($user)) {
-            return false;
-        }
-
-        return ! method_exists($user, 'canAccessBrume') || (bool) $user->canAccessBrume();
+        return $user instanceof BrumeUser && ! $this->isDisabled($user) && $user->canAccessBrume();
     }
 
     private function undeclared(LogicException $e): null

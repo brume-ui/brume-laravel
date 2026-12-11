@@ -6,9 +6,14 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    /** On the project's own accounts table (any other brume.auth.table) Brume creates and drops nothing. */
     public function up(): void
     {
-        Schema::create(config('brume.auth.table', 'brume_users'), function (Blueprint $table) {
+        if (config('brume.auth.table', 'brume_users') !== 'brume_users') {
+            return;
+        }
+
+        Schema::create('brume_users', function (Blueprint $table) {
             $table->id();
             $table->string('username')->unique();
             $table->string('password');
@@ -21,6 +26,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists(config('brume.auth.table', 'brume_users'));
+        if (config('brume.auth.table', 'brume_users') !== 'brume_users') {
+            return;
+        }
+
+        Schema::dropIfExists('brume_users');
     }
 };

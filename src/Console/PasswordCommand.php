@@ -4,6 +4,7 @@ namespace Brume\Console;
 
 use Brume\Console\Concerns\ManagesAdmins;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class PasswordCommand extends Command
@@ -17,17 +18,20 @@ class PasswordCommand extends Command
     public function handle(): int
     {
         $username = $this->argument('username');
-        $user = $this->userModel()::query()->where('username', $username)->first();
+        $user = $this->userModel()::query()->where($this->loginColumn(), $username)->first();
 
         if ($user === null) {
-            $this->message('error', "找不到帳號「{$username}」。請確認拼字，或用 php artisan brume:user {$username} 建立這個管理員。");
+            $this->message('error', $this->ownTable()
+                ? "找不到帳號「{$username}」。請確認拼字。"
+                : "找不到帳號「{$username}」。請確認拼字，或用 php artisan brume:user {$username} 建立這個管理員。");
 
             return self::FAILURE;
         }
 
-        // A new remember token signs out every "remember me" cookie issued with the old password.
+        // A new remember token signs out every "remember me" cookie issued with the old password. Hashed here, not
+        // left to a `hashed` cast a project's own account model may not have.
         $user->forceFill([
-            'password' => $this->askNewPassword('新密碼（至少 8 碼）'),
+            'password' => Hash::make($this->askNewPassword('新密碼（至少 8 碼）')),
             'remember_token' => Str::random(60),
         ])->save();
 

@@ -24,6 +24,10 @@ use Illuminate\Validation\ValidationException;
  * editor lacks (no edit link, no disable/enable, 403 on a direct request); never sees the super
  * switch; and assigns only roles whose permissions they all hold. Roles they may not assign stay on
  * the admin as they were.
+ *
+ * On a project's own accounts table (any brume.auth.table other than brume_users, spec §6.5) the list holds
+ * the model's brumeAccounts() rows only, nothing is created here, and the edit form has only roles,
+ * 超級管理員 and 停用: the project owns the login, name, password and avatar columns.
  */
 class UserResource extends Resource
 {
@@ -37,7 +41,18 @@ class UserResource extends Resource
         $this->name = __('brume::admin.users.name');
         $this->model = config('brume.auth.model');
 
-        return $this->model::query()->with('roles');
+        return $this->model::query()->brumeAccounts()->with('roles');
+    }
+
+    protected function creatable(): bool
+    {
+        return ! $this->ownTable();
+    }
+
+    /** Custom-table mode: the accounts are the project's own rows, not brume_users. */
+    protected function ownTable(): bool
+    {
+        return config('brume.auth.table') !== 'brume_users';
     }
 
     protected function grid(Grid $grid): void
@@ -46,10 +61,19 @@ class UserResource extends Resource
         $editor = $checks->user();
         $manages = fn (Model $user) => $this->manages($editor, $user);
 
-        $grid->quickSearch('username', 'name')->quickSearchPlaceholder(__('brume::admin.users.search'));
-
-        $grid->column('username', __('brume::admin.users.username'))->primary();
-        $grid->column('name', __('brume::admin.users.display_name'));
+        if ($this->ownTable()) {
+            // Only the login column is known to exist; the name and avatar come from the model's display methods.
+            $login = config('brume.auth.username');
+            $grid->quickSearch($login)->quickSearchPlaceholder(__('brume::admin.users.search_login'));
+            $grid->column($login, __('brume::admin.users.username'))->primary()
+                ->display(fn (mixed $value, Model $user) => $user->brumeLogin());
+            $grid->column('display_name', __('brume::admin.users.display_name'))
+                ->display(fn (mixed $value, Model $user) => $user->brumeDisplayName());
+        } else {
+            $grid->quickSearch('username', 'name')->quickSearchPlaceholder(__('brume::admin.users.search'));
+            $grid->column('username', __('brume::admin.users.username'))->primary();
+            $grid->column('name', __('brume::admin.users.display_name'));
+        }
         $grid->column('roles', __('brume::admin.users.roles'))
             ->display(fn (?Collection $roles) => $roles?->pluck('name')->implode('、') ?: null);
         $grid->column('is_super', __('brume::admin.users.is_super'))
@@ -89,12 +113,15 @@ class UserResource extends Resource
         $creating = $form->record() === null;
         $keyName = $this->roleKeyName();
 
-        $form->text('username', __('brume::admin.users.username'))->required()->maxLength(191)->unique();
-        $form->text('name', __('brume::admin.users.display_name'))->required()->maxLength(191);
-        $form->image('avatar', __('brume::admin.users.avatar'));
-        $form->password('password', __('brume::admin.users.password'))->required($creating)
-            // rules(), not minLength(): the password FieldDef has no minLength property; the client still gets the rule.
-            ->rules(['min:8']);
+        $ownTable = $this->ownTable();
+        if (! $ownTable) {
+            $form->text('username', __('brume::admin.users.username'))->required()->maxLength(191)->unique();
+            $form->text('name', __('brume::admin.users.display_name'))->required()->maxLength(191);
+            $form->image('avatar', __('brume::admin.users.avatar'));
+            $form->password('password', __('brume::admin.users.password'))->required($creating)
+                // rules(), not minLength(): the password FieldDef has no minLength property; the client still gets the rule.
+                ->rules(['min:8']);
+        }
         $roles = $form->multipleSelect('roles', __('brume::admin.users.roles'))
             ->options($assignable)
             // Only the roles this editor could assign are shown; the others are kept as they are on save.
@@ -108,9 +135,18 @@ class UserResource extends Resource
         if ($super) {
             $form->switch('is_super', __('brume::admin.users.is_super'))->default(false);
         }
+        if ($ownTable) {
+            // The row action's 停用 as a field: the project's table has no other place to set it from.
+            $form->switch('disabled', __('brume::admin.users.disabled'))
+                ->value(fn (Model $user) => $checks->isDisabled($user));
+        }
 
         $pendingRoles = null;
-        $form->saving(function (Model $user, array &$values) use ($checks, $editor, $super, $assignable, $keyName, &$pendingRoles) {
+        $form->saving(function (Model $user, array &$values) use ($checks, $editor, $super, $assignable, $keyName, $ownTable, &$pendingRoles) {
+            if ($ownTable) {
+                $this->applyDisabled($user, $values, $editor);
+            }
+
             if (! $super) {
                 unset($values['is_super']);
             } elseif (array_key_exists('is_super', $values) && ! filter_var($values['is_super'], FILTER_VALIDATE_BOOL) && $user->exists && $checks->isSuper($user)) {
@@ -138,6 +174,32 @@ class UserResource extends Resource
                 $checks->flush();
             }
         });
+    }
+
+    /**
+     * Moves the form's 停用 value onto disabled_at, with the 停用 row action's checks, and drops it from
+     * $values (it is not a column).
+     */
+    protected function applyDisabled(Model $user, array &$values, ?Authenticatable $editor): void
+    {
+        if (! array_key_exists('disabled', $values)) {
+            return;
+        }
+        $disable = filter_var($values['disabled'], FILTER_VALIDATE_BOOL);
+        unset($values['disabled']);
+        $checks = app(Permissions::class);
+
+        if ($disable && ! $checks->isDisabled($user)) {
+            if ($this->isSelf($editor, $user)) {
+                throw ValidationException::withMessages(['disabled' => __('brume::admin.users.errors.disable_self')]);
+            }
+            if ($checks->isSuper($user) && ! $this->anotherActiveSuper($user)) {
+                throw ValidationException::withMessages(['disabled' => __('brume::admin.users.errors.last_super')]);
+            }
+            $user->forceFill(['disabled_at' => now()]);
+        } elseif (! $disable && $checks->isDisabled($user)) {
+            $user->forceFill(['disabled_at' => null]);
+        }
     }
 
     /** A non-super editor may not edit a super admin (spec §5.7). */
@@ -207,20 +269,20 @@ class UserResource extends Resource
         }
         $user->forceFill(['disabled_at' => now()])->save();
 
-        return Feedback::toast('success', __('brume::admin.users.disable.done', ['name' => $user->getAttribute('name')]))->refresh();
+        return Feedback::toast('success', __('brume::admin.users.disable.done', ['name' => $user->brumeDisplayName()]))->refresh();
     }
 
     protected function enable(Model $user): Feedback
     {
         $user->forceFill(['disabled_at' => null])->save();
 
-        return Feedback::toast('success', __('brume::admin.users.enable.done', ['name' => $user->getAttribute('name')]))->refresh();
+        return Feedback::toast('success', __('brume::admin.users.enable.done', ['name' => $user->brumeDisplayName()]))->refresh();
     }
 
     /** Whether an active super admin other than $user exists; locks those rows so two saves cannot both remove the last. */
     protected function anotherActiveSuper(Model $user): bool
     {
-        return $user->newQuery()->where('is_super', true)->whereNull('disabled_at')
+        return $user->newQuery()->brumeAccounts()->where('is_super', true)->whereNull('disabled_at')
             ->whereKeyNot($user->getKey())->lockForUpdate()->exists();
     }
 

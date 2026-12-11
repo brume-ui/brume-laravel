@@ -2,8 +2,10 @@
 
 use Brume\Models\Role;
 use Brume\Models\User;
+use Brume\Tests\Support\Accounts\Account;
 use Brume\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\AssertionFailedError;
@@ -121,4 +123,29 @@ function menuRoutes(Closure $routes): void
 {
     Route::prefix('admin')->group($routes);
     Route::getRoutes()->refreshNameLookups();
+}
+
+/** Custom-table mode (spec §6.2): Brume signs in rows of the shared `accounts` fixture table by email. */
+function useOwnAccountsTable(): void
+{
+    config([
+        'brume.auth.model' => Account::class,
+        'brume.auth.table' => 'accounts',
+        'brume.auth.username' => 'email',
+        'auth.providers.brume.model' => Account::class,
+    ]);
+    Auth::forgetGuards();
+}
+
+/** A row of the shared accounts table: a super staff member by default, `is_staff: false` for a customer. */
+function account(array $attributes = []): Account
+{
+    return Account::query()->forceCreate([
+        'email' => 'staff@example.test',
+        'name' => '員工',
+        'password' => 'secret-password',
+        'is_staff' => true,
+        'is_super' => true,
+        ...$attributes,
+    ]);
 }

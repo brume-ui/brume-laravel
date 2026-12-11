@@ -18,6 +18,7 @@ return [
         'no' => 'No',
         'created_at' => 'Created',
         'search' => 'Search username or name',
+        'search_login' => 'Search username',
         'disable' => [
             'label' => 'Disable',
             'confirm' => 'Disable this admin?',

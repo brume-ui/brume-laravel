@@ -18,6 +18,7 @@ return [
         'no' => '否',
         'created_at' => '建立時間',
         'search' => '搜尋帳號或名稱',
+        'search_login' => '搜尋帳號',
         'disable' => [
             'label' => '停用',
             'confirm' => '停用這位管理員？',

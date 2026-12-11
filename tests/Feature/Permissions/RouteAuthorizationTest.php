@@ -1,6 +1,8 @@
 <?php
 
 use Brume\BrumeServiceProvider;
+use Brume\Contracts\BrumeUser;
+use Brume\Models\Concerns\BrumeAccount;
 use Brume\Permissions\Permissions;
 use Brume\Support\Assets;
 use Brume\Tests\Support\JsonSchema;
@@ -10,9 +12,11 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
 use Workbench\App\Models\Order;
 
-/** A host auth model that is not Brume's User, but has the same columns and disabled check. */
-class AuthzHostAdmin extends FoundationUser
+/** A host auth model that is not Brume's User, but has the same columns and its own disabled check. */
+class AuthzHostAdmin extends FoundationUser implements BrumeUser
 {
+    use BrumeAccount;
+
     protected $table = 'brume_users';
 
     protected $guarded = [];

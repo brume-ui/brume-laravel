@@ -392,6 +392,13 @@ class InstallCommand extends Command
     {
         $model = $this->userModel();
 
+        if ($this->ownTable()) {
+            $this->components->twoColumnDetail('第一個管理員', '沒有建立');
+            $this->message('info', '使用專案自己的帳號表「'.config('brume.auth.table').'」，安裝時不會建立管理員。請用 php artisan brume:user <帳號> --super 把既有帳號設為超級管理員。');
+
+            return;
+        }
+
         if ($model::query()->exists()) {
             $this->components->twoColumnDetail('第一個管理員', '已有管理員，略過；要再新增請用 php artisan brume:user');
 

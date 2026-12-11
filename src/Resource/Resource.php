@@ -42,6 +42,15 @@ abstract class Resource extends Controller
 
     protected function quickCreate(Form $form): void {}
 
+    /**
+     * Whether records can be created here. When not, the list has no 新增, a save offers no 再新增, and the
+     * create page, its form options and every save without a record (store, upload, step, draft) answer 404.
+     */
+    protected function creatable(): bool
+    {
+        return true;
+    }
+
     final public function index(Request $request): Grid
     {
         $grid = Grid::make($this->query())->title($this->name);
@@ -49,7 +58,7 @@ abstract class Resource extends Controller
         $form = $this->buildForm($request);
         $editable = $this->editableRows($request);
         // The {id} template gives every row an edit entry, so with a per-row rule only _meta.editUrl is sent.
-        $grid->resource(['name' => $this->name, 'createUrl' => $this->url($request, 'create')] + ($editable === null ? ['editUrl' => $this->url($request, 'edit', '__BRUME_ID__')] : []) + ['presentation' => $form->resolvedPresentation()]);
+        $grid->resource(['name' => $this->name] + ($this->creatable() ? ['createUrl' => $this->url($request, 'create')] : []) + ($editable === null ? ['editUrl' => $this->url($request, 'edit', '__BRUME_ID__')] : []) + ['presentation' => $form->resolvedPresentation()]);
         $grid->editUrl(fn (Model $record) => $editable === null || $editable($record) ? $this->url($request, 'edit', $record->getKey()) : null);
         $quick = Form::make($this->query());
         $this->quickCreate($quick);
@@ -65,6 +74,9 @@ abstract class Resource extends Controller
 
     final public function create(Request $request)
     {
+        if (! $this->creatable()) {
+            return $this->notFound($request);
+        }
         $form = $this->buildForm($request);
         $this->prefillParent($form, $request);
 
@@ -119,6 +131,10 @@ abstract class Resource extends Controller
 
     final public function options(Request $request)
     {
+        if (! $this->creatable()) {
+            return $this->notFound($request);
+        }
+
         return app(OptionsController::class)->respond($this->buildForm($request), $request);
     }
 
@@ -133,6 +149,10 @@ abstract class Resource extends Controller
 
     final public function store(Request $request)
     {
+        if (! $this->creatable()) {
+            return $this->notFound($request);
+        }
+
         return $this->persist($request, null);
     }
 
@@ -241,7 +261,7 @@ abstract class Resource extends Controller
         $permissions = app(Permissions::class);
         $form->withoutAfter(array_keys(array_filter([
             'edit' => ! $permissions->shows(null, 'update', $request),
-            'create' => ! $permissions->shows(null, 'create', $request),
+            'create' => ! $this->creatable() || ! $permissions->shows(null, 'create', $request),
         ])));
 
         return $form;
@@ -257,7 +277,7 @@ abstract class Resource extends Controller
     protected function saveUrls(Request $request, Model $saved): array
     {
         return ['list' => $this->url($request, 'index'), 'edit' => $this->url($request, 'edit', $saved->getKey())]
-            + (app(Permissions::class)->shows(null, 'create', $request) ? ['create' => $this->url($request, 'create')] : []);
+            + ($this->creatable() && app(Permissions::class)->shows(null, 'create', $request) ? ['create' => $this->url($request, 'create')] : []);
     }
 
     protected function url(Request $request, string $action, int|string|null $id = null): string

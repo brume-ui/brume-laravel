@@ -2,8 +2,10 @@
 
 use Brume\Console\InstallCommand;
 use Brume\Models\User;
+use Brume\Tests\Support\Accounts\Account;
 use Brume\Tests\Support\ScratchProject;
 use Brume\Version;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 $packageRoot = dirname(__DIR__, 3);
@@ -484,3 +486,19 @@ it('ships a brume.css stub with Tailwind theme and utilities but no preflight', 
         ->toContain("hotFile: 'public/brume.hot'")
         ->toContain("buildDirectory: 'build-brume'");
 });
+
+it('creates no account on a project accounts table and points to brume:user --super', function (array $options) {
+    useOwnAccountsTable();
+    account(['email' => 'customer@x.test', 'is_staff' => false, 'is_super' => false]);
+
+    $this->artisan('brume:install', $options)
+        ->expectsOutputToContain('使用專案自己的帳號表「accounts」，安裝時不會建立管理員。請用 php artisan brume:user <帳號> --super 把既有帳號設為超級管理員。')
+        ->doesntExpectOutputToContain('已有管理員')
+        ->assertSuccessful();
+
+    expect(Account::query()->count())->toBe(1)
+        ->and(DB::table('brume_users')->count())->toBe(0);
+})->with([
+    'with credentials' => [['--username' => 'root@x.test', '--password' => 'secret-password']],
+    'not interactive' => [['--no-interaction' => true]],
+]);

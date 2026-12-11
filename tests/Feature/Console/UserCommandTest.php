@@ -1,6 +1,7 @@
 <?php
 
 use Brume\Models\User;
+use Brume\Tests\Support\Accounts\Account;
 use Illuminate\Support\Facades\Hash;
 
 it('creates an admin from options', function () {
@@ -52,4 +53,58 @@ it('rejects a password shorter than 8 characters', function () {
         ->assertFailed();
 
     expect(User::query()->count())->toBe(0);
+});
+
+it('makes an existing admin super with --super', function () {
+    brumeUser(['username' => 'mia'], super: false);
+
+    $this->artisan('brume:user', ['username' => 'mia', '--super' => true])
+        ->expectsOutputToContain('已將「mia」設為超級管理員。')
+        ->assertSuccessful();
+
+    expect(User::query()->sole()->isSuper())->toBeTrue();
+});
+
+describe('on a project accounts table', function () {
+    beforeEach(fn () => useOwnAccountsTable());
+
+    it('promotes an existing account found by the login column', function () {
+        $staff = account(['email' => 'staff@x.test', 'is_super' => false]);
+
+        $this->artisan('brume:user', ['username' => 'staff@x.test', '--super' => true])
+            ->expectsOutputToContain('已將「staff@x.test」設為超級管理員。')
+            ->doesntExpectOutputToContain('不能進入後台')
+            ->assertSuccessful();
+
+        expect($staff->fresh()->is_super)->toBeTrue();
+    });
+
+    it('warns when the promoted account still cannot enter the admin', function () {
+        account(['email' => 'customer@x.test', 'is_staff' => false, 'is_super' => false]);
+
+        $this->artisan('brume:user', ['username' => 'customer@x.test', '--super' => true])
+            ->expectsOutputToContain('這個帳號目前不能進入後台')
+            ->assertSuccessful();
+    });
+
+    it('creates no account', function (array $options) {
+        $this->artisan('brume:user', ['username' => 'nobody@x.test', ...$options])
+            ->expectsOutputToContain('自訂帳號表不能用這個指令建立帳號，請用專案自己的方式建立，再用 --super 設定超級管理員。')
+            ->assertFailed();
+
+        expect(Account::query()->count())->toBe(0);
+    })->with([
+        'plain' => [['--password' => 'secret-password']],
+        'super' => [['--super' => true, '--password' => 'secret-password']],
+    ]);
+
+    it('asks for --super when the account exists', function () {
+        $staff = account(['email' => 'staff@x.test', 'is_super' => false]);
+
+        $this->artisan('brume:user', ['username' => 'staff@x.test'])
+            ->expectsOutputToContain('帳號「staff@x.test」已經存在。要設為超級管理員請加上 --super。')
+            ->assertFailed();
+
+        expect($staff->fresh()->is_super)->toBeFalse();
+    });
 });

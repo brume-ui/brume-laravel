@@ -43,6 +43,18 @@ trait ManagesAdmins
         }
     }
 
+    /** The column accounts sign in with (brume.auth.username), in every mode. */
+    protected function loginColumn(): string
+    {
+        return config('brume.auth.username', 'username');
+    }
+
+    /** Custom-table mode: the accounts are the project's own rows, which Brume never creates. */
+    protected function ownTable(): bool
+    {
+        return config('brume.auth.table') !== 'brume_users';
+    }
+
     /** @return class-string<User> */
     protected function userModel(): string
     {
