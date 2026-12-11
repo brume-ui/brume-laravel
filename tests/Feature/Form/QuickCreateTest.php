@@ -103,6 +103,27 @@ class Task21QuickResource extends Brume\Resource\Resource
     }
 }
 
+/** Declares quick-create fields but creates nothing. */
+class Task21UncreatableResource extends Task21QuickResource
+{
+    protected function creatable(): bool
+    {
+        return false;
+    }
+}
+
+it('leaves quick create out of a resource that is not creatable', function () {
+    Route::middleware(['web', 'brume.auth', HandleBrumeRequests::class])->group(fn () => Route::brumeResource('resource-locked', Task21UncreatableResource::class));
+    Route::getRoutes()->refreshNameLookups();
+
+    $page = $this->get('/resource-locked')->assertOk()->viewData('page')['props']['envelope']['page'];
+
+    expect($page)->not->toHaveKey('quickCreate')
+        ->and($page['resource'])->not->toHaveKey('createUrl');
+    expect($this->postJson('/resource-locked/_brume/quick-create', ['values' => ['customer' => 'Ada']])->status())->toBeGreaterThanOrEqual(400);
+    expect(CellItem::count())->toBe(0);
+});
+
 it('automatically exposes resource quick fields with mapped edit URLs', function () {
     Route::middleware(['web', 'brume.auth', HandleBrumeRequests::class])->group(fn () => Route::brumeResource('resource-quick', Task21QuickResource::class)->name('edit', 'custom.quick.edit'));
     Route::getRoutes()->refreshNameLookups();

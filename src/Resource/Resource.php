@@ -62,7 +62,7 @@ abstract class Resource extends Controller
         $grid->editUrl(fn (Model $record) => $editable === null || $editable($record) ? $this->url($request, 'edit', $record->getKey()) : null);
         $quick = Form::make($this->query());
         $this->quickCreate($quick);
-        if ($quick->fields() !== []) {
+        if ($this->creatable() && $quick->fields() !== []) {
             $grid->quickCreate(fn (Form $form) => $this->quickCreate($form->name($this->name)->urls(fn (Model $saved) => $this->saveUrls($request, $saved))));
         }
         if ($this->deletable) {

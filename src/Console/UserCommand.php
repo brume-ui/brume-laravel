@@ -24,6 +24,12 @@ class UserCommand extends Command
         $existing = $model::query()->where($this->loginColumn(), $username)->first();
 
         if ($existing !== null && $this->option('super')) {
+            if (! $this->isBrumeAccount($existing)) {
+                $this->message('error', "帳號「{$username}」不在後台帳號的範圍內（model 的 scopeBrumeAccounts() 排除了它），不能設為超級管理員。");
+
+                return self::FAILURE;
+            }
+
             $existing->forceFill(['is_super' => true])->save();
             $this->message('info', "已將「{$username}」設為超級管理員。");
             if (method_exists($existing, 'canAccessBrume') && ! $existing->canAccessBrume()) {

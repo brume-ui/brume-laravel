@@ -79,12 +79,33 @@ describe('on a project accounts table', function () {
         expect($staff->fresh()->is_super)->toBeTrue();
     });
 
-    it('warns when the promoted account still cannot enter the admin', function () {
-        account(['email' => 'customer@x.test', 'is_staff' => false, 'is_super' => false]);
+    it('refuses to promote a row outside the brumeAccounts() scope', function () {
+        $customer = account(['email' => 'customer@x.test', 'is_staff' => false, 'is_super' => false]);
 
         $this->artisan('brume:user', ['username' => 'customer@x.test', '--super' => true])
+            ->expectsOutputToContain('帳號「customer@x.test」不在後台帳號的範圍內（model 的 scopeBrumeAccounts() 排除了它），不能設為超級管理員。')
+            ->doesntExpectOutputToContain('已將')
+            ->assertFailed();
+
+        expect($customer->fresh()->is_super)->toBeFalse();
+    });
+
+    it('warns when the promoted account still cannot enter the admin', function () {
+        $model = new class extends Account
+        {
+            public function canAccessBrume(): bool
+            {
+                return false;
+            }
+        };
+        config(['brume.auth.model' => $model::class]);
+        $staff = account(['email' => 'staff@x.test', 'is_super' => false]);
+
+        $this->artisan('brume:user', ['username' => 'staff@x.test', '--super' => true])
             ->expectsOutputToContain('這個帳號目前不能進入後台')
             ->assertSuccessful();
+
+        expect($staff->fresh()->is_super)->toBeTrue();
     });
 
     it('creates no account', function (array $options) {

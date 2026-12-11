@@ -3,6 +3,7 @@
 namespace Brume\Console\Concerns;
 
 use Brume\Models\User;
+use Illuminate\Database\Eloquent\Model;
 
 use function Laravel\Prompts\password;
 
@@ -53,6 +54,12 @@ trait ManagesAdmins
     protected function ownTable(): bool
     {
         return config('brume.auth.table') !== 'brume_users';
+    }
+
+    /** Whether $account is inside the model's brumeAccounts() scope, i.e. a staff row and not, say, a customer. */
+    protected function isBrumeAccount(Model $account): bool
+    {
+        return $account->newQuery()->brumeAccounts()->whereKey($account->getKey())->exists();
     }
 
     /** @return class-string<User> */
