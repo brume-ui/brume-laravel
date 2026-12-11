@@ -9,20 +9,20 @@ importers:
   .:
     dependencies:
       '@brume-ui/brume-inertia':
-        specifier: 0.1.0-alpha.45
-        version: 0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.1.0-alpha.46
+        version: 0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@brume-ui/brume-react':
-        specifier: 0.1.0-alpha.45
-        version: 0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.1.0-alpha.46
+        version: 0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@brume-ui/brume-renderer':
-        specifier: 0.1.0-alpha.45
-        version: 0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.1.0-alpha.46
+        version: 0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@brume-ui/brume-schema':
-        specifier: 0.1.0-alpha.45
-        version: 0.1.0-alpha.45
+        specifier: 0.1.0-alpha.46
+        version: 0.1.0-alpha.46
       '@brume-ui/brume-tokens':
-        specifier: 0.1.0-alpha.45
-        version: 0.1.0-alpha.45
+        specifier: 0.1.0-alpha.46
+        version: 0.1.0-alpha.46
       '@inertiajs/react':
         specifier: 2.3.29
         version: 2.3.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -54,29 +54,29 @@ importers:
 
 packages:
 
-  '@brume-ui/brume-inertia@0.1.0-alpha.45':
-    resolution: {integrity: sha512-C//qutH1uSL/2bNs8zSjv16gxKtMx1E5+Ty/B2Qjlp/AOCFklL3qtlfqRCwz8Z3FQWTrSXTv2KMhiGLELCuUAA==}
+  '@brume-ui/brume-inertia@0.1.0-alpha.46':
+    resolution: {integrity: sha512-GVISCo58T470S9lT23DhsDQQlNsc7hKYvvSpil5TA7pA1GxSMpWpNkK3toYjZRWzuw53Z4QdezlZWej0CBvq0A==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@brume-ui/brume-react@0.1.0-alpha.45':
-    resolution: {integrity: sha512-rkD0hjHKpksDSEyQVJi3Scsm9nOe1AFGjbbrFOV9BAFUbbFjg4Uk0vFbNdABShHSBk6moBY4C9ANGodGMaRQOw==}
+  '@brume-ui/brume-react@0.1.0-alpha.46':
+    resolution: {integrity: sha512-BPX7ORcTtbQcd8KXMGSW2890Yy4yri01X7S3F9bX8V4e0b9wT9omeUQCcD16+yPxm/tl91WTsfPRkRdbCPjzNg==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@brume-ui/brume-renderer@0.1.0-alpha.45':
-    resolution: {integrity: sha512-Sra62HknzFJJTJ+HS3ztH88ti3YgblzS+rIXrhiJhMVBNuClPi3J+LGoiEbIdwqdSh56ZP+dnCgc/3UTyOdPbQ==}
+  '@brume-ui/brume-renderer@0.1.0-alpha.46':
+    resolution: {integrity: sha512-RTl1dnPmYj4LZ7UJB4n/Y/eTS40ZchNXZ1C1G349GB7y3X+MooWJ7oJH4N9J6J1g6dkXA4V9h6UQS6cgXCY5fA==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@brume-ui/brume-schema@0.1.0-alpha.45':
-    resolution: {integrity: sha512-yV7XqRvheWmmjWGflS34Mz0wydNZpiM5HD4aGzzAQKZ6womCfTX3vcd6v7NvbNHsRMvNBIXGedK14qolG5ePuw==}
+  '@brume-ui/brume-schema@0.1.0-alpha.46':
+    resolution: {integrity: sha512-yL5CNQ23F3SnC/mj1ytesPJYTzOAc1ur4WP4xh7l+Ym5kPXmGRa/1IdtOu7xPZ1jaASL5yNz0TzBr4EZsPSW9g==}
 
-  '@brume-ui/brume-tokens@0.1.0-alpha.45':
-    resolution: {integrity: sha512-tkX278sc5jPKrhfI3A5P5k0pon/OhctpZVLAPxLXpbxkb4grXKaGIB83n1ItXB7E6qR3uoFfuKM9NsLiR7OZJQ==}
+  '@brume-ui/brume-tokens@0.1.0-alpha.46':
+    resolution: {integrity: sha512-zPLro0Gb5MwvFmMjj3uo56bUmBdSl8QBxu+ZmIMtz3hArKFwiSZyH5Ik3bm07gorq6VpbW7kcx8YkAZRx+NZHg==}
 
   '@dnd-kit/accessibility@3.1.1':
     resolution: {integrity: sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==}
@@ -1511,11 +1511,11 @@ packages:
 
 snapshots:
 
-  '@brume-ui/brume-inertia@0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@brume-ui/brume-inertia@0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@brume-ui/brume-react': 0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brume-ui/brume-renderer': 0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brume-ui/brume-schema': 0.1.0-alpha.45
+      '@brume-ui/brume-react': 0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@brume-ui/brume-renderer': 0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@brume-ui/brume-schema': 0.1.0-alpha.46
       '@inertiajs/react': 2.3.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -1525,10 +1525,10 @@ snapshots:
       - debug
       - supports-color
 
-  '@brume-ui/brume-react@0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@brume-ui/brume-react@0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@brume-ui/brume-schema': 0.1.0-alpha.45
-      '@brume-ui/brume-tokens': 0.1.0-alpha.45
+      '@brume-ui/brume-schema': 0.1.0-alpha.46
+      '@brume-ui/brume-tokens': 0.1.0-alpha.46
       '@dnd-kit/core': 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@dnd-kit/utilities': 3.2.2(react@19.3.1)
@@ -1561,10 +1561,10 @@ snapshots:
       - '@types/react-dom'
       - supports-color
 
-  '@brume-ui/brume-renderer@0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@brume-ui/brume-renderer@0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@brume-ui/brume-react': 0.1.0-alpha.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brume-ui/brume-schema': 0.1.0-alpha.45
+      '@brume-ui/brume-react': 0.1.0-alpha.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@brume-ui/brume-schema': 0.1.0-alpha.46
       lucide-react: 1.62.0(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -1573,11 +1573,11 @@ snapshots:
       - '@types/react-dom'
       - supports-color
 
-  '@brume-ui/brume-schema@0.1.0-alpha.45':
+  '@brume-ui/brume-schema@0.1.0-alpha.46':
     dependencies:
       '@sinclair/typebox': 0.34.52
 
-  '@brume-ui/brume-tokens@0.1.0-alpha.45': {}
+  '@brume-ui/brume-tokens@0.1.0-alpha.46': {}
 
   '@dnd-kit/accessibility@3.1.1(react@19.3.1)':
     dependencies:
