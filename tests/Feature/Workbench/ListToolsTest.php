@@ -1,6 +1,10 @@
 <?php
 
+use Brume\Facades\Brume;
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Models\Role;
+use Brume\Models\Setting;
+use Brume\Settings\SettingsStore;
 use Brume\Tests\Support\JsonSchema;
 use Brume\Tests\Support\ListRules;
 use Illuminate\Http\UploadedFile;
@@ -17,6 +21,7 @@ use Workbench\App\Support\E2e;
 use Workbench\Database\Seeders\CatalogSeeder;
 use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
+use Workbench\Database\Seeders\PermissionSeeder;
 
 use function Orchestra\Testbench\workbench_path;
 
@@ -182,6 +187,28 @@ it('puts the list-tools rows back on every run of ListToolsSeeder', function () 
     expect(ShowcaseItem::query()->where('sku', 'like', 'LT-%')->count())->toBe(ListToolsSeeder::COUNT)
         ->and(ShowcaseItem::query()->where('sku', 'LT-041')->value('stock'))->toBe(91)
         ->and(StockImport::query()->count())->toBe(0);
+});
+
+it('puts the settings back to nothing stored, deletes the logo file and restores the demo roles', function () {
+    Storage::fake('public');
+    Storage::disk('public')->put('brume/settings/logo.png', 'png');
+    (new PermissionSeeder)->run();
+    $support = Role::query()->where('slug', 'support')->sole();
+    $seeded = $support->permissions();
+    $support->syncPermissions([...$seeded, 'brume.settings.view']);
+    app(SettingsStore::class)->put(['brume.name' => '別的名字', 'brume.logo' => 'brume/settings/logo.png', 'shop.phone' => '02-1234']);
+
+    asE2e(fn () => $this->postJson('/admin/_demo/settings/reset')->assertOk());
+
+    expect(Setting::query()->count())->toBe(0)
+        ->and(Brume::setting('brume.name'))->toBeNull()
+        ->and(Storage::disk('public')->exists('brume/settings/logo.png'))->toBeFalse()
+        ->and($support->fresh()->permissions())->toEqualCanonicalizing($seeded);
+
+    putenv(E2e::FLAG);
+    app(SettingsStore::class)->put(['brume.name' => '試用者的名字']);
+    $this->postJson('/admin/_demo/settings/reset')->assertNotFound();
+    expect(Brume::setting('brume.name'))->toBe('試用者的名字');
 });
 
 it('answers the data-wiping demo resets with a 404 and touches nothing outside the e2e suite', function () {

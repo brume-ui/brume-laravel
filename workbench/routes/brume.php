@@ -8,11 +8,14 @@ use Brume\Facades\Brume;
 use Brume\Html\HtmlSanitizer;
 use Brume\Menu\MenuBuilder;
 use Brume\Menu\MenuImporter;
+use Brume\Models\Setting;
 use Brume\Resource\ResourceRouteRegistrar;
+use Brume\Settings\SettingsStore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Workbench\App\Http\Controllers\CaptchaDemoController;
 use Workbench\App\Http\Controllers\CategoryBoardController;
 use Workbench\App\Http\Controllers\CategoryEntryController;
@@ -40,6 +43,7 @@ use Workbench\Database\Seeders\CatalogSeeder;
 use Workbench\Database\Seeders\DatabaseSeeder;
 use Workbench\Database\Seeders\ListToolsSeeder;
 use Workbench\Database\Seeders\PartnerApplicationSeeder;
+use Workbench\Database\Seeders\PermissionSeeder;
 
 Route::brumeResource('compositions', CompositionController::class)->names('brume.compositions');
 Route::brumeResource('orders', OrderController::class)->names('brume.orders');
@@ -146,6 +150,22 @@ Route::post('_demo/menu/reset', function () {
 
     return response()->json(['ok' => true]);
 })->name('brume.demo.menu.reset');
+
+// Workbench only (e2e, not in the menu): 系統管理 → 設定 back to nothing stored (every value from config), the stored logo file
+// deleted, and the demo roles back to PermissionSeeder's (the settings e2e grants 客服 brume.settings.view). 404 outside the
+// e2e suite (E2e::only): it deletes every stored setting.
+Route::post('_demo/settings/reset', function () {
+    E2e::only();
+    $logo = Brume::setting('brume.logo');
+    if (is_string($logo)) {
+        Storage::disk(config('brume.uploads.disk', 'public'))->delete($logo);
+    }
+    Setting::query()->delete();
+    app(SettingsStore::class)->forget();
+    (new PermissionSeeder)->run();
+
+    return response()->json(['ok' => true]);
+})->name('brume.demo.settings.reset');
 
 // Workbench only (e2e, not in the menu): the 商品 rich text columns. `reset` puts the seeded values
 // back on every DEMO product, `legacy` writes HTML straight into the database (as a

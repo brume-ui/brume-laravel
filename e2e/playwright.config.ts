@@ -24,7 +24,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: ["grid.spec.ts", "form.spec.ts", "composition.spec.ts", "polish.spec.ts", "catalog.spec.ts", "promotions.spec.ts", "ordering.spec.ts", "rich-text.spec.ts", "fields-3.spec.ts", "fields-4.spec.ts", "fields-5.spec.ts", "fields-6.spec.ts", "page.spec.ts", "list-tools.spec.ts", "metrics.spec.ts", "menu.spec.ts", "operation-log.spec.ts", "step-form.spec.ts", "precompiled.spec.ts"],
+      testIgnore: ["grid.spec.ts", "form.spec.ts", "composition.spec.ts", "polish.spec.ts", "catalog.spec.ts", "promotions.spec.ts", "ordering.spec.ts", "rich-text.spec.ts", "fields-3.spec.ts", "fields-4.spec.ts", "fields-5.spec.ts", "fields-6.spec.ts", "page.spec.ts", "list-tools.spec.ts", "metrics.spec.ts", "menu.spec.ts", "operation-log.spec.ts", "step-form.spec.ts", "settings.spec.ts", "precompiled.spec.ts"],
     },
     // grid.spec.ts ships and deletes seeded orders, which the dashboard and 訂單 checks above
     // count on, so it runs once they are done.
@@ -83,8 +83,12 @@ export default defineConfig({
     // 合作申請 (the step form demo): creates its own applications and drafts and puts the three seeded applications back
     // before every test and afterwards (/admin/_demo/partner-applications/reset).
     { name: 'step-form', use: { ...devices['Desktop Chrome'] }, testMatch: 'step-form.spec.ts', dependencies: ['operation-log'], retries: 0, fullyParallel: false },
+    // 系統管理 → 設定: stores the name, accent and logo every page shows and grants 客服 檢視 on it, so it runs after
+    // everything that reads the sidebar or the roles; puts nothing-stored and the seeded roles back before every test and
+    // afterwards (/admin/_demo/settings/reset).
+    { name: 'settings', use: { ...devices['Desktop Chrome'] }, testMatch: 'settings.spec.ts', dependencies: ['step-form'], retries: 0, fullyParallel: false },
     // The committed dist/ (precompiled mode) in a real browser: the lazy editor chunk and its CSS.
-    { name: 'precompiled', use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${PRECOMPILED_PORT}` }, testMatch: 'precompiled.spec.ts', dependencies: ['step-form'], retries: 0 },
+    { name: 'precompiled', use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${PRECOMPILED_PORT}` }, testMatch: 'precompiled.spec.ts', dependencies: ['settings'], retries: 0 },
   ],
   webServer: [
     {

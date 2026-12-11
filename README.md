@@ -1314,6 +1314,200 @@ group was renamed, a new 系統管理 group is created at the end of the menu fo
 `Brume\Form\FormSaver` is internal, not an extension point: `save()` gained an optional 4th parameter
 (`?string $event`), so a subclass overriding `save()` must add it.
 
+## Settings page
+
+系統管理 → 設定 (`/admin/auth/settings`) lets an admin change the admin's name, logo, accent colour and menu
+position without a deploy, and holds any settings your project declares. Values live in the `brume_settings`
+table on the default connection, one row per key.
+
+### Built-in keys
+
+| Key | Field | Overrides | Accepted |
+|---|---|---|---|
+| `brume.name` | 後台名稱 | `brume.name` | up to 60 characters; empty uses the config |
+| `brume.logo` | Logo | (none) | png, jpeg or webp, up to 1 MB |
+| `brume.accent` | 主色 | `brume.layout.accent` | `#rgb` or `#rrggbb`, dark enough for white text |
+| `brume.menu_position` | 選單位置 | `brume.layout.menu_position` | `side` (側邊) or `top` (上方) |
+
+The sidebar, the top menu and the login page read the stored value and fall back to the config. A stored value
+Brume cannot use (an accent that is not a hex colour, an unknown menu position, a logo whose file is gone)
+is ignored: the page renders with the config value and one warning per request goes to the log.
+
+The logo is stored on `brume.uploads.disk` under `brume/settings`, so that disk must be publicly reachable
+(`php artisan storage:link` for the default `public` disk). Replacing or clearing it deletes the old file. SVG is
+not accepted, because an SVG can carry script. The logo shows at the top of the sidebar (or left of the top
+menu) and above the login form.
+
+### Permissions
+
+The page has the key `brume.settings` with two abilities: `view` (檢視) shows the form read only, and `update`
+(修改) may save it and upload a logo. A request to save without `update` gets a 403. Super admins have both.
+Every save writes one `update` row to the [operation log](#operation-log), resource `brume.settings`, with the
+changed keys only and the usual masking.
+
+### Reading a setting: `Brume::setting()`
+
+```php
+use Brume\Facades\Brume;
+
+$phone = Brume::setting('shop.phone');               // null when not stored
+$open = Brume::setting('shop.open', true);           // the default when missing, null or ''
+$all = Brume::settings();                            // ['brume.name' => '…', 'shop.phone' => '…', …]
+```
+
+`Brume::setting()` returns the default when the key is not stored or its value is `null` or `''`. Reading
+never throws: before `php artisan migrate` has created the table, or when the cache store fails, you get the
+default.
+
+### Your own settings: `Brume::settingsForm()`
+
+Add sections in a service provider's `boot()`. Each section becomes a tab after the built-in 後台 tab (with no
+sections of your own, the page has no tabs). Field names are the setting keys:
+
+```php
+use Brume\Facades\Brume;
+use Brume\Form\Form;
+
+public function boot(): void
+{
+    Brume::settingsForm(fn (Form $form) => $form->section('商店', function (Form $form) {
+        $form->text('shop.phone', '客服電話')->rules('nullable|max:20');
+        $form->switch('shop.open', '接受訂單');
+    }));
+}
+```
+
+- Any form field works, with its rules, defaults and uploads. A key with dots is stored whole (`shop.phone`);
+  an array value (a multiple select, for example) is stored as one JSON value under its key.
+- Keys starting with `brume.` are reserved for the built-in settings: declaring one throws a `LogicException`.
+- `settingsForm()` may be called many times; the sections appear in call order.
+- A save writes only the keys the form declares. A key whose field you later remove keeps its stored row, so
+  `Brume::setting()` still returns it until you delete the row.
+
+### Caching
+
+All settings are read in one query and cached under the key `brume:settings:v1` in the store named by
+`brume.settings.cache_store` (null, the default, uses the app's default store). Within a request they are read
+once. A save forgets the cache, so every server sharing the cache store sees the new values on its next
+request; the cached copy also expires after an hour.
+
+```php
+'settings' => [
+    'cache_store' => null,   // e.g. 'redis'
+],
+```
+
+### Do not store secrets here
+
+Settings are stored as plain JSON, readable by anyone with `brume.settings.view` and by anything that reads the
+database or the cache. Keep API keys, passwords and tokens in `.env` and config, not in a settings field. (A
+`password` field's value is masked in the operation log, but it is still stored in clear text.)
+
+### Upgrading
+
+Run `php artisan migrate`. It creates `brume_settings` and, when `brume_menu` already has rows, appends 設定
+under 系統管理 (once), the same way 操作紀錄 was added. Until a role is given `brume.settings.view`, only super
+admins see it. With nothing stored, the admin looks exactly as before: every value comes from the config.
+
+## Using your own accounts table
+
+By default admins live in Brume's own `brume_users` table. A project that already has an accounts table, for
+example one `users` table shared by staff and customers, can sign admins in from it instead.
+
+### Setup
+
+1. **Use a separate guard over the shared table.** Keep `brume.auth.guard` at its default `brume` (or any guard
+   name your storefront does not use): Brume registers a session guard of that name with its own provider. Do
+   **not** point it at the storefront's guard (`web`): Brume signs out anyone it refuses, so a customer who
+   opens `/admin` would be signed out of the shop too.
+
+   ```php
+   // config/brume.php
+   'auth' => [
+       'guard' => 'brume',
+       'model' => App\Models\User::class,
+       'table' => 'users',
+       'username' => 'email',   // the column admins sign in with
+   ],
+   ```
+
+2. **Add the trait and the contract to the model, before you upgrade.** Brume checks at boot that
+   `brume.auth.model` implements `Brume\Contracts\BrumeUser`. Without it every artisan command fails, including
+   the `package:discover` that `composer install` runs, so add these lines first:
+
+   ```php
+   use Brume\Contracts\BrumeUser;
+   use Brume\Models\Concerns\BrumeAccount;
+   use Illuminate\Database\Eloquent\Builder;
+
+   class User extends Authenticatable implements BrumeUser
+   {
+       use BrumeAccount;
+
+       // Who may sign in to the admin. Checked on every login and every request.
+       public function canAccessBrume(): bool
+       {
+           return $this->is_staff;
+       }
+
+       // Which rows the 管理員 page, the commands and the last-super-admin checks see.
+       public function scopeBrumeAccounts(Builder $query): void
+       {
+           $query->where('is_staff', true);
+       }
+   }
+   ```
+
+   On a shared table, override **both**: the trait's defaults let every row in. Keep them in agreement, so the
+   scope holds exactly the rows `canAccessBrume()` allows. The trait reads `is_super` and `disabled_at`, the login
+   from the `brume.auth.username` column (`brumeLogin()`), the display name from `name` (`brumeDisplayName()`,
+   falling back to the login) and the avatar from `avatar` when the row has that column (`brumeAvatarUrl()`).
+   Override any of these when your columns differ.
+
+3. **`brume.auth.username`.** Defaults to `username`. Set to `email`, the login page asks for an Email (an
+   `email` input, validated as an email address). The login form still posts the field as `username`; Brume maps
+   it to the configured column. The login throttle and the operation log use the same value.
+
+4. **Migrate.** Create your accounts table **before** Brume's migrations run (`brume_role_user.user_id` has a
+   foreign key to it), then run `php artisan migrate`. When `brume.auth.table` is not `brume_users`, Brume:
+   - does not create `brume_users`, and a rollback never drops your table;
+   - adds `is_super` and `disabled_at` to your table only when they are missing, and a rollback leaves them;
+   - makes **no** row a super admin.
+
+   Only integer `id` keys are supported. For UUID or ULID keys, publish the migrations and change
+   `brume_role_user.user_id` as described under [Permissions](#permissions).
+
+5. **Make a super admin.** `php artisan brume:user <login> --super` promotes an existing account, found by the
+   `brume.auth.username` column. It refuses a row outside `scopeBrumeAccounts()` (a customer), and on your own
+   table it never creates an account: create staff the way your project already does. The same `--super`
+   promotion of an existing account also works with the default `brume_users` table.
+
+### What changes in the admin
+
+- A customer with the right password gets exactly the same message as a wrong password (「帳號或密碼不正確，請再試一次。」), and the
+  attempt is logged as `login_failed`. A signed-in admin for whom `canAccessBrume()` turns false is signed out on
+  the next request, like a disabled admin.
+- 管理員 lists only the rows in `scopeBrumeAccounts()`. It has no 新增, and editing changes only 角色, 超級管理員
+  and 停用: the name, login, password and avatar belong to your project and are never written. A customer's id
+  gets a 404 there (edit, save, 停用／啟用).
+- `php artisan brume:password <login>` finds the account by the login column, refuses customers, stores a
+  hashed password (your model needs no `hashed` cast) and renews `remember_token` only when your table has that
+  column.
+- `brume:install` creates no admin on your own table; it tells you to run `brume:user <login> --super`.
+
+### Upgrading
+
+Brume's permission migration marks every existing account as a super admin only on `brume_users`. A project
+that **already** ran Brume's migrations with `brume.auth.table` pointing at a shared table (a release before
+this one) had every row of that table, customers included, marked `is_super`. Editing the migration cannot undo
+that, so check it yourself:
+
+```sql
+SELECT id, email FROM users WHERE is_super = 1;
+-- then keep only real staff, e.g.
+UPDATE users SET is_super = 0 WHERE is_staff = 0;
+```
+
 ## Not yet available
 
 These are planned for later sub-plans and phases:
@@ -1476,6 +1670,10 @@ and 訂單摘要 against the real stack; it resets its own `LT-` items before ea
 the lazy editor chunk and its CSS load and the editor is themed. `step-form.spec.ts` (the `step-form` project, after
 `operation-log` and before `precompiled`) drives 合作申請: step checks, the 企業-only step, drafts with an upload,
 resume and discard, edit-mode jumps, a final 422 that jumps back to an earlier step and the whole flow by keyboard.
+`settings.spec.ts` (the `settings` project, after `step-form` and before `precompiled`) drives 系統管理 → 設定: a new
+後台名稱 and 主色 reach the sidebar, the accent variable and the login page, a png logo shows in the sidebar and on the
+login page, a role holding only 檢視 gets the read-only form and a refused save, plus axe and light/dark 1440/390
+screenshots. It starts every test from nothing stored and the seeded roles (`/admin/_demo/settings/reset`).
 
 CI and `composer e2e` install the published UI packages from `frontend/pnpm-lock.yaml` with a
 frozen lockfile before building the workbench. The frontend dist check and install smoke jobs use
