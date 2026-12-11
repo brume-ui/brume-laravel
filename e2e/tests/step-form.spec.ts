@@ -210,7 +210,8 @@ test('a draft saved on step 3 with a file resumes on step 3 with the file; submi
   const draftSave = page.waitForResponse((r) => new URL(r.url()).pathname === `${LIST}/_brume/draft` && r.request().method() === 'PUT');
   await button(page, '存草稿').click();
   expect((await draftSave).status()).toBe(200);
-  await expect(page.getByText('草稿已儲存', { exact: true })).toBeVisible();
+  // 下一步 may have autosaved just before, so an earlier 草稿已儲存 toast can still be on screen.
+  await expect(page.getByText('草稿已儲存', { exact: true }).last()).toBeVisible();
   expect((await stored(page, 'sunny@example.test')).drafts).toBe(1);
 
   // The saved values are the dirty guard's baseline: the reload is not held up.
