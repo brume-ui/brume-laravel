@@ -197,6 +197,7 @@ it('refuses an unknown, hidden or missing step', function () {
 });
 
 it('keeps the user own upload tokens and extends them, dropping anyone else', function () {
+    $this->freezeSecond(); // expiry assertions compare to the second
     $mine = drfUpload($this->user);
     $mineToo = drfUpload($this->user, field: 'gallery');
     $farOff = drfUpload($this->user, field: 'gallery', expires: now()->addDays(90));
