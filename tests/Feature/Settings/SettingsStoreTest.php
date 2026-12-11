@@ -80,7 +80,7 @@ it('reads the DB when the cache store throws', function () {
     Setting::query()->insert(['key' => 'k', 'value' => json_encode('db')]);
     $broken = Mockery::mock(Repository::class);
     $broken->shouldReceive('get')->andThrow(new RuntimeException('cache down'));
-    $broken->shouldReceive('forever')->andThrow(new RuntimeException('cache down'));
+    $broken->shouldReceive('put')->andThrow(new RuntimeException('cache down'));
     $broken->shouldReceive('forget')->andThrow(new RuntimeException('cache down'));
     Cache::shouldReceive('store')->andReturn($broken);
     $reporter = Mockery::mock(ExceptionHandler::class);
@@ -103,4 +103,40 @@ it('memoizes values within a request', function () {
     $store->all();
 
     expect($queries)->toBe(0);
+});
+
+it('does not cache the defaults while the table is missing', function () {
+    Schema::drop('brume_settings');
+    expect(nextRequest()->get('k', 'd'))->toBe('d')
+        ->and($this->fileCache->has('brume:settings:v1'))->toBeFalse();
+
+    Schema::create('brume_settings', function ($table) {
+        $table->string('key', 191)->primary();
+        $table->json('value')->nullable();
+        $table->timestamp('updated_at')->nullable();
+    });
+    Setting::query()->insert(['key' => 'k', 'value' => json_encode('v')]);
+
+    expect(nextRequest()->get('k'))->toBe('v');
+});
+
+it('does not cache anything when the DB read throws', function () {
+    $reporter = Mockery::mock(ExceptionHandler::class);
+    $reporter->shouldReceive('report')->atLeast()->once();
+    app()->instance(ExceptionHandler::class, $reporter);
+    DB::listen(fn () => throw new RuntimeException('db down'));
+
+    expect(nextRequest()->get('k', 'd'))->toBe('d')
+        ->and($this->fileCache->has('brume:settings:v1'))->toBeFalse();
+});
+
+it('writes the cache with a one hour ttl', function () {
+    $this->freezeSecond();
+    app(SettingsStore::class)->put(['k' => 'v']);
+    nextRequest()->all();
+
+    $this->travel(3599)->seconds();
+    expect($this->fileCache->has('brume:settings:v1'))->toBeTrue();
+    $this->travel(2)->seconds();
+    expect($this->fileCache->has('brume:settings:v1'))->toBeFalse();
 });

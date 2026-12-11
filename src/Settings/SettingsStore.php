@@ -17,6 +17,8 @@ class SettingsStore
 {
     public const CACHE_KEY = 'brume:settings:v1';
 
+    private const CACHE_TTL = 3600;
+
     /** @var array<string, mixed>|null */
     private ?array $memo = null;
 
@@ -77,9 +79,14 @@ class SettingsStore
         }
 
         $values = $this->fromDatabase();
+        if ($values === null) {
+            // Missing table or failed read: defaults for this instance only, never written to the shared cache.
+            return [];
+        }
 
         try {
-            $this->cache()->forever(self::CACHE_KEY, $values);
+            // A TTL, not forever: a read-then-write race or a failed forget() in put() can leave stale values for at most an hour.
+            $this->cache()->put(self::CACHE_KEY, $values, self::CACHE_TTL);
         } catch (Throwable $e) {
             report($e);
         }
@@ -87,19 +94,19 @@ class SettingsStore
         return $values;
     }
 
-    /** @return array<string, mixed> */
-    private function fromDatabase(): array
+    /** @return array<string, mixed>|null null when the table is missing or the read failed. */
+    private function fromDatabase(): ?array
     {
         try {
             if (! Schema::hasTable('brume_settings')) {
-                return [];
+                return null;
             }
 
             return Setting::query()->get()->mapWithKeys(fn (Setting $row) => [$row->key => $row->value])->all();
         } catch (Throwable $e) {
             report($e);
 
-            return [];
+            return null;
         }
     }
 
