@@ -48,7 +48,7 @@ function menuTitles(array $items, string $prefix = ''): array
 it('shows a super admin every item', function () {
     $this->actingAs(brumeUser(), 'brume');
 
-    expect(menuTitles(menuProps()['menu']))->toBe(['儀表板', '系統管理', '系統管理/管理員', '系統管理/角色', '系統管理/選單', '系統管理/操作紀錄', '訂單', '報表', '說明', '工具', '工具/稽核']);
+    expect(menuTitles(menuProps()['menu']))->toBe(['儀表板', '系統管理', '系統管理/管理員', '系統管理/角色', '系統管理/選單', '系統管理/操作紀錄', '系統管理/設定', '訂單', '報表', '說明', '工具', '工具/稽核']);
 });
 
 it('omits the 系統管理 group, unmarked routes and resources the role lacks', function () {

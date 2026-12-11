@@ -2,6 +2,7 @@
 
 namespace Workbench\App\Http\Controllers;
 
+use Brume\Facades\Brume;
 use Brume\Metrics\BarCard;
 use Brume\Metrics\DonutCard;
 use Brume\Metrics\LineCard;
@@ -9,6 +10,7 @@ use Brume\Metrics\StatCard;
 use Brume\Page\Page;
 use Brume\Page\Row;
 use Brume\Widgets\Alert;
+use Brume\Widgets\Callout;
 use Brume\Widgets\Card;
 use Brume\Widgets\Text;
 use Carbon\CarbonImmutable;
@@ -85,6 +87,8 @@ class DashboardController
                 ->column(4,
                     Card::make('待處理訂單', Text::make(sprintf('%d 筆待付款或待出貨。', Order::query()->whereIn('status', ['pending', 'paid'])->count()))),
                     Card::make('歡迎使用 Brume', Text::make('這是 workbench 的示範後台。左側選單有「訂單」列表、「元件展示」、「指標卡」、「自訂頁面」和「系統管理 → 管理員」。')),
+                    // A stored setting (系統管理 → 設定 → 商店), read the way a project reads its own.
+                    Callout::make('客服電話：'.Brume::setting('shop.phone', '未設定'), '商店'),
                 ));
     }
 

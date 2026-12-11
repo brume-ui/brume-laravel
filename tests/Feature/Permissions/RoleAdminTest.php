@@ -174,6 +174,7 @@ it('adds a 系統管理 group with 管理員 and 角色 to the default menu', fu
             ['title' => '角色', 'icon' => 'shield', 'url' => '/admin/auth/roles'],
             ['title' => '選單', 'icon' => 'list-tree', 'url' => '/admin/auth/menu'],
             ['title' => '操作紀錄', 'icon' => 'history', 'url' => '/admin/auth/logs'],
+            ['title' => '設定', 'icon' => 'sliders-horizontal', 'url' => '/admin/auth/settings'],
         ]);
 
     app()->setLocale('en');

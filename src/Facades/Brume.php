@@ -5,6 +5,7 @@ namespace Brume\Facades;
 use Brume\BrumeManager;
 use Brume\Contracts\Renderable;
 use Brume\Permissions\Catalog;
+use Closure;
 use Illuminate\Support\Facades\Facade;
 use Inertia\Response;
 
@@ -16,6 +17,7 @@ use Inertia\Response;
  * @method static void log(string $event, array $context = [])
  * @method static mixed setting(string $key, mixed $default = null)
  * @method static array settings()
+ * @method static void settingsForm(Closure $fn)
  * @method static string url(string $path = '/')
  *
  * @see BrumeManager

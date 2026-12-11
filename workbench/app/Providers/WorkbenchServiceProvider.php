@@ -2,6 +2,8 @@
 
 namespace Workbench\App\Providers;
 
+use Brume\Facades\Brume;
+use Brume\Form\Form;
 use Brume\Map\Geocoder;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\ServiceProvider;
@@ -56,9 +58,21 @@ class WorkbenchServiceProvider extends ServiceProvider
         // and survive a restart; e2e/serve.sh clears the cache at startup so reruns begin clean.
         config(['cache.default' => 'file']);
 
+        // 系統管理 → 設定 gets a 商店 tab; the dashboard reads shop.phone.
+        Brume::settingsForm(self::shopSettings(...));
+
         $this->loadTranslationsFrom(workbench_path('lang'), 'workbench');
         // Unnamespaced too, for lang/{zh_TW,zh_CN}/validation.php: Laravel ships English only.
         $this->app['translation.loader']->addPath(workbench_path('lang'));
+    }
+
+    /** The 商店 section of the settings page: the developer side of Brume::settingsForm(). Public for the tests. */
+    public static function shopSettings(Form $form): void
+    {
+        $form->section('商店', function (Form $form) {
+            $form->text('shop.phone', '客服電話')->rules('nullable|max:20');
+            $form->switch('shop.open', '接受訂單');
+        });
     }
 
     /**

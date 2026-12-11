@@ -7,6 +7,7 @@ use Brume\OperationLog\OperationLogger;
 use Brume\Permissions\Catalog;
 use Brume\Permissions\CatalogBuilder;
 use Brume\Settings\SettingsStore;
+use Closure;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -18,6 +19,9 @@ class BrumeManager
     public const SCHEMA_VERSION = '0.4.0';
 
     private ?Catalog $catalog = null;
+
+    /** @var list<Closure> */
+    private array $settingsForms = [];
 
     public const TOAST_TYPES = ['success', 'error', 'info', 'warning'];
 
@@ -80,6 +84,26 @@ class BrumeManager
     public function settings(): array
     {
         return app(SettingsStore::class)->all();
+    }
+
+    /**
+     * Add developer sections to 系統管理 → 設定: fn (Form $form) => $form->section('商店', fn (Form $form) => ...). Field names are
+     * the full setting keys (`shop.phone`); the `brume.` prefix is reserved. May be called many times: the closures run in
+     * order, after the built-in 後台 section, every time the page's form is built.
+     */
+    public function settingsForm(Closure $fn): void
+    {
+        $this->settingsForms[] = $fn;
+    }
+
+    /**
+     * @internal The closures given to settingsForm(), in order.
+     *
+     * @return list<Closure>
+     */
+    public function settingsForms(): array
+    {
+        return $this->settingsForms;
     }
 
     /**

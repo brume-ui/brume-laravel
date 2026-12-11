@@ -8,6 +8,7 @@ return [
     'roles' => 'Roles',
     'menu' => 'Menu',
     'logs' => 'Operation log',
+    'settings' => 'Settings',
     'import_group_url' => 'Group ":title" cannot have a url as well; its url was dropped.',
     'import_invalid' => 'A menu config entry is not an array (:type); it was skipped.',
     'import_failed' => 'Importing the menu failed (:message); fix it and run php artisan brume:menu-import.',

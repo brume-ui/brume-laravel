@@ -8,6 +8,7 @@ return [
     'roles' => '角色',
     'menu' => '選單',
     'logs' => '操作紀錄',
+    'settings' => '設定',
     'import_group_url' => '群組「:title」不能同時有網址，已略過它的網址。',
     'import_invalid' => '選單設定中有一個項目不是陣列（:type），已略過。',
     'import_failed' => '匯入選單失敗（:message），請修正後執行 php artisan brume:menu-import。',

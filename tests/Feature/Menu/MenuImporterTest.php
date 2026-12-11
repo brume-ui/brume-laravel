@@ -96,9 +96,9 @@ it('appends missing package pages under 系統管理', function () {
     $group = MenuItem::query()->where('type', 'group')->sole();
 
     expect($group->title)->toBe('brume::menu.system')->and($group->icon)->toBe('settings')->and($group->order)->toBe(2)
-        ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs'])
+        ->and($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs', 'brume.settings'])
         ->and($group->children->pluck('type')->unique()->all())->toBe(['page'])
-        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3, 4]);
+        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3, 4, 5]);
 });
 
 it('stores package page titles as translation keys, not the import-time locale', function () {
@@ -117,7 +117,7 @@ it('appends only the missing package pages to an existing 系統管理 group', f
 
     $group = MenuItem::query()->where('type', 'group')->sole();
 
-    expect($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs'])
+    expect($group->children->pluck('target')->all())->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs', 'brume.settings'])
         ->and($group->children->pluck('title')->first())->toBe('U')
         ->and(MenuItem::query()->where('type', 'group')->count())->toBe(1);
 });
@@ -207,7 +207,7 @@ it('appends 操作紀錄 once and counts what it appended', function () {
     expect($importer->appendMissingPackagePages())->toBe(1)
         ->and($importer->appendMissingPackagePages())->toBe(0)
         ->and(MenuItem::query()->where('type', 'group')->sole()->children->pluck('target')->all())
-        ->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.logs']);
+        ->toBe(['brume.users', 'brume.roles', 'brume.menu', 'brume.settings', 'brume.logs']);
 });
 
 it('creates 系統管理 at the end when the menu has none', function () {
@@ -217,11 +217,11 @@ it('creates 系統管理 at the end when the menu has none', function () {
         $group->delete();
     });
 
-    expect(app(MenuImporter::class)->appendMissingPackagePages())->toBe(4);
+    expect(app(MenuImporter::class)->appendMissingPackagePages())->toBe(5);
 
     $group = MenuItem::query()->where('type', 'group')->sole();
     expect($group->title)->toBe('brume::menu.system')->and($group->order)->toBe(2)
-        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3, 4]);
+        ->and($group->children->pluck('order')->all())->toBe([1, 2, 3, 4, 5]);
 });
 
 it('does nothing on an empty menu table', function () {

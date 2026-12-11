@@ -12,8 +12,10 @@ use Brume\Admin\UserResource;
 use Brume\Http\Controllers\AuthController;
 use Brume\Http\Controllers\CaptchaController;
 use Brume\Map\GeocodeController;
+use Brume\Permissions\CatalogBuilder;
 use Brume\Permissions\Permissions;
 use Brume\Permissions\RouteMeta;
+use Brume\Settings\SettingsPage;
 use Brume\Uploads\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,4 +45,14 @@ Route::name('brume.')->group(function () {
     // its own, so the checks brumeResource adds are named here (they reach the `_brume` endpoints too).
     Route::brumeGrid('auth/logs', OperationLogPage::class)->middleware(['brume.auth', 'brume.authorize'])->name('auth.logs.index')
         ->package()->permissionKey('brume.logs')->label('brume::menu.logs');
+
+    // 設定 (spec §5.4): plain routes on the reserved brume.settings key. The page carries the key, so it needs view and is
+    // listed in the menu; the save and the upload declare brume.settings.update, which gives the key exactly view and update.
+    Route::middleware(['brume.auth', 'brume.authorize'])->group(function () {
+        $edit = Route::get('auth/settings', [SettingsPage::class, 'edit'])->name('settings.edit')->label('brume::menu.settings');
+        $update = Route::put('auth/settings', [SettingsPage::class, 'update'])->name('settings.update');
+        $upload = Route::post('auth/settings/upload', [SettingsPage::class, 'upload'])->name('settings.upload');
+        RouteMeta::set([$edit, $update, $upload], [CatalogBuilder::PACKAGE => true, CatalogBuilder::KEY => 'brume.settings']);
+        RouteMeta::set([$update, $upload], [CatalogBuilder::PERMISSION => 'brume.settings.update']);
+    });
 });
