@@ -4,7 +4,7 @@
     <script{!! ($cspNonce = \Illuminate\Support\Facades\Vite::cspNonce()) ? ' nonce="'.e($cspNonce).'"' : '' !!}>(function(){try{var s=localStorage.getItem('brume.color-scheme');if(s==='light'||s==='dark'){document.documentElement.dataset.theme=s;}}catch(e){}})();</script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title inertia>{{ config('brume.name') }}</title>
+    <title inertia>{{ app(\Brume\Settings\Branding::class)->name() }}</title>
     {{ \Brume\Support\Assets::tags() }}
     @inertiaHead
 </head>

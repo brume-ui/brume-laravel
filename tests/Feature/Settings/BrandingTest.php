@@ -107,3 +107,32 @@ it('makes Color::accent follow the setting', function () {
 
     expect(Color::accent())->toBe('#123456');
 });
+
+it('renders the stored name in the html title', function () {
+    app(SettingsStore::class)->put(['brume.name' => 'Acme']);
+    $this->get('/admin/login')->assertSee('<title inertia>Acme</title>', false);
+
+    $this->actingAs(brumeUser(), 'brume');
+    $this->get('/admin')->assertSee('<title inertia>Acme</title>', false);
+});
+
+it('renders pages with a null logo when the disk throws', function () {
+    app(SettingsStore::class)->put(['brume.logo' => 'brume/logo.png']);
+    Storage::shouldReceive('disk')->andThrow(new RuntimeException('disk down'));
+    Log::spy();
+
+    $this->get('/admin/login')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('brume.app.logo', null));
+    Log::shouldHaveReceived('warning')->once();
+
+    $this->actingAs(brumeUser(), 'brume');
+    $this->get('/admin')->assertOk();
+});
+
+it('falls back to config for a stored accent with too little contrast', function () {
+    app(SettingsStore::class)->put(['brume.accent' => '#ffff00']);
+    config(['brume.layout.accent' => '#123456']);
+    Log::spy();
+
+    expect(app(Branding::class)->accent())->toBe('#123456');
+    Log::shouldHaveReceived('warning')->once();
+});

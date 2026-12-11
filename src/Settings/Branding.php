@@ -2,9 +2,11 @@
 
 namespace Brume\Settings;
 
+use Brume\BrumeServiceProvider;
 use Brume\Support\Color;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * The admin's name, logo, accent and menu position: the stored setting when it is valid, else config.
@@ -47,9 +49,15 @@ class Branding
                 return null;
             }
 
-            $disk = Storage::disk(config('brume.uploads.disk', 'public'));
+            try {
+                $disk = Storage::disk(config('brume.uploads.disk', 'public'));
 
-            return $disk->exists($path) ? $disk->url($path) : null;
+                return $disk->exists($path) ? $disk->url($path) : null;
+            } catch (Throwable) {
+                $this->invalid('brume.logo');
+
+                return null;
+            }
         });
     }
 
@@ -59,7 +67,7 @@ class Branding
             $value = $this->stored('brume.accent');
 
             if ($value !== null) {
-                if (Color::isHex($value)) {
+                if (Color::isHex($value) && Color::contrast('#ffffff', $value) >= BrumeServiceProvider::MIN_ACCENT_CONTRAST) {
                     return $value;
                 }
                 $this->invalid('brume.accent');
