@@ -6136,6 +6136,16 @@
                 "name": {
                   "type": "string"
                 },
+                "logo": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "locale": {
                   "anyOf": [
                     {
@@ -23343,6 +23353,42 @@
       "properties": {
         "savedAt": {
           "type": "string"
+        }
+      }
+    },
+    "LoginPageProps": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "loginField": {
+          "type": "object",
+          "required": [
+            "label",
+            "type",
+            "autocomplete"
+          ],
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "anyOf": [
+                {
+                  "const": "text",
+                  "type": "string"
+                },
+                {
+                  "const": "email",
+                  "type": "string"
+                }
+              ]
+            },
+            "autocomplete": {
+              "type": "string"
+            }
+          }
         }
       }
     }
