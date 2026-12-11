@@ -423,6 +423,20 @@ final class Permissions
         return $user instanceof Model && $user->getAttribute('disabled_at') !== null;
     }
 
+    /**
+     * Whether $user may be signed in to the admin at all: not disabled, and the account model's
+     * canAccessBrume() agrees (a customer row of a shared accounts table never may). Checked at login
+     * and on every request by Authenticate; isDisabled() alone stays the 管理員 page's 停用 state.
+     */
+    public function mayEnter(Authenticatable $user): bool
+    {
+        if ($this->isDisabled($user)) {
+            return false;
+        }
+
+        return ! method_exists($user, 'canAccessBrume') || (bool) $user->canAccessBrume();
+    }
+
     private function undeclared(LogicException $e): null
     {
         if (app()->environment('local', 'testing')) {

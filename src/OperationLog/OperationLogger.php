@@ -3,6 +3,7 @@
 namespace Brume\OperationLog;
 
 use Brume\BrumeManager;
+use Brume\Contracts\BrumeUser;
 use Brume\Models\OperationLog;
 use Brume\Permissions\Permissions;
 use Closure;
@@ -30,7 +31,7 @@ final class OperationLogger
 
     /**
      * Writes one row for the current request. $context keys: user (Authenticatable|null; default Permissions::user()),
-     * username (string; default user's `username` attribute, else auth identifier), permission, resource,
+     * username (string; default the user's brumeLogin(), else its `username` attribute, else auth identifier), permission, resource,
      * record_key (string|int|list<string|int>|null), changes (array|null; masked here). An event longer than the column's 32
      * characters is cut to 32. Never throws.
      */
@@ -189,6 +190,10 @@ final class OperationLogger
     {
         if ($user === null) {
             return '';
+        }
+
+        if ($user instanceof BrumeUser) {
+            return $user->brumeLogin();
         }
 
         $username = method_exists($user, 'getAttribute') ? $user->getAttribute('username') : null;

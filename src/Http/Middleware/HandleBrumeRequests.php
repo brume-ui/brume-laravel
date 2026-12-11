@@ -3,6 +3,7 @@
 namespace Brume\Http\Middleware;
 
 use Brume\BrumeManager;
+use Brume\Contracts\BrumeUser;
 use Brume\Facades\Brume;
 use Brume\Menu\MenuBuilder;
 use Brume\Permissions\Permissions;
@@ -153,6 +154,16 @@ class HandleBrumeRequests extends Middleware
 
         if ($user === null) {
             return null;
+        }
+
+        // Through the account contract (spec §6.2a), so a project's own accounts table fills the same keys.
+        if ($user instanceof BrumeUser) {
+            return [
+                'id' => $user->getAuthIdentifier(),
+                'name' => $user->brumeDisplayName(),
+                'username' => $user->brumeLogin(),
+                'avatar' => $user->brumeAvatarUrl(),
+            ];
         }
 
         return [

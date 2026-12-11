@@ -44,8 +44,9 @@ class Authenticate
 
         $user = Auth::guard($guard)->user();
 
-        // Through Permissions, so a host-configured brume.auth.model is checked too.
-        if ($user !== null && app(Permissions::class)->isDisabled($user)) {
+        // Through Permissions, so a host-configured brume.auth.model is checked too. Disabled, or no
+        // longer allowed in by canAccessBrume(): signed out the same way.
+        if ($user !== null && ! app(Permissions::class)->mayEnter($user)) {
             return $this->vary($request, $this->refuseDisabled($request, $guard));
         }
 
@@ -54,7 +55,7 @@ class Authenticate
         return $next($request);
     }
 
-    /** Disabled while signed in: end the session now. Pages go to the login, XHR gets a 401. */
+    /** Disabled (or refused by canAccessBrume()) while signed in: end the session now. Pages go to the login, XHR gets a 401. */
     protected function refuseDisabled(Request $request, string $guard): Response
     {
         Auth::guard($guard)->logout();

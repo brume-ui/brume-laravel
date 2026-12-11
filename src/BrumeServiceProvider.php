@@ -7,6 +7,7 @@ use Brume\Console\InstallCommand;
 use Brume\Console\MenuImportCommand;
 use Brume\Console\PasswordCommand;
 use Brume\Console\UserCommand;
+use Brume\Contracts\BrumeUser;
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Html\HtmlSanitizer;
 use Brume\Http\Controllers\NotFoundController;
@@ -79,6 +80,7 @@ class BrumeServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->ensureAccountContract();
         $this->ensureValidAccent();
 
         if ($this->app->environment('local')) {
@@ -248,6 +250,19 @@ class BrumeServiceProvider extends ServiceProvider
                 'driver' => 'eloquent',
                 'model' => config('brume.auth.model'),
             ]]);
+        }
+    }
+
+    /** Brume reads accounts only through BrumeUser (spec §6.2), so a model without it fails at boot, not on a login. */
+    protected function ensureAccountContract(): void
+    {
+        $model = config('brume.auth.model');
+
+        if (! is_string($model) || ! is_a($model, BrumeUser::class, true)) {
+            throw new LogicException(sprintf(
+                'brume.auth.model（%s）沒有實作 Brume\Contracts\BrumeUser。請在 model 加上 `use Brume\Models\Concerns\BrumeAccount;` 並 `implements BrumeUser`。',
+                is_string($model) ? $model : get_debug_type($model),
+            ));
         }
     }
 

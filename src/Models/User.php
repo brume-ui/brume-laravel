@@ -2,11 +2,14 @@
 
 namespace Brume\Models;
 
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Brume\Contracts\BrumeUser;
+use Brume\Models\Concerns\BrumeAccount;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements BrumeUser
 {
+    use BrumeAccount;
+
     protected $fillable = ['username', 'password', 'name', 'avatar'];
 
     protected $hidden = ['password', 'remember_token'];
@@ -23,20 +26,5 @@ class User extends Authenticatable
             'is_super' => 'boolean',
             'disabled_at' => 'datetime',
         ];
-    }
-
-    public function roles(): BelongsToMany
-    {
-        return $this->belongsToMany(Role::modelClass(), 'brume_role_user', 'user_id', 'role_id');
-    }
-
-    public function isSuper(): bool
-    {
-        return (bool) $this->is_super;
-    }
-
-    public function isDisabled(): bool
-    {
-        return $this->disabled_at !== null;
     }
 }

@@ -4,6 +4,7 @@ namespace Brume\Http\Controllers;
 
 use Brume\Facades\Brume;
 use Brume\Http\Middleware\Authenticate;
+use Brume\Permissions\Permissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,21 +23,28 @@ class AuthController
     {
         return Brume::page('brume/login', array_filter([
             'status' => $request->session()->get('status'),
+            'loginField' => $this->loginField(),
         ]));
     }
 
     public function login(Request $request): RedirectResponse
     {
-        $credentials = $request->validate([
-            'username' => ['required', 'string'],
+        $email = $this->column() === 'email';
+
+        // The request key stays `username` whatever column it is matched against (spec §6.3).
+        $input = $request->validate([
+            'username' => $email ? ['required', 'string', 'email'] : ['required', 'string'],
             'password' => ['required', 'string'],
         ], [
-            'username.required' => __('brume::auth.username_required'),
+            'username.required' => __($email ? 'brume::auth.email_required' : 'brume::auth.username_required'),
+            'username.email' => __('brume::auth.email_invalid'),
             'password.required' => __('brume::auth.password_required'),
         ]);
+        $login = $input['username'];
+        $credentials = [$this->column() => $login, 'password' => $input['password']];
 
         // Namespaced so it never shares a counter with the host's own login limiter.
-        $throttleKey = 'brume-login:'.Str::lower($credentials['username']).'|'.$request->ip();
+        $throttleKey = 'brume-login:'.Str::lower($login).'|'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
             throw ValidationException::withMessages([
@@ -44,13 +52,14 @@ class AuthController
             ]);
         }
 
-        // A disabled account fails exactly like a wrong password, so the form never reveals account state.
-        $enabled = fn ($user) => ! $user->isDisabled();
+        // A disabled account, or one canAccessBrume() refuses (a customer of a shared accounts table),
+        // fails exactly like a wrong password, so the form never reveals that the account exists.
+        $mayEnter = fn ($user) => app(Permissions::class)->mayEnter($user);
 
-        if (! $this->guard()->attemptWhen($credentials, $enabled, $request->boolean('remember'))) {
+        if (! $this->guard()->attemptWhen($credentials, $mayEnter, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
-            // Only the attempted username: never the password, and no user even when the username exists.
-            Brume::log('login_failed', ['user' => null, 'username' => $credentials['username']]);
+            // Only the attempted login: never the password, and no user even when the account exists.
+            Brume::log('login_failed', ['user' => null, 'username' => $login]);
 
             throw ValidationException::withMessages([
                 'username' => __('brume::auth.failed'),
@@ -91,6 +100,25 @@ class AuthController
         $home = Brume::url('/');
 
         return $home === '/' || $path === $home || str_starts_with($path, $home.'/') ? $url : null;
+    }
+
+    /** The accounts column the login is matched against (`brume.auth.username`). */
+    private function column(): string
+    {
+        return (string) config('brume.auth.username', 'username');
+    }
+
+    /**
+     * How the login page shows its first field in email mode; null keeps the UI's own 帳號 text field.
+     * The UI still posts the value as `username`.
+     *
+     * @return array{label: string, type: 'email', autocomplete: 'email'}|null
+     */
+    private function loginField(): ?array
+    {
+        return $this->column() === 'email'
+            ? ['label' => __('brume::auth.email_label'), 'type' => 'email', 'autocomplete' => 'email']
+            : null;
     }
 
     private function guard()

@@ -18,6 +18,8 @@ return [
         'model' => User::class,
         'table' => 'brume_users',
         'role_model' => Role::class,
+        // The column admins sign in with; 'email' asks for an email address on the login page.
+        'username' => 'username',
     ],
 
     // 'precompiled' | 'vite'
