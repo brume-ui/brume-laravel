@@ -94,7 +94,8 @@ class MakeCommand extends Command
 
         $contents = $files->get($routes);
         $quotedUri = preg_quote($uri, '/');
-        if (preg_match('/(^|[\s\\\\])'.preg_quote($fqcn, '/').'(\s*;|::class)/m', $contents)
+        $groupImport = '/^\s*use\s+'.preg_quote(Str::beforeLast($fqcn, '\\'), '/').'\\\\\s*\{[^}]*\b'.preg_quote($class, '/').'\b[^}]*\}\s*;/m';
+        if (preg_match('/(^|[\s\\\\])'.preg_quote($fqcn, '/').'(\s*;|::class)/m', $contents) || preg_match($groupImport, $contents)
             || preg_match('/brumeResource\(\s*([\'"])'.$quotedUri.'\1/', $contents)) {
             $this->components->warn(__('brume::make.route_exists', ['path' => $shown, 'class' => $fqcn, 'uri' => $uri]));
 

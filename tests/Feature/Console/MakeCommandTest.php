@@ -6,6 +6,7 @@ use Brume\Tests\Support\Make\Form;
 use Brume\Tests\Support\Make\MakeItem;
 use Brume\Tests\Support\Make\MakeStatus;
 use Brume\Tests\Support\Make\MakeSupplier;
+use Brume\Tests\Support\Make\MakeVisibleItem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Route;
@@ -233,4 +234,22 @@ it('reuses a grouped facade import', function () {
 
 it('refuses a bare Controller name', function () {
     $this->artisan('brume:make', ['name' => 'Controller'])->assertFailed();
+});
+
+it('treats columns outside a $visible whitelist as hidden and imports no unused related model', function () {
+    $this->artisan('brume:make', ['name' => 'MakeVisibleItem', '--model' => MakeVisibleItem::class, '--no-route' => true])->assertSuccessful();
+
+    $source = generatedSource('Http/Controllers/Admin/MakeVisibleItemController.php');
+    preg_match_all('/\$form->[a-z]+\(\'([a-z_]+)\'/i', $source, $fields);
+    expect($fields[1])->toBe(['code', 'name', 'password']) // the password is write-only, so it stays
+        ->and($source)->not->toContain('MakeSupplier')->not->toContain('OptionSource');
+});
+
+it('sees a controller already imported through a grouped use', function () {
+    $routes = "<?php\n\nuse App\\Http\\Controllers\\Admin\\{MakeItemController, OtherController};\n\nRoute::brumeResource('items', MakeItemController::class);\n";
+    file_put_contents($this->routesFile, $routes);
+
+    $this->artisan('brume:make', ['name' => 'MakeItem', '--model' => MakeItem::class])->assertSuccessful();
+
+    expect(file_get_contents($this->routesFile))->toBe($routes);
 });

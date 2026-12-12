@@ -26,7 +26,13 @@ class ResourceGenerator
         $model = new $modelClass;
         $schema = Schema::connection($model->getConnectionName());
         $table = $model->getTable();
-        $guesser = new ColumnGuesser($model->getCasts(), $model->getHidden(), $model->getKeyName(), [
+        $columnInfo = $schema->getColumns($table);
+        // Attributes left out of toArray() reach the page as null: treat a `$visible` whitelist like `$hidden`.
+        $hidden = $model->getHidden();
+        if ($model->getVisible() !== []) {
+            $hidden = [...$hidden, ...array_diff(array_column($columnInfo, 'name'), $model->getVisible())];
+        }
+        $guesser = new ColumnGuesser($model->getCasts(), array_values(array_unique($hidden)), $model->getKeyName(), [
             'yes' => __('brume::make.yes'),
             'no' => __('brume::make.no'),
             'json' => __('brume::make.todo_json'),
@@ -39,18 +45,23 @@ class ResourceGenerator
         $modelAlias = $imports->add($modelClass);
 
         $columns = [];
-        foreach ($schema->getColumns($table) as $column) {
+        $unused = [];
+        foreach ($columnInfo as $column) {
             $relation = $this->relation($schema, $column['name'], $foreignKeys, $modelClass);
             if ($relation !== null) {
                 $relation['alias'] = $relation['model'] === $modelClass ? $modelAlias : $imports->add($relation['model']);
             }
-            $columns[] = $guesser->guess($column, $relation);
+            $guess = $guesser->guess($column, $relation);
+            // A related model is only imported when its column really became a remote select.
+            $unused[$relation['model'] ?? ''] = ($unused[$relation['model'] ?? ''] ?? true) && ! $guess->usesOptionSource;
+            $columns[] = $guess;
         }
+        $unused = array_keys(array_filter($unused, fn (bool $isUnused, string $class) => $isUnused && $class !== '' && $class !== $modelClass, ARRAY_FILTER_USE_BOTH));
 
         $title ??= $this->tableComment($schema, $table) ?? Str::headline(class_basename($modelClass));
         $usesOptionSource = collect($columns)->contains(fn (GuessedColumn $column) => $column->usesOptionSource);
 
-        return $this->render($namespace, $class, $modelAlias, $title, $columns, $imports->statements($usesOptionSource ? [] : ['Brume\\Options\\OptionSource']));
+        return $this->render($namespace, $class, $modelAlias, $title, $columns, $imports->statements([...$unused, ...($usesOptionSource ? [] : ['Brume\\Options\\OptionSource'])]));
     }
 
     /**

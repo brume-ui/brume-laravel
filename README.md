@@ -135,12 +135,13 @@ it; it is plain code you own, and running the command again does not merge with 
 | Column | Form field | List |
 |---|---|---|
 | primary key, `created_at` | not in the form | shown, sortable |
-| `updated_at`, `deleted_at`, `remember_token`, generated columns, model `$hidden` columns (except `password`) | not in the form | not shown |
+| `updated_at`, `deleted_at`, `remember_token`, generated columns, model `$hidden` columns and columns outside a `$visible` list (except `password`) | not in the form | not shown |
 | `boolean` cast, `tinyint(1)` or boolean | `switch` | 是 / 否 |
 | backed enum cast, MySQL `enum(...)` | `select` with the values | shown |
 | `*_id` whose model exists next to yours (by foreign key table or by name) | `select` with remote options from that model, labelled by its `name`/`title`/`label`/`username`/`email` column | shown |
 | decimal | `decimal` with the scale (`min(0)` when unsigned) | `numeric()` |
-| integer, float / double | `number` (`min(0)` when unsigned) | `numeric()` |
+| integer | `number` (`min(0)` when unsigned) | `numeric()` |
+| float / double | `number` with `step(0.01)`, so it takes decimals | `numeric()` |
 | date, datetime / timestamp, time, year | `date`, `datetime`, `time`, `year` | shown |
 | `array`/`json` cast or JSON column | a commented-out `textarea` under a `// TODO` to pick keyValue, list or repeater (a textarea would store the array as a string) | not shown |
 | text types | `textarea` | not shown |

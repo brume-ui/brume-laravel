@@ -24,7 +24,7 @@ it('reads MySQL columns', function (array $column, ?string $form, ?array $grid) 
     'mixed-case enum' => [['name' => 'state', 'type_name' => 'enum', 'type' => "enum('Draft','Published')"], "select('state', 'State')->options(['Draft' => 'Draft', 'Published' => 'Published'])", []],
     'tinyint(1) unsigned' => [['name' => 'is_on', 'type_name' => 'tinyint', 'type' => 'tinyint(1) unsigned', 'default' => '0'], "switch('is_on', 'Is On')", ["display(fn (\$value) => \$value ? '是' : '否')"]],
     'unsigned decimal' => [['name' => 'cost', 'type_name' => 'decimal', 'type' => 'decimal(8,3) unsigned'], "decimal('cost', 'Cost')->decimals(3)->min(0)", ['numeric()']],
-    'double' => [['name' => 'ratio', 'type_name' => 'double', 'type' => 'double'], "number('ratio', 'Ratio')", ['numeric()']],
+    'double' => [['name' => 'ratio', 'type_name' => 'double', 'type' => 'double'], "number('ratio', 'Ratio')->step(0.01)", ['numeric()']],
     'time' => [['name' => 'opens', 'type_name' => 'time', 'type' => 'time'], "time('opens', 'Opens')", []],
     'year' => [['name' => 'vintage', 'type_name' => 'year', 'type' => 'year'], "year('vintage', 'Vintage')", []],
     'json' => [['name' => 'meta', 'type_name' => 'json', 'type' => 'json'], "textarea('meta', 'Meta')", null],

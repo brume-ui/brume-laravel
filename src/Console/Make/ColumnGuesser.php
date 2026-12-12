@@ -106,8 +106,12 @@ class ColumnGuesser
             return $this->column($name, $label, $field, [...$min, ...$requiredCall], ['numeric()']);
         }
 
-        // Floats have no fixed scale, so `number` (any decimals) instead of `decimal` (2 by default).
-        if (in_array($cast, ['float', 'double', 'real', 'int', 'integer'], true) || in_array($typeName, [...self::FLOAT_TYPES, ...self::INTEGER_TYPES], true)) {
+        // Floats have no fixed scale: `decimal` would cap them at 2 places, and a `number` with a whole step takes no decimals.
+        if (in_array($cast, ['float', 'double', 'real'], true) || in_array($typeName, self::FLOAT_TYPES, true)) {
+            return $this->column($name, $label, "number{$named}->step(0.01)", [...$min, ...$requiredCall], ['numeric()']);
+        }
+
+        if (in_array($cast, ['int', 'integer'], true) || in_array($typeName, self::INTEGER_TYPES, true)) {
             return $this->column($name, $label, "number{$named}", [...$min, ...$requiredCall], ['numeric()']);
         }
 

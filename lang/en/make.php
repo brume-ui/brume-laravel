@@ -12,7 +12,7 @@ return [
     'no_routes' => ':path was not found. Add the route yourself: :lines',
     'next_menu' => 'Add the new page to the menu at 系統管理 → 選單; its permission appears under 角色 automatically.',
     'next_review' => 'The fields are guessed from the table. Check their types, required flags and labels.',
-    'todo_json' => 'This is a JSON column: switch to a field such as keyValue, list or repeater before enabling it (a textarea would store the data as a string).',
+    'todo_json' => 'This is a JSON column: switch to a field such as keyValue, list or repeater before enabling it (a textarea would store the data as a string). On a NOT NULL column, creating records fails until it is enabled.',
     'todo_password' => 'The password column is NOT NULL: a new record needs a password, or make the column nullable.',
     'yes' => 'Yes',
     'no' => 'No',

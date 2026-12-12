@@ -12,7 +12,7 @@ return [
     'no_routes' => '找不到 :path，请自行加上路由：:lines',
     'next_menu' => '到“系统管理 → 菜单”把新页面加入菜单；权限会自动出现在“角色”。',
     'next_review' => '生成的字段是根据数据表推测的，请检查字段类型、必填和标签。',
-    'todo_json' => '这是 JSON 字段：请换成 keyValue、list 或 repeater 等字段再启用（直接用 textarea 会把数据存成字符串）。',
+    'todo_json' => '这是 JSON 字段：请换成 keyValue、list 或 repeater 等字段再启用（直接用 textarea 会把数据存成字符串）；字段不可为 null 时，启用前新增会失败。',
     'todo_password' => '密码字段不能为空：新增时一定要填密码，或让数据表的 password 字段可以为 null。',
     'yes' => '是',
     'no' => '否',
