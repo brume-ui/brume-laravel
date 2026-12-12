@@ -30,7 +30,12 @@ class MakeCommand extends Command
         }
 
         $segments = array_map(Str::studly(...), explode('/', $name));
-        $base = Str::replaceLast('Controller', '', array_pop($segments)) ?: 'Resource';
+        $base = Str::replaceEnd('Controller', '', array_pop($segments));
+        if ($base === '') {
+            $this->components->error(__('brume::make.invalid_name', ['name' => $name]));
+
+            return self::FAILURE;
+        }
         $class = $base.'Controller';
         $namespace = implode('\\', ['App\\Http\\Controllers\\Admin', ...$segments]);
         $fqcn = $namespace.'\\'.$class;
@@ -78,36 +83,78 @@ class MakeCommand extends Command
     private function addRoute(Filesystem $files, string $uri, string $fqcn, string $class): void
     {
         $routes = (string) config('brume.routes.host', base_path('routes/brume.php'));
-        $line = "Route::brumeResource('{$uri}', {$class}::class);";
+        $shown = Str::after($routes, $this->laravel->basePath().DIRECTORY_SEPARATOR);
+        $manual = ["use {$fqcn};", "Route::brumeResource('{$uri}', {$class}::class);"];
 
         if (! $files->exists($routes)) {
-            $this->components->warn(__('brume::make.no_routes', ['path' => $routes, 'line' => $line, 'use' => "use {$fqcn};"]));
+            $this->components->warn(__('brume::make.no_routes', ['path' => $shown, 'lines' => implode(' ', $manual)]));
 
             return;
         }
 
         $contents = $files->get($routes);
-        if (preg_match('/^\s*use\s+'.preg_quote($fqcn, '/').'\s*;/m', $contents) || str_contains($contents, '\\'.$fqcn.'::class') || str_contains($contents, ' '.$fqcn.'::class')) {
-            $this->components->warn(__('brume::make.route_exists', ['class' => $fqcn]));
+        $quotedUri = preg_quote($uri, '/');
+        if (preg_match('/(^|[\s\\\\])'.preg_quote($fqcn, '/').'(\s*;|::class)/m', $contents)
+            || preg_match('/brumeResource\(\s*([\'"])'.$quotedUri.'\1/', $contents)) {
+            $this->components->warn(__('brume::make.route_exists', ['path' => $shown, 'class' => $fqcn, 'uri' => $uri]));
+
+            return;
+        }
+        if (str_ends_with(rtrim($contents), '?>')) {
+            $this->components->warn(__('brume::make.route_manual', ['path' => $shown, 'lines' => implode(' ', $manual)]));
 
             return;
         }
 
-        // Another class already imported under the same short name: write the full name instead of a `use`.
-        $clash = preg_match('/^\s*use\s+[^;]*(\\\\|\s)'.preg_quote($class, '/').'\s*;/m', $contents) === 1;
-        if ($clash) {
-            $line = "Route::brumeResource('{$uri}', \\{$fqcn}::class);";
+        $imports = [];
+        preg_match_all('/^\s*use\s+([^;]+);/m', $contents, $matches);
+        foreach ($matches[1] as $statement) {
+            $imports[] = trim(preg_replace('/\s+/', ' ', $statement));
+        }
+        $mentions = fn (string $short) => array_values(array_filter($imports, fn (string $import) => preg_match('/(^|[\\\\{,\s])'.$short.'\s*(}|,|$)/', $import) === 1));
+
+        // The facade may already be imported, alone or in a group; another class called Route means the full name.
+        $append = [];
+        $routeImports = $mentions('Route');
+        $facade = 'Route';
+        if ($routeImports === []) {
+            $append[] = 'use Illuminate\\Support\\Facades\\Route;';
+        } elseif (! collect($routeImports)->contains(fn (string $import) => $import === 'Illuminate\\Support\\Facades\\Route'
+            || preg_match('/^Illuminate\\\\Support\\\\Facades\\\\\{[^}]*\bRoute\b/', $import) === 1)) {
+            $facade = '\\Illuminate\\Support\\Facades\\Route';
         }
 
-        $append = [];
-        foreach (array_filter([$clash ? null : $fqcn, 'Illuminate\\Support\\Facades\\Route']) as $import) {
-            if (! preg_match('/^\s*use\s+'.preg_quote($import, '/').'\s*;/m', $contents)) {
-                $append[] = "use {$import};";
-            }
+        // Another class imported under the controller's short name: write the full name instead of a `use`.
+        $target = "{$class}::class";
+        if ($mentions($class) === []) {
+            array_unshift($append, "use {$fqcn};");
+        } else {
+            $target = "\\{$fqcn}::class";
         }
+        $line = "{$facade}::brumeResource('{$uri}', {$target});";
         $append[] = $line;
 
-        $files->put($routes, rtrim($contents)."\n\n".implode("\n", $append)."\n");
-        $this->components->info(__('brume::make.route_added', ['line' => $line]));
+        $updated = rtrim($contents)."\n\n".implode("\n", $append)."\n";
+        if (! $this->parses($updated)) {
+            $this->components->warn(__('brume::make.route_manual', ['path' => $shown, 'lines' => implode(' ', $manual)]));
+
+            return;
+        }
+
+        $files->put($routes, $updated);
+        $this->components->info(__('brume::make.route_added', ['path' => $shown, 'line' => $line]));
+    }
+
+    private function parses(string $php): bool
+    {
+        if (! function_exists('exec')) {
+            return true;
+        }
+        $file = tempnam(sys_get_temp_dir(), 'brume-make');
+        file_put_contents($file, $php);
+        exec(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($file).' 2>&1', $output, $status);
+        @unlink($file);
+
+        return $status === 0;
     }
 }

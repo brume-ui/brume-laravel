@@ -121,8 +121,13 @@ under 角色. Options:
 - `--model=` any Eloquent model; the default is `App\Models\<Name>`.
 - `--title=` the page name; the default is the table comment, else the model name (`Shop Order`).
 - `--force` overwrites an existing file; without it the command refuses.
-- `--no-route` leaves `routes/brume.php` alone. When the routes file already uses the class, nothing is
-  added; when it is missing, the command prints the lines to add.
+- `--no-route` leaves `routes/brume.php` alone. Nothing is added either when the routes file already
+  routes the class or the URI, ends with `?>`, or would not parse afterwards; the command then prints the
+  lines to add. An existing `Route` facade import (also inside a `{...}` group) is reused, and the full
+  class name is written when another class already has the controller's short name.
+
+A model whose short name is taken in the generated file (`Form`, `Grid`, `Resource`, `OptionSource` or the
+controller itself) is imported with an alias such as `FormModel`.
 
 The fields are a guess from the table, the model's casts and the column names. Read the file and adjust
 it; it is plain code you own, and running the command again does not merge with your edits.
@@ -130,20 +135,21 @@ it; it is plain code you own, and running the command again does not merge with 
 | Column | Form field | List |
 |---|---|---|
 | primary key, `created_at` | not in the form | shown, sortable |
-| `updated_at`, `deleted_at`, `remember_token`, generated columns | not in the form | not shown |
+| `updated_at`, `deleted_at`, `remember_token`, generated columns, model `$hidden` columns (except `password`) | not in the form | not shown |
 | `boolean` cast, `tinyint(1)` or boolean | `switch` | 是 / 否 |
 | backed enum cast, MySQL `enum(...)` | `select` with the values | shown |
 | `*_id` whose model exists next to yours (by foreign key table or by name) | `select` with remote options from that model, labelled by its `name`/`title`/`label`/`username`/`email` column | shown |
-| decimal / float | `decimal` with the scale | `numeric()` |
-| integer | `number` (`min(0)` when unsigned) | `numeric()` |
-| date, datetime / timestamp | `date`, `datetime` | shown |
-| `array`/`json` cast or JSON column | `textarea` with a `// TODO` to pick keyValue, list or repeater | not shown |
+| decimal | `decimal` with the scale (`min(0)` when unsigned) | `numeric()` |
+| integer, float / double | `number` (`min(0)` when unsigned) | `numeric()` |
+| date, datetime / timestamp, time, year | `date`, `datetime`, `time`, `year` | shown |
+| `array`/`json` cast or JSON column | a commented-out `textarea` under a `// TODO` to pick keyValue, list or repeater (a textarea would store the array as a string) | not shown |
 | text types | `textarea` | not shown |
 | `email`, `*_email` / `url`, `link`, `website`, `*_url` / `password` | `email` / `url` / `password` | password not shown |
 | other strings | `text` with `rules('max:N')` when the length is known | shown |
 
-A column that is not nullable and has no default is `required()` (never the password, so an edit can
-leave it empty). Labels are the column comments, else the column name as a headline (`contact_email`
+A column that is not nullable and has no default is `required()`. The password never is, so an edit can
+leave it empty; when its column is NOT NULL the file carries a `// TODO` that a new record needs one. MySQL
+`set(...)` and other types not listed become `text`. Labels are the column comments, else the column name as a headline (`contact_email`
 → `Contact Email`). The list shows the key, the first six other shown columns and `created_at`;
 model `$hidden` columns are left out, and the first `name`/`title`/`label`/`subject`/`username`/
 `email`/`number` column (else the first text column) links to the edit page (`primary()`). Relations

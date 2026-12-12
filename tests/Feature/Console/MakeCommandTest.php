@@ -2,6 +2,7 @@
 
 use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Tests\Support\JsonSchema;
+use Brume\Tests\Support\Make\Form;
 use Brume\Tests\Support\Make\MakeItem;
 use Brume\Tests\Support\Make\MakeStatus;
 use Brume\Tests\Support\Make\MakeSupplier;
@@ -116,7 +117,19 @@ it('renders and saves through the generated resource', function () {
     $item = MakeItem::query()->where('code', 'B-2')->sole();
     expect($item->name)->toBe('茶杯')
         ->and($item->make_supplier_id)->toBe($supplier->id)
+        ->and($item->status)->toBe(MakeStatus::OnSale)
         ->and($item->password)->not->toBe('secret-pass');
+
+    $item->forceFill(['meta' => ['color' => 'red'], 'password' => 'kept-secret'])->save();
+    $hash = $item->fresh()->password;
+
+    $edit = $this->get("/admin/make-items/{$item->id}/edit")->assertOk()->viewData('page')['props']['envelope'];
+    expect(JsonSchema::errors($edit, 'PageEnvelope'))->toBe([]);
+    $this->put("/admin/make-items/{$item->id}", ['values' => [
+        'code' => 'B-2', 'name' => '大茶杯', 'price' => '3.20', 'stock' => 5, 'is_active' => true, 'status' => 'on_sale', 'password' => '',
+    ]], ['Accept' => 'application/json'])->assertOk();
+    // The JSON column is not in the form and the password was left empty: both keep their stored values.
+    expect($item->fresh())->name->toBe('大茶杯')->meta->toBe(['color' => 'red'])->password->toBe($hash);
 });
 
 it('refuses to overwrite without --force', function () {
@@ -177,4 +190,47 @@ it('explains a missing model, a missing table and a bad name', function () {
 
     $this->artisan('brume:make', ['name' => '1-bad'])->expectsOutputToContain('1-bad')->assertFailed();
     expect(is_dir($this->makeDir.'/app/Http'))->toBeFalse();
+});
+
+it('aliases a model whose short name a Brume class already uses', function () {
+    $this->artisan('brume:make', ['name' => 'Form', '--model' => Form::class, '--no-route' => true])->assertSuccessful();
+
+    $file = $this->makeDir.'/app/Http/Controllers/Admin/FormController.php';
+    expect(file_get_contents($file))
+        ->toContain('use Brume\Tests\Support\Make\Form as FormModel;')
+        ->toContain('use Brume\Form\Form;')
+        ->toContain('protected string $model = FormModel::class;')
+        ->not->toContain('use Brume\Options\OptionSource;');
+    exec('php -l '.escapeshellarg($file), $output, $status);
+    expect($status)->toBe(0);
+});
+
+it('leaves the routes file alone when the URI is taken, it ends with ?>, or the class is already routed', function (string $routes) {
+    file_put_contents($this->routesFile, $routes);
+
+    $this->artisan('brume:make', ['name' => 'MakeItem', '--model' => MakeItem::class])
+        ->expectsOutputToContain('routes/brume.php')
+        ->assertSuccessful();
+
+    expect(file_get_contents($this->routesFile))->toBe($routes);
+})->with([
+    'uri taken' => ["<?php\n\nuse Illuminate\\Support\\Facades\\Route;\n\nRoute::brumeResource('make-items', App\\Http\\Controllers\\Admin\\OtherController::class);\n"],
+    'closing tag' => ["<?php\n\n// routes\n?>\n"],
+    'class routed' => ["<?php\n\nuse App\\Http\\Controllers\\Admin\\MakeItemController;\n\nRoute::brumeResource('items', MakeItemController::class);\n"],
+]);
+
+it('reuses a grouped facade import', function () {
+    file_put_contents($this->routesFile, "<?php\n\nuse Illuminate\\Support\\Facades\\{Auth, Route};\n");
+
+    $this->artisan('brume:make', ['name' => 'MakeItem', '--model' => MakeItem::class])->assertSuccessful();
+
+    $routes = file_get_contents($this->routesFile);
+    expect($routes)->not->toContain('use Illuminate\\Support\\Facades\\Route;')
+        ->and($routes)->toContain("Route::brumeResource('make-items', MakeItemController::class);");
+    exec('php -l '.escapeshellarg($this->routesFile), $output, $status);
+    expect($status)->toBe(0);
+});
+
+it('refuses a bare Controller name', function () {
+    $this->artisan('brume:make', ['name' => 'Controller'])->assertFailed();
 });

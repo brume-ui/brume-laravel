@@ -2,13 +2,12 @@
 
 use Brume\Console\Make\ColumnGuesser;
 use Brume\Tests\Support\Make\MakeStatus;
-use Brume\Tests\Support\Make\MakeSupplier;
 
 function guessColumn(array $column, array $casts = [], array $hidden = [], ?array $relation = null)
 {
     $column += ['type_name' => 'varchar', 'type' => 'varchar(255)', 'nullable' => true, 'default' => null, 'comment' => null, 'generation' => null, 'auto_increment' => false];
 
-    return (new ColumnGuesser($casts, $hidden, 'id', '是', '否', 'json'))->guess($column, $relation);
+    return (new ColumnGuesser($casts, $hidden, 'id', ['yes' => '是', 'no' => '否', 'json' => 'json todo', 'password' => 'password todo']))->guess($column, $relation);
 }
 
 it('reads MySQL columns', function (array $column, ?string $form, ?array $grid) {
@@ -22,6 +21,12 @@ it('reads MySQL columns', function (array $column, ?string $form, ?array $grid) 
     'decimal' => [['name' => 'price', 'type_name' => 'decimal', 'type' => 'decimal(10,2)'], "decimal('price', 'Price')->decimals(2)", ['numeric()']],
     'enum' => [['name' => 'kind', 'type_name' => 'enum', 'type' => "enum('a','it''s')", 'nullable' => false], "select('kind', 'Kind')->options(['a' => 'a', 'it\\'s' => 'it\\'s'])->required()", []],
     'longtext' => [['name' => 'body', 'type_name' => 'longtext', 'type' => 'longtext', 'nullable' => false], "textarea('body', 'Body')->required()", null],
+    'mixed-case enum' => [['name' => 'state', 'type_name' => 'enum', 'type' => "enum('Draft','Published')"], "select('state', 'State')->options(['Draft' => 'Draft', 'Published' => 'Published'])", []],
+    'tinyint(1) unsigned' => [['name' => 'is_on', 'type_name' => 'tinyint', 'type' => 'tinyint(1) unsigned', 'default' => '0'], "switch('is_on', 'Is On')", ["display(fn (\$value) => \$value ? '是' : '否')"]],
+    'unsigned decimal' => [['name' => 'cost', 'type_name' => 'decimal', 'type' => 'decimal(8,3) unsigned'], "decimal('cost', 'Cost')->decimals(3)->min(0)", ['numeric()']],
+    'double' => [['name' => 'ratio', 'type_name' => 'double', 'type' => 'double'], "number('ratio', 'Ratio')", ['numeric()']],
+    'time' => [['name' => 'opens', 'type_name' => 'time', 'type' => 'time'], "time('opens', 'Opens')", []],
+    'year' => [['name' => 'vintage', 'type_name' => 'year', 'type' => 'year'], "year('vintage', 'Vintage')", []],
     'json' => [['name' => 'meta', 'type_name' => 'json', 'type' => 'json'], "textarea('meta', 'Meta')", null],
     'timestamp' => [['name' => 'paid_at', 'type_name' => 'timestamp', 'type' => 'timestamp'], "datetime('paid_at', 'Paid At')", []],
     'date' => [['name' => 'born_on', 'type_name' => 'date', 'type' => 'date'], "date('born_on', 'Born On')", []],
@@ -41,7 +46,8 @@ it('prefers the model casts', function () {
         ->toBe("select('status', 'Status')->options(['draft' => 'Draft', 'on_sale' => 'On Sale'])")
         ->and(guessColumn(['name' => 'flag', 'type_name' => 'integer', 'type' => 'integer'], ['flag' => 'boolean'])->form)->toBe("switch('flag', 'Flag')")
         ->and(guessColumn(['name' => 'price', 'type_name' => 'numeric', 'type' => 'numeric'], ['price' => 'decimal:3'])->form)->toBe("decimal('price', 'Price')->decimals(3)")
-        ->and(guessColumn(['name' => 'tags', 'type_name' => 'text', 'type' => 'text'], ['tags' => 'array'])->todo)->not->toBeNull();
+        ->and(guessColumn(['name' => 'tags', 'type_name' => 'text', 'type' => 'text'], ['tags' => 'array']))
+        ->todo->toBe('json todo')->commented->toBeTrue();
 });
 
 it('keeps keys, timestamps and secrets out of the form', function () {
@@ -52,13 +58,17 @@ it('keeps keys, timestamps and secrets out of the form', function () {
         ->and(guessColumn(['name' => 'updated_at', 'type_name' => 'timestamp', 'type' => 'timestamp'])->grid)->toBeNull()
         ->and(guessColumn(['name' => 'remember_token'])->form)->toBeNull()
         ->and(guessColumn(['name' => 'password', 'nullable' => false]))
-        ->form->toBe("password('password', 'Password')")->grid->toBeNull()
-        ->and(guessColumn(['name' => 'secret_code'], hidden: ['secret_code'])->grid)->toBeNull();
+        ->form->toBe("password('password', 'Password')")->grid->toBeNull()->todo->toBe('password todo')
+        ->and(guessColumn(['name' => 'password'], hidden: ['password']))
+        ->form->toBe("password('password', 'Password')")->todo->toBeNull()
+        ->and(guessColumn(['name' => 'two_factor_secret', 'type_name' => 'text', 'type' => 'text'], hidden: ['two_factor_secret']))
+        ->form->toBeNull()->grid->toBeNull()
+        ->and(guessColumn(['name' => 'created_at', 'type_name' => 'timestamp', 'type' => 'timestamp'], hidden: ['created_at'])->grid)->toBeNull();
 });
 
 it('points a foreign key at its model', function () {
-    $guess = guessColumn(['name' => 'make_supplier_id', 'type_name' => 'bigint', 'type' => 'bigint unsigned', 'nullable' => false], relation: ['model' => MakeSupplier::class, 'label' => 'title']);
+    $guess = guessColumn(['name' => 'make_supplier_id', 'type_name' => 'bigint', 'type' => 'bigint unsigned', 'nullable' => false], relation: ['alias' => 'SupplierModel', 'label' => 'title']);
 
-    expect($guess->form)->toBe("select('make_supplier_id', 'Make Supplier')->remote(OptionSource::make(MakeSupplier::class)->label('title'))->required()")
-        ->and($guess->imports)->toBe([MakeSupplier::class, 'Brume\Options\OptionSource']);
+    expect($guess->form)->toBe("select('make_supplier_id', 'Make Supplier')->remote(OptionSource::make(SupplierModel::class)->label('title'))->required()")
+        ->and($guess->usesOptionSource)->toBeTrue();
 });

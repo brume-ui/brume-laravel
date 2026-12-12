@@ -118,6 +118,7 @@ final readonly class RelationPlan
             return (object) array_map(self::copy(...), get_object_vars($value));
         }
 
-        return is_object($value) && ! $value instanceof \Closure ? clone $value : $value;
+        // Enum cases cannot be cloned and never change, so they are shared.
+        return is_object($value) && ! $value instanceof \Closure && ! $value instanceof \UnitEnum ? clone $value : $value;
     }
 }

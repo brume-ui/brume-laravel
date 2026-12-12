@@ -26,33 +26,39 @@ class ResourceGenerator
         $model = new $modelClass;
         $schema = Schema::connection($model->getConnectionName());
         $table = $model->getTable();
-        $guesser = new ColumnGuesser($model->getCasts(), $model->getHidden(), $model->getKeyName(), __('brume::make.yes'), __('brume::make.no'), __('brume::make.todo_json'));
+        $guesser = new ColumnGuesser($model->getCasts(), $model->getHidden(), $model->getKeyName(), [
+            'yes' => __('brume::make.yes'),
+            'no' => __('brume::make.no'),
+            'json' => __('brume::make.todo_json'),
+            'password' => __('brume::make.todo_password'),
+        ]);
         $foreignKeys = $this->foreignKeys($schema, $table);
+
+        // The Brume classes and the generated class itself own their short names; models get an alias on a clash.
+        $imports = new ImportList($class, ['Brume\\Form\\Form', 'Brume\\Grid\\Grid', 'Brume\\Resource\\Resource', 'Brume\\Options\\OptionSource']);
+        $modelAlias = $imports->add($modelClass);
 
         $columns = [];
         foreach ($schema->getColumns($table) as $column) {
-            $columns[] = $guesser->guess($column, $this->relation($schema, $column['name'], $foreignKeys, $modelClass));
+            $relation = $this->relation($schema, $column['name'], $foreignKeys, $modelClass);
+            if ($relation !== null) {
+                $relation['alias'] = $relation['model'] === $modelClass ? $modelAlias : $imports->add($relation['model']);
+            }
+            $columns[] = $guesser->guess($column, $relation);
         }
 
         $title ??= $this->tableComment($schema, $table) ?? Str::headline(class_basename($modelClass));
+        $usesOptionSource = collect($columns)->contains(fn (GuessedColumn $column) => $column->usesOptionSource);
 
-        return $this->render($namespace, $class, $modelClass, $title, $columns);
+        return $this->render($namespace, $class, $modelAlias, $title, $columns, $imports->statements($usesOptionSource ? [] : ['Brume\\Options\\OptionSource']));
     }
 
     /**
      * @param  list<GuessedColumn>  $columns
      */
-    private function render(string $namespace, string $class, string $modelClass, string $title, array $columns): string
+    private function render(string $namespace, string $class, string $model, string $title, array $columns, string $uses): string
     {
-        $imports = ['Brume\\Form\\Form', 'Brume\\Grid\\Grid', 'Brume\\Resource\\Resource', $modelClass];
-        foreach ($columns as $column) {
-            array_push($imports, ...$column->imports);
-        }
-        $imports = array_values(array_unique(array_filter($imports, fn (string $import) => Str::beforeLast($import, '\\') !== $namespace)));
-        sort($imports);
-
         $q = ColumnGuesser::quote(...);
-        $model = class_basename($modelClass);
         $grid = $this->gridLines($columns);
         $form = [];
         foreach ($columns as $column) {
@@ -62,10 +68,9 @@ class ResourceGenerator
             if ($column->todo !== null) {
                 $form[] = '        // TODO: '.$column->todo;
             }
-            $form[] = '        $form->'.$column->form.';';
+            $form[] = '        '.($column->commented ? '// ' : '').'$form->'.$column->form.';';
         }
 
-        $uses = implode("\n", array_map(fn (string $import) => "use {$import};", $imports));
         $gridBody = implode("\n", $grid);
         $formBody = implode("\n", $form);
 
