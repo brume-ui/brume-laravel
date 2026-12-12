@@ -103,6 +103,53 @@ Paging (`?page=`) is handled for you. To show the page in the sidebar, add it to
 Icons are [Lucide](https://lucide.dev/icons) names. An item with `children` (each with `title`
 and `url`) becomes a collapsible group.
 
+#### Generate a resource from an existing table (`brume:make`)
+
+When the model and its table already exist (for example a page you are moving over from Dcat),
+let Brume write the first version of a list-and-form resource:
+
+```bash
+php artisan brume:make Order                          # model App\Models\Order
+php artisan brume:make Shop/Order --model='App\Models\ShopOrder' --title=訂單
+```
+
+It writes `app/Http/Controllers/Admin/OrderController.php` (a `Shop/` prefix becomes a sub-folder and
+namespace) and appends `Route::brumeResource('orders', OrderController::class);` with its `use` lines
+to `routes/brume.php`. The page then shows up in the menu editor's page list, and its permission
+under 角色. Options:
+
+- `--model=` any Eloquent model; the default is `App\Models\<Name>`.
+- `--title=` the page name; the default is the table comment, else the model name (`Shop Order`).
+- `--force` overwrites an existing file; without it the command refuses.
+- `--no-route` leaves `routes/brume.php` alone. When the routes file already uses the class, nothing is
+  added; when it is missing, the command prints the lines to add.
+
+The fields are a guess from the table, the model's casts and the column names. Read the file and adjust
+it; it is plain code you own, and running the command again does not merge with your edits.
+
+| Column | Form field | List |
+|---|---|---|
+| primary key, `created_at` | not in the form | shown, sortable |
+| `updated_at`, `deleted_at`, `remember_token`, generated columns | not in the form | not shown |
+| `boolean` cast, `tinyint(1)` or boolean | `switch` | 是 / 否 |
+| backed enum cast, MySQL `enum(...)` | `select` with the values | shown |
+| `*_id` whose model exists next to yours (by foreign key table or by name) | `select` with remote options from that model, labelled by its `name`/`title`/`label`/`username`/`email` column | shown |
+| decimal / float | `decimal` with the scale | `numeric()` |
+| integer | `number` (`min(0)` when unsigned) | `numeric()` |
+| date, datetime / timestamp | `date`, `datetime` | shown |
+| `array`/`json` cast or JSON column | `textarea` with a `// TODO` to pick keyValue, list or repeater | not shown |
+| text types | `textarea` | not shown |
+| `email`, `*_email` / `url`, `link`, `website`, `*_url` / `password` | `email` / `url` / `password` | password not shown |
+| other strings | `text` with `rules('max:N')` when the length is known | shown |
+
+A column that is not nullable and has no default is `required()` (never the password, so an edit can
+leave it empty). Labels are the column comments, else the column name as a headline (`contact_email`
+→ `Contact Email`). The list shows the key, the first six other shown columns and `created_at`;
+model `$hidden` columns are left out, and the first `name`/`title`/`label`/`subject`/`username`/
+`email`/`number` column (else the first text column) links to the edit page (`primary()`). Relations
+(repeaters, relation pickers), filters and Show pages are not generated. SQLite keeps no column
+comments or lengths, so on SQLite labels are headlines and there is no `max` rule.
+
 ### 4. Register a custom component (`--frontend` only)
 
 A custom component is a React component plus one line in `resources/js/brume/components.ts`:

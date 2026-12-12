@@ -4,6 +4,7 @@ namespace Brume;
 
 use Brume\Console\CleanUploadsCommand;
 use Brume\Console\InstallCommand;
+use Brume\Console\MakeCommand;
 use Brume\Console\MenuImportCommand;
 use Brume\Console\PasswordCommand;
 use Brume\Console\UserCommand;
@@ -96,6 +97,7 @@ class BrumeServiceProvider extends ServiceProvider
                 PasswordCommand::class,
                 CleanUploadsCommand::class,
                 MenuImportCommand::class,
+                MakeCommand::class,
             ]);
         }
 

@@ -1,0 +1,212 @@
+<?php
+
+namespace Brume\Console\Make;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+/**
+ * Builds the PHP source of a Resource from an existing model and its table.
+ */
+class ResourceGenerator
+{
+    public const GRID_COLUMNS = 6;
+
+    private const PRIMARY_NAMES = ['name', 'title', 'label', 'subject', 'username', 'email', 'number'];
+
+    private const RELATION_LABELS = ['name', 'title', 'label', 'username', 'email'];
+
+    /**
+     * @param  class-string<Model>  $modelClass
+     */
+    public function generate(string $namespace, string $class, string $modelClass, ?string $title): string
+    {
+        /** @var Model $model */
+        $model = new $modelClass;
+        $schema = Schema::connection($model->getConnectionName());
+        $table = $model->getTable();
+        $guesser = new ColumnGuesser($model->getCasts(), $model->getHidden(), $model->getKeyName(), __('brume::make.yes'), __('brume::make.no'), __('brume::make.todo_json'));
+        $foreignKeys = $this->foreignKeys($schema, $table);
+
+        $columns = [];
+        foreach ($schema->getColumns($table) as $column) {
+            $columns[] = $guesser->guess($column, $this->relation($schema, $column['name'], $foreignKeys, $modelClass));
+        }
+
+        $title ??= $this->tableComment($schema, $table) ?? Str::headline(class_basename($modelClass));
+
+        return $this->render($namespace, $class, $modelClass, $title, $columns);
+    }
+
+    /**
+     * @param  list<GuessedColumn>  $columns
+     */
+    private function render(string $namespace, string $class, string $modelClass, string $title, array $columns): string
+    {
+        $imports = ['Brume\\Form\\Form', 'Brume\\Grid\\Grid', 'Brume\\Resource\\Resource', $modelClass];
+        foreach ($columns as $column) {
+            array_push($imports, ...$column->imports);
+        }
+        $imports = array_values(array_unique(array_filter($imports, fn (string $import) => Str::beforeLast($import, '\\') !== $namespace)));
+        sort($imports);
+
+        $q = ColumnGuesser::quote(...);
+        $model = class_basename($modelClass);
+        $grid = $this->gridLines($columns);
+        $form = [];
+        foreach ($columns as $column) {
+            if ($column->form === null) {
+                continue;
+            }
+            if ($column->todo !== null) {
+                $form[] = '        // TODO: '.$column->todo;
+            }
+            $form[] = '        $form->'.$column->form.';';
+        }
+
+        $uses = implode("\n", array_map(fn (string $import) => "use {$import};", $imports));
+        $gridBody = implode("\n", $grid);
+        $formBody = implode("\n", $form);
+
+        return <<<PHP
+<?php
+
+namespace {$namespace};
+
+{$uses}
+
+class {$class} extends Resource
+{
+    protected string \$model = {$model}::class;
+
+    protected string \$name = {$q($title)};
+
+    protected function grid(Grid \$grid): void
+    {
+{$gridBody}
+    }
+
+    protected function form(Form \$form): void
+    {
+{$formBody}
+    }
+}
+
+PHP;
+    }
+
+    /**
+     * @param  list<GuessedColumn>  $columns
+     * @return list<string>
+     */
+    private function gridLines(array $columns): array
+    {
+        $key = null;
+        $trailing = [];
+        $shown = [];
+        foreach ($columns as $column) {
+            if ($column->grid === null) {
+                continue;
+            }
+            if ($column->isKey) {
+                $key = $column;
+            } elseif ($column->trailing) {
+                $trailing[] = $column;
+            } elseif (count($shown) < self::GRID_COLUMNS) {
+                $shown[] = $column;
+            }
+        }
+
+        $primary = null;
+        foreach (self::PRIMARY_NAMES as $name) {
+            foreach ($shown as $column) {
+                if ($column->name === $name) {
+                    $primary = $column->name;
+                    break 2;
+                }
+            }
+        }
+        $primary ??= collect($shown)->first(fn (GuessedColumn $column) => $column->isString)?->name;
+
+        $lines = [];
+        foreach (array_filter([$key, ...$shown, ...$trailing]) as $column) {
+            $calls = $column->grid;
+            if ($column->name === $primary) {
+                array_unshift($calls, 'primary()');
+            }
+            $lines[] = '        $grid->column('.ColumnGuesser::quote($column->name).', '.ColumnGuesser::quote($column->label).')'
+                .implode('', array_map(fn (string $call) => '->'.$call, $calls)).';';
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @return array<string, string> column => foreign table
+     */
+    private function foreignKeys($schema, string $table): array
+    {
+        $keys = [];
+        foreach ($schema->getForeignKeys($table) as $foreignKey) {
+            if (count($foreignKey['columns']) === 1) {
+                $keys[$foreignKey['columns'][0]] = $foreignKey['foreign_table'];
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param  array<string, string>  $foreignKeys
+     * @return array{model: class-string, label: string}|null
+     */
+    private function relation($schema, string $column, array $foreignKeys, string $modelClass): ?array
+    {
+        if (! str_ends_with($column, '_id')) {
+            return null;
+        }
+        $namespace = Str::beforeLast($modelClass, '\\');
+        $candidates = [];
+        if (isset($foreignKeys[$column])) {
+            $candidates[] = $namespace.'\\'.Str::studly(Str::singular($foreignKeys[$column]));
+        }
+        $candidates[] = $namespace.'\\'.Str::studly(Str::beforeLast($column, '_id'));
+
+        foreach (array_unique($candidates) as $candidate) {
+            if (! class_exists($candidate) || ! is_subclass_of($candidate, Model::class)) {
+                continue;
+            }
+            /** @var Model $related */
+            $related = new $candidate;
+            $relatedSchema = Schema::connection($related->getConnectionName());
+            if (! $relatedSchema->hasTable($related->getTable())) {
+                continue;
+            }
+            $label = $related->getKeyName();
+            foreach (self::RELATION_LABELS as $name) {
+                if ($relatedSchema->hasColumn($related->getTable(), $name)) {
+                    $label = $name;
+                    break;
+                }
+            }
+
+            return ['model' => $candidate, 'label' => $label];
+        }
+
+        return null;
+    }
+
+    private function tableComment($schema, string $table): ?string
+    {
+        foreach ($schema->getTables() as $info) {
+            if ($info['name'] === $schema->getConnection()->getTablePrefix().$table) {
+                $comment = trim((string) ($info['comment'] ?? ''));
+
+                return $comment !== '' ? $comment : null;
+            }
+        }
+
+        return null;
+    }
+}
