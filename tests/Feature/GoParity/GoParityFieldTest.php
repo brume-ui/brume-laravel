@@ -4,6 +4,7 @@ use Brume\Form\Conditions;
 use Brume\Form\Form;
 use Brume\Grid\Grid;
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Options\OptionSource;
 use Brume\Resource\Resource;
 use Brume\Tests\Support\JsonSchema;
 use Illuminate\Database\Eloquent\Model;
@@ -103,6 +104,50 @@ class GoParityFieldResource extends Resource
     }
 }
 
+class GoParityChain extends Model
+{
+    protected $table = 'parity_chains';
+
+    protected $guarded = [];
+
+    protected $casts = ['x' => 'boolean'];
+}
+
+class GoParityCustomer extends Model
+{
+    protected $table = 'parity_customers';
+
+    protected $guarded = [];
+}
+
+// Conditions behind conditions, saved with partial payloads: c is shown by x and shows note; the
+// remote customer_id is shown while c is empty; kind (required) is shown by x and shows tax. tax
+// has no required rule: the second pass validates the first one's values, where a hidden kind is
+// never sent, so it always fails open there.
+class GoParityChainResource extends Resource
+{
+    protected string $model = GoParityChain::class;
+
+    protected string $name = '條件';
+
+    protected function grid(Grid $grid): void
+    {
+        $grid->column('name', '名稱')->primary();
+    }
+
+    protected function form(Form $form): void
+    {
+        $form->text('name', '名稱')->required();
+        $form->switch('x', '開關')->default(false);
+        $form->select('c', '類別')->options(['a' => '甲', 'b' => '乙'])->showWhen(Conditions::eq(Conditions::root('x'), true));
+        $form->text('note', '備註')->required()->showWhen(Conditions::eq(Conditions::root('c'), 'b'));
+        $form->select('customer_id', '客戶')->remote(OptionSource::make(GoParityCustomer::class)->label('name'))
+            ->showWhen(Conditions::empty(Conditions::root('c')));
+        $form->select('kind', '種類')->required()->options(['p' => '個人', 'q' => '公司'])->showWhen(Conditions::eq(Conditions::root('x'), true));
+        $form->text('tax', '統編')->maxLength(3)->showWhen(Conditions::eq(Conditions::root('kind'), 'q'));
+    }
+}
+
 beforeEach(function () {
     $this->travelTo('2026-12-01 10:00:00');
 
@@ -166,10 +211,33 @@ beforeEach(function () {
         'name' => 'Beta', 'has_gift' => false, 'created_at' => '2026-11-02 10:00:00', 'updated_at' => '2026-11-02 10:00:00',
     ]);
 
+    Schema::create('parity_customers', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->timestamps();
+    });
+    DB::table('parity_customers')->insert([['name' => 'Ann'], ['name' => 'Bob']]);
+    Schema::create('parity_chains', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->boolean('x')->default(false);
+        $table->string('c')->nullable();
+        $table->string('note')->nullable();
+        $table->string('customer_id')->nullable();
+        $table->string('kind')->nullable();
+        $table->string('tax')->nullable();
+        $table->timestamps();
+    });
+    DB::table('parity_chains')->insert([
+        'name' => 'Alpha', 'x' => false, 'c' => 'b', 'note' => 'n', 'customer_id' => '1', 'kind' => 'p', 'tax' => null,
+        'created_at' => '2026-11-01 10:00:00', 'updated_at' => '2026-11-01 10:00:00',
+    ]);
+
     Route::prefix('admin')
         ->middleware([...config('brume.route.middleware'), HandleBrumeRequests::class])
         ->group(function () {
             Route::brumeResource('parity-form-fields', GoParityFieldResource::class)->names('brume.parity-form-fields');
+            Route::brumeResource('parity-chains', GoParityChainResource::class)->names('brume.parity-chains');
         });
     Route::getRoutes()->refreshNameLookups();
 });
@@ -284,5 +352,42 @@ it('writes the Go field validation answers', function () {
         ];
     }
     goParityFieldWrite('validate-fields', $answers);
+    expect(array_column($answers, 'status'))->each->toBeIn([200, 422]);
+});
+
+// Each case PUTs only the named values to row 1 of parity_chains, in order, and records the
+// status, the errors and the row's values afterwards. Cases that pass are written, so later cases
+// start from what they stored.
+it('writes the Go chained condition answers', function () {
+    $this->actingAs(brumeUser(), 'brume');
+
+    $cases = [
+        // x false hides c, so its stored "b" decides: note is shown and required.
+        'hidden controller keeps its stored value' => ['name' => 'Alpha', 'x' => false, 'customer_id' => '99'],
+        'hidden remote select not checked nor written' => ['name' => 'Alpha', 'x' => false, 'note' => 'ok', 'customer_id' => '99'],
+        'hidden controller ignores its sent value' => ['name' => 'Alpha', 'x' => false, 'c' => null, 'note' => '', 'customer_id' => '99'],
+        // x true shows c; cleared, it hides note and shows customer_id, whose id is checked.
+        'shown remote select checked' => ['name' => 'Alpha', 'x' => true, 'c' => null, 'kind' => 'p', 'customer_id' => '99'],
+        'shown remote select eligible' => ['name' => 'Alpha', 'x' => true, 'c' => null, 'kind' => 'p', 'customer_id' => '2'],
+        // kind is hidden again: not sent, it fails its required rule, so tax fails open.
+        'hidden required controller not sent' => ['name' => 'Alpha', 'x' => false, 'tax' => 'toolong'],
+        // kind hidden but sent valid: its stored "p" decides, so tax is hidden and not written.
+        'hidden controller sent valid' => ['name' => 'Alpha', 'x' => false, 'kind' => 'q', 'tax' => 'toolong'],
+    ];
+
+    $answers = [];
+    foreach ($cases as $label => $payload) {
+        $response = $this->call('PUT', '/admin/parity-chains/1', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+        ], json_encode(['values' => (object) $payload]));
+        $answers[] = [
+            'label' => $label,
+            'payload' => (object) $payload,
+            'status' => $response->getStatusCode(),
+            'errors' => $response->getStatusCode() === 422 ? json_decode($response->getContent())->errors : null,
+            'stored' => DB::table('parity_chains')->where('id', 1)->selectRaw('CAST(x AS INTEGER) AS x, c, note, customer_id, kind, tax')->first(),
+        ];
+    }
+    goParityFieldWrite('validate-conditions', $answers);
     expect(array_column($answers, 'status'))->each->toBeIn([200, 422]);
 });
