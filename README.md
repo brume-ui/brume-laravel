@@ -419,14 +419,17 @@ $grid->deletable();   // 刪除 for rows and the selection, with the confirm cop
   $confirmLabel)`, `shortcut('c')` and `icon()` style it.
 - **Confirm texts take placeholders**, which the page fills in one pass (a row value that itself
   contains `{count}` is shown as is): `{count}` is the number of rows the action runs on;
-  `{label}` is the row's label (its primary column's text, else the first column's, or `#<id>`);
-  `{row.<key>}` is the text of that row's column `<key>`, as the list shows it. `{label}` and
+  `{label}` is the row's label (the plain text of its primary column, else the first column's, or
+  `#<id>`), not the action's label; `{row.<key>}` is that row's `<key>` value as plain text, the
+  value the server sent. A server-side `->display()` result is used, but the page's own displays
+  (`->label([...])`, `->badge()`, number, currency and date formats) are not applied: a
+  `->label()` column `status` shows 已付款, yet `{row.status}` gives `paid`. `{label}` and
   `{row.<key>}` are filled only for a row action run on one row; in a batch action or a tool they
   stay as written, and so does an unknown `<key>` (a typo shows on the page):
   `Action::make('refund', '退款')->confirm('退款訂單 {row.number}？')`.
 - Return `Feedback` to say what happens next: `Feedback::toast('success'|'info'|'warning'|'error',
   $message)`, `->refresh()`, `->redirect($url)`, `->download($url, $filename)`. Without one, the
-  page shows 「已完成「{label}」」 and refreshes. Redirect and download URLs are checked like
+  page shows 「已完成「{label}」」 and refreshes; there `{label}` is the action's own label (e.g. 退款), unlike the row label of a confirm text. Redirect and download URLs are checked like
   `editUrl()`.
 - **Actions run on the grid's base query, not on the list's filters** (R23). The ids in a request
   are looked up in `Grid::make()`'s query, with its conditions and global scopes, so an id the

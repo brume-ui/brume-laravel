@@ -130,8 +130,12 @@ class Action
      * Ask before running. The page fills these placeholders in the texts, in one pass (a row value
      * that itself contains one is shown as is):
      *  - {count}: the number of rows the action runs on.
-     *  - {label}: the row's label, its primary column's text (else the first column's), or #id.
-     *  - {row.<key>}: the text of that row's column <key>, as the list shows it.
+     *  - {label}: the row's label, the plain text of its primary column (else the first column), or
+     *    #id. It is not the action's label.
+     *  - {row.<key>}: that row's <key> value as plain text, the value the server sent. A
+     *    server-side ->display() result is used; the page's own displays (->label([...]), ->badge(),
+     *    number, currency and date formats) are not applied, so a ->label() column `status` showing
+     *    已付款 gives `paid`.
      * {label} and {row.<key>} are filled only for a row action run on one row; in a batch action
      * or a tool they stay as written, and so does an unknown <key>. The confirm button reads the
      * action's label unless $confirmLabel is given.
