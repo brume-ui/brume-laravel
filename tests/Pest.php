@@ -18,6 +18,13 @@ use Workbench\App\Http\Controllers\StockImportController;
 uses(TestCase::class)->in('Feature');
 uses(RefreshDatabase::class)->in('Feature');
 
+// The Go parity fixtures are written from SQLite (the tests use SQLite-only SQL), so they run on SQLite only.
+uses()->beforeEach(function () {
+    if (DB::connection()->getDriverName() !== 'sqlite') {
+        $this->markTestSkipped('Go parity fixtures are written from SQLite');
+    }
+})->in('Feature/GoParity');
+
 /** A signed-in-capable admin. Super by default, so "logged in = everything"; `super: false` for a role-bound user. */
 function brumeUser(array $attributes = [], bool $super = true): User
 {
