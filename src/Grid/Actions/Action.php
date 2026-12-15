@@ -127,8 +127,14 @@ class Action
     }
 
     /**
-     * Ask before running. {count} in the texts becomes the number of rows the action runs on. The
-     * confirm button reads the action's label unless $confirmLabel is given.
+     * Ask before running. The page fills these placeholders in the texts, in one pass (a row value
+     * that itself contains one is shown as is):
+     *  - {count}: the number of rows the action runs on.
+     *  - {label}: the row's label, its primary column's text (else the first column's), or #id.
+     *  - {row.<key>}: the text of that row's column <key>, as the list shows it.
+     * {label} and {row.<key>} are filled only for a row action run on one row; in a batch action
+     * or a tool they stay as written, and so does an unknown <key>. The confirm button reads the
+     * action's label unless $confirmLabel is given.
      */
     public function confirm(string $title, ?string $description = null, ?string $confirmLabel = null): static
     {

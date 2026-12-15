@@ -416,7 +416,14 @@ $grid->deletable();   // 刪除 for rows and the selection, with the confirm cop
   dropdowns and dialogs can join both the toolbar and the row menu: see [列表工具](#列表工具-list-tools).
 - `handle(fn (Collection $models, Request $request): ?Feedback)` gets one model for a row action,
   the selection for a batch, none for a tool. `danger()`, `confirm($title, $description,
-  $confirmLabel)` (`{count}` is the number of rows), `shortcut('c')` and `icon()` style it.
+  $confirmLabel)`, `shortcut('c')` and `icon()` style it.
+- **Confirm texts take placeholders**, which the page fills in one pass (a row value that itself
+  contains `{count}` is shown as is): `{count}` is the number of rows the action runs on;
+  `{label}` is the row's label (its primary column's text, else the first column's, or `#<id>`);
+  `{row.<key>}` is the text of that row's column `<key>`, as the list shows it. `{label}` and
+  `{row.<key>}` are filled only for a row action run on one row; in a batch action or a tool they
+  stay as written, and so does an unknown `<key>` (a typo shows on the page):
+  `Action::make('refund', '退款')->confirm('退款訂單 {row.number}？')`.
 - Return `Feedback` to say what happens next: `Feedback::toast('success'|'info'|'warning'|'error',
   $message)`, `->refresh()`, `->redirect($url)`, `->download($url, $filename)`. Without one, the
   page shows 「已完成「{label}」」 and refreshes. Redirect and download URLs are checked like
@@ -2724,6 +2731,10 @@ Quick create uses the regular form validation, hooks and cancellation response.
 input before execution. Its handler receives `(Collection $models, Request $request,
 array $input)`; the third argument contains only validated editable declarations,
 or `[]` when no form was declared. Validation happens before the action transaction.
+The dialog starts from the fields' defaults (every `default()` value, plus a required slider's
+minimum) and posts them when the user leaves a field alone: `$form->switch('notify')->default(true)`
+opens switched on and sends `notify: true`. The server adds no defaults of its own, so a client
+that posts no input still gets `[]`.
 Quick-create and action fields must be flat and cannot contain uploads, editors or layout
 containers. All writes retain the list route's middleware and CSRF protection.
 
@@ -2870,7 +2881,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution and install checks use the actual published alpha.46 packages; ordinary browser
+distribution and install checks use the actual published alpha.47 packages; ordinary browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -2964,7 +2975,7 @@ frontend installation. Both install modes continue to be checked using actual pu
 
 ### Published frontend verification (maintainers)
 
-All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.46` with registry integrity in the
+All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.47` with registry integrity in the
 frozen frontend lockfile. `check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
 Linux baseline generation remains opt-in; inspect every changed PNG and run ordinary non-update CI
