@@ -1528,6 +1528,11 @@ SELECT id, email FROM users WHERE is_super = 1;
 UPDATE users SET is_super = 0 WHERE is_staff = 0;
 ```
 
+## Multiple admin applications and extensions
+
+See [多後台與擴充套件](docs/app-profiles-and-extensions.md) for process-level profiles,
+the extension registry, versioned updates, rollback and menu import.
+
 ## Not yet available
 
 These are planned for later sub-plans and phases:

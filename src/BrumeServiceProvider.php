@@ -3,11 +3,13 @@
 namespace Brume;
 
 use Brume\Console\CleanUploadsCommand;
+use Brume\Console\ExtensionCommand;
 use Brume\Console\InstallCommand;
 use Brume\Console\MenuImportCommand;
 use Brume\Console\PasswordCommand;
 use Brume\Console\UserCommand;
 use Brume\Contracts\BrumeUser;
+use Brume\Extensions\Registry;
 use Brume\Grid\GridRouteRegistrar;
 use Brume\Html\HtmlSanitizer;
 use Brume\Http\Controllers\NotFoundController;
@@ -28,6 +30,7 @@ use Brume\Permissions\RouteMeta;
 use Brume\Resource\ResourceRouteRegistrar;
 use Brume\Settings\Branding;
 use Brume\Settings\SettingsStore;
+use Brume\Support\AppProfile;
 use Brume\Support\Assets;
 use Brume\Support\Color;
 use Brume\Uploads\Support\UploadTransactions;
@@ -55,6 +58,7 @@ class BrumeServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/brume.php', 'brume');
 
+        AppProfile::apply($this->app['config']);
         $this->app->singleton(BrumeManager::class);
         $this->app->singleton(UploadTransactions::class);
         $this->app->singleton(OperationLogger::class);
@@ -91,6 +95,7 @@ class BrumeServiceProvider extends ServiceProvider
             $this->registerPublishing();
 
             $this->commands([
+                ExtensionCommand::class,
                 InstallCommand::class,
                 UserCommand::class,
                 PasswordCommand::class,
@@ -323,6 +328,8 @@ class BrumeServiceProvider extends ServiceProvider
             if (is_string($project = config('brume.routes.host')) && file_exists($project)) {
                 Route::middleware(['brume.auth', 'brume.authorize'])->group($project);
             }
+
+            app(Registry::class)->routes();
 
             // Last, after the project's routes: an unknown path under the prefix (GET) answers
             // the styled 404 page to a signed-in user; a guest is sent to the login page. Another
