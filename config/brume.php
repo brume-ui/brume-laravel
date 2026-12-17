@@ -5,6 +5,10 @@ use Brume\Models\Role;
 use Brume\Models\User;
 
 return [
+    'app' => env('BRUME_APP'),
+    'apps' => [],
+    'extensions' => [],
+
     'name' => env('BRUME_NAME', 'Brume'),
 
     'route' => [
