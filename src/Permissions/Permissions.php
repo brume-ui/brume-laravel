@@ -49,6 +49,7 @@ final class Permissions
 
     /** The ability each resource form route needs besides view. */
     private const FORM_ROUTES = [
+        'show' => null,
         'options' => null,
         'record-options' => null,
         'create' => 'create',

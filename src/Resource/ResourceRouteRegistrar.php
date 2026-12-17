@@ -35,7 +35,11 @@ final class ResourceRouteRegistrar
         $uri = trim($uri, '/');
         $this->grid = (new GridRouteRegistrar($this->router))->register($uri, [$controller, 'index']);
         $this->groupName = $this->grid->page()->getName() ?? '';
+        $show = is_subclass_of($controller, HasDetail::class)
+            ? ['show' => ['get', "$uri/{_brume_record}/show", 'show']]
+            : [];
         foreach ([
+            ...$show,
             'options' => ['get', "$uri/_brume/form-options", 'options'],
             'record-options' => ['get', "$uri/{_brume_record}/_brume/form-options", 'recordOptions'],
             'create' => ['get', "$uri/create", 'create'],

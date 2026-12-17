@@ -16,6 +16,7 @@ use Brume\Options\OptionsController;
 use Brume\Pages\ErrorPage;
 use Brume\Permissions\Permissions;
 use Brume\Uploads\UploadController;
+use Brume\Widgets\Button;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -55,6 +56,9 @@ abstract class Resource extends Controller
     {
         $grid = Grid::make($this->query())->title($this->name);
         $this->grid($grid);
+        if ($this instanceof HasDetail) {
+            $grid->rowActions(Button::make('查看', fn (Model $record) => $this->url($request, 'show', $record->getKey())));
+        }
         $form = $this->buildForm($request);
         $editable = $this->editableRows($request);
         // The {id} template gives every row an edit entry, so with a per-row rule only _meta.editUrl is sent.
@@ -98,6 +102,9 @@ abstract class Resource extends Controller
 
         $grid = Grid::make($this->query());
         $this->grid($grid);
+        if ($this instanceof HasDetail) {
+            $grid->rowActions(Button::make('查看', fn (Model $record) => $this->url($request, 'show', $record->getKey())));
+        }
         $column = $grid->treeParent();
         $rows = $grid->rows();
         $id = $rows->normalizeId($value);

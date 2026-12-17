@@ -427,7 +427,7 @@ it('rejects invalid declarations', function (Closure $declare, string $message) 
     'an unknown column filter' => [fn (Filters $f, Grid $g) => $g->column('a')->filter('regex'), 'regex'],
     'a key with brackets' => [fn (Filters $f) => $f->equal('a[b]', 'A'), 'a[b]'],
     'a date group' => [fn (Filters $f) => $f->group('a', 'A')->date(), 'group 篩選只支援 text 或 number；日期請用 between()->date()'],
-    'a relation search column' => [fn (Filters $f) => $f->equal('a', 'A')->remoteSelect(User::class, 'name', searchColumns: ['name', 'roles.name']), 'roles.name'],
+    'an unknown relation search column' => [fn (Filters $f) => $f->equal('a', 'A')->remoteSelect(User::class, 'name', searchColumns: ['name', 'missing.name']), 'missing.name'],
 ]);
 
 it('outputs column.filter for a header filter', function () {

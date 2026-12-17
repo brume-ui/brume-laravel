@@ -1,5 +1,6 @@
 <?php
 
+use Brume\Form\Fields\Tree;
 use Brume\Grid\Grid;
 use Brume\Grid\Options\RemoteOptions;
 use Brume\Http\Middleware\HandleBrumeRequests;
@@ -8,6 +9,7 @@ use Brume\Options\OptionSource;
 use Brume\Tests\Support\JsonSchema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\Order;
 
 /**
@@ -216,4 +218,21 @@ it('hydrates later partition Grid labels within base scope and keeps explicit se
     $envelope = $this->get('/admin/orders?'.http_build_query(['filter' => ['partition' => (string) $later->id, 'partitions' => [(string) $later->id]]]))->assertOk()->viewData('page')['props']['envelope'];
     expect(JsonSchema::errors($envelope, 'PageEnvelope'))->toBe([])
         ->and(array_column($envelope['page']['appliedFilters'], 'display'))->toBe(['Later partition', 'Later partition']);
+});
+
+it('searches related attributes inside the scoped options query', function () {
+    $query = CatalogProduct::query()->whereRaw('1 = 0');
+    $options = RemoteOptions::make($query, 'name', searchColumns: ['category.name']);
+    expect($options->respond(Request::create('/options?q=Tea'))['data'])->toBe([]);
+});
+
+it('pages complete tree branches and matches children', function () {
+    $tree = (new Tree('places'))->nodes([
+        ['id' => 1, 'name' => 'North', 'parent_id' => 0],
+        ['id' => 2, 'name' => 'Taipei', 'parent_id' => 1],
+        ['id' => 3, 'name' => 'South', 'parent_id' => 0],
+    ]);
+    expect($tree->searchTree('', 1, 1)['hasMore'])->toBeTrue()
+        ->and(array_column($tree->searchTree('tai')['options'], 'value'))->toBe(['1', '2'])
+        ->and($tree->searchTree('missing')['options'])->toBe([]);
 });

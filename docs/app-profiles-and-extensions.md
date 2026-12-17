@@ -67,3 +67,35 @@ final class Reports extends Extension
 | `php artisan brume:extension rollback reports` | 停用後，以仍包含該版 down 的程式碼退回一版 |
 
 多後台請在對應程序的環境執行。up 和 down 應只處理該版的變更。狀態與同一連線的資料寫入使用資料庫交易。外部服務、檔案及會隱含提交的 DDL 無法靠這個交易回復，請分開安排。
+
+## 循序請求共用 PHP 程序
+
+用 `Brume\Support\ProfileDispatcher` 在 HTTP 入口選擇已核准的應用工廠。工廠每次必須回傳一個尚未啟動的新 Laravel Application。設定檔保留上面的 `brume.apps`，關閉路由快取。
+
+```php
+$factory = static fn () => require __DIR__.'/../bootstrap/app.php';
+$dispatcher = new \Brume\Support\ProfileDispatcher([
+    'sales' => $factory,
+    'support' => $factory,
+]);
+$response = $dispatcher->dispatch($trustedProfile, $request);
+```
+
+請從受信任的入口指定 profile。不得直接套用查詢字串或未驗證的 Host。此入口會執行 Kernel 的 handle 與 terminate。並行請求、串流回應或有其他全域狀態的主機，仍請使用獨立程序。
+
+## alpha.16
+
+- `brume:make` 支援 `--filters` 和重複的 `--repeater=items:code,stock`。關聯方法需有 HasMany 回傳型別，欄位清單不可包含外鍵或隱藏欄位。
+- 資源實作 `Brume\Resource\HasDetail` 並使用 `Brume\Resource\ShowsDetail`，在 `detail(Request $request, Model $record): Page` 指定可見元件。查詢沿用資源範圍。
+- `Conditions::gt/gte/lt/lte` 可比較數字。多選欄位的 `when` 可使用 contains、containsAny、containsAll。
+- `tree(...)->nodes(...)->dialog()->searchable()` 提供搜尋與確認。用 `remoteTree('/admin/regions')` 可以在首次開啟時從同源網址整批載入。主機端點應執行相同授權並回傳 `$tree->treeOptions()`，儲存時仍以 nodes 宣告的資料驗證。
+- 預編譯資產與安裝指令都使用 UI alpha.49。此版本已包含共用元件修正。
+
+### 並行處理
+
+在已安裝 Symfony Process 與 PHP CLI 的主機，可建立
+`$pool = new \Brume\Support\ProfileWorker(['sales' => base_path('bootstrap/app.php'), 'support' => base_path('bootstrap/app.php')]);`
+並對各可信 profile 呼叫 `$job = $pool->start($profile, $request)`。先啟動各工作，再以
+`$pool->finish($job)` 取得回應。每個工作使用新程序，預設逾時 60 秒。請在中介層修改請求前使用，
+停用共用路由快取，限制同時啟動的程序數量。檔案上傳、下載與串流請直接交給各自的 PHP-FPM pool。
+樹狀選項端點可呼叫 `$tree->searchTree($query, $page, 20)`，按完整根分支分頁，保留父子勾選語意。

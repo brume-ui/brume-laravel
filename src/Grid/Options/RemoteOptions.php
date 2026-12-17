@@ -5,6 +5,8 @@ namespace Brume\Grid\Options;
 use Brume\Grid\Query\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -45,10 +47,8 @@ final class RemoteOptions
     {
         $query = is_string($model) ? $model::query() : $model;
 
-        foreach ($searchColumns === [] ? [$labelColumn] : $searchColumns as $column) {
-            if (str_contains($column, '.')) {
-                throw new InvalidArgumentException("遠端選項的搜尋欄位「{$column}」是關聯欄位，目前還不支援，請改用模型本身的欄位。");
-            }
+        if (str_contains($labelColumn, '.') || str_contains($valueColumn ?? '', '.')) {
+            throw new InvalidArgumentException('Label and value must be local attributes.');
         }
 
         $options = new self(
@@ -69,17 +69,23 @@ final class RemoteOptions
      */
     protected function assertVisible(): void
     {
-        $model = $this->query->getModel();
-        $hidden = $model->getHidden();
-        $visible = $model->getVisible();
-        $columns = array_unique([$this->labelColumn, $this->valueColumn, ...$this->searchColumns]);
-
-        foreach ($columns as $column) {
-            if (in_array($column, $hidden, true) || ($visible !== [] && ! in_array($column, $visible, true))) {
-                throw new InvalidArgumentException(sprintf(
-                    '遠端選項用到的「%s」在 %s 的 $hidden 裡（或不在 $visible 裡），選項會把它送到頁面或用來比對搜尋。請改用其他欄位。',
-                    $column, $model::class,
-                ));
+        foreach (array_unique([$this->labelColumn, $this->valueColumn, ...$this->searchColumns]) as $column) {
+            $model = $this->query->getModel();
+            $parts = explode('.', $column);
+            foreach ($parts as $index => $part) {
+                if (! preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $part) ||
+                    in_array($part, $model->getHidden(), true) ||
+                    ($model->getVisible() !== [] && ! in_array($part, $model->getVisible(), true))) {
+                    throw new InvalidArgumentException('遠端選項的「'.$column.'」在模型的 $hidden 裡或不可見。');
+                }
+                if ($index < count($parts) - 1) {
+                    if (! method_exists($model, $part) ||
+                        ! ($relation = $model->{$part}()) instanceof Relation ||
+                        $relation instanceof MorphTo) {
+                        throw new InvalidArgumentException("Invalid relation: {$column}");
+                    }
+                    $model = $relation->getRelated();
+                }
             }
         }
     }
@@ -114,6 +120,13 @@ final class RemoteOptions
         if ($q !== '') {
             $query->where(function (Builder $search) use ($q) {
                 foreach ($this->searchColumns as $column) {
+                    if (str_contains($column, '.')) {
+                        $search->orWhereHas(Str::beforeLast($column, '.'), static function (Builder $related) use ($column, $q) {
+                            Like::contains($related, $related->qualifyColumn(Str::afterLast($column, '.')), $q);
+                        });
+
+                        continue;
+                    }
                     Like::contains($search, $search->qualifyColumn($column), $q, boolean: 'or');
                 }
             });

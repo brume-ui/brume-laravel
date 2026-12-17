@@ -83,6 +83,67 @@ class Tree extends Field
         return $this;
     }
 
+    public function dialog(bool $on = true): static
+    {
+        $this->schema['dialog'] = $on;
+
+        return $this;
+    }
+
+    public function searchable(bool $on = true): static
+    {
+        $this->schema['searchable'] = $on;
+
+        return $this;
+    }
+
+    /** A same-origin, authenticated endpoint returning the complete scoped option list. */
+    public function remoteTree(string $url): static
+    {
+        if (! preg_match('~^/[a-zA-Z0-9_./-]+$~D', $url) || str_starts_with($url, '//')) {
+            throw new InvalidArgumentException('Expected a local tree path.');
+        }
+        $this->schema['treeUrl'] = $url;
+
+        return $this->dialog();
+    }
+
+    public function treeOptions(): array
+    {
+        return ['options' => $this->options()];
+    }
+
+    /** Page whole root branches so checked parents always represent a complete subtree. */
+    public function searchTree(string $query = '', int $page = 1, int $perPage = 20): array
+    {
+        $branches = [];
+        foreach ($this->options() as $option) {
+            if ($option['depth'] === 0) {
+                $branches[] = [];
+            }
+            $branches[array_key_last($branches)][] = $option;
+        }
+        $query = trim($query);
+        if ($query !== '') {
+            $branches = array_values(array_filter($branches, static function ($branch) use ($query) {
+                foreach ($branch as $node) {
+                    if (mb_stripos($node['label'], $query) !== false) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+        }
+        $page = max(1, min(2000, $page));
+        $perPage = max(1, min(100, $perPage));
+
+        return [
+            'options' => array_merge(...array_slice($branches, ($page - 1) * $perPage, $perPage)),
+            'hasMore' => count($branches) > $page * $perPage,
+        ];
+    }
+
     public function expand(bool $expanded = true): static
     {
         $this->schema['expanded'] = $expanded;
@@ -133,7 +194,10 @@ class Tree extends Field
 
     public function toSchema(?Model $record = null): array
     {
-        return parent::toSchema($record) + ['options' => $this->options()];
+        $schema = parent::toSchema($record);
+        $schema['options'] = isset($this->schema['treeUrl']) ? [] : $this->options();
+
+        return $schema;
     }
 
     /** Only `required` is a Laravel rule; unknown ids are refused by Structural. */

@@ -44,6 +44,24 @@ trait CascadesFields
         if (func_num_args() < 2) {
             throw new InvalidArgumentException('when() needs a value and a closure that declares the fields of the branch.');
         }
+        if (in_array($this->type(), ['multipleSelect', 'checkbox', 'tags'], true)
+            && in_array($operator, ['contains', 'containsAny', 'containsAll'], true)) {
+            if (! $fields instanceof Closure || $this->cascadeForm === null) {
+                throw new InvalidArgumentException('A multi-value branch needs a form and a closure.');
+            }
+            $values = $this->cascadeOperands($operator === 'contains' ? [$value] : $value);
+            if (! $values || in_array(null, $values, true)) {
+                throw new InvalidArgumentException('Supply at least one non-null value.');
+            }
+            $this->checkCascadeOperands($values);
+            $path = $this->cascadeForm->isRowScope() ? ConditionPath::row($this->path()) : ConditionPath::root($this->path());
+            $tests = array_map(fn ($item) => Conditions::contains($path, $item), $values);
+            $condition = $operator === 'containsAll' ? Conditions::all(...$tests) : Conditions::any(...$tests);
+            $this->cascadeForm->cascade($this, $condition, $fields);
+            array_push($this->cascadeChecked, ...$values);
+
+            return $this;
+        }
         if (! in_array($this->type(), ['select', 'radio', 'switch'], true)) {
             throw new InvalidArgumentException('when() is only available on a single select, a radio or a switch, not on '.$this->type().' field "'.$this->name().'".');
         }

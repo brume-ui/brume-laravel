@@ -220,7 +220,10 @@ class GridShowcaseController extends Resource
                 ->when('home', fn (Form $form) => $form->select('delivery_slot', '配送時段')->options(ShowcaseItem::DELIVERY_SLOTS)->required())
                 ->when('store', fn (Form $form) => $form->select('store_chain', '取貨超商')->options(ShowcaseItem::STORE_CHAINS)->required())
                 ->when('pickup', fn (Form $form) => $form->text('pickup_note', '自取備註')->maxLength(30));
-            $form->tree('related_categories', '相關分類')->nodes(ShowcaseItem::CATEGORY_TREE)->expand(false);
+            $categories = $form->tree('related_categories', '相關分類')->nodes(ShowcaseItem::CATEGORY_TREE)->expand(false);
+            if (request()->boolean('dialog')) {
+                $categories->remoteTree(route('brume.category-options', [], false))->searchable();
+            }
             $form->listbox('badges', '商品標章')->options(ShowcaseItem::BADGES);
             $form->autocomplete('brand', '品牌')->options(ShowcaseItem::BRANDS)->maxLength(100);
             $form->fieldset('進階設定', function (Form $form) {

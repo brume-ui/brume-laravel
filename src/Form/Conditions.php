@@ -26,6 +26,31 @@ final readonly class Conditions implements JsonSerializable
         return self::fromArray(['op' => 'in', 'field' => self::path($field)->jsonSerialize(), 'values' => $values]);
     }
 
+    public static function gt(ConditionPath|array $field, int|float $value): self
+    {
+        return self::leaf('gt', $field, ['value' => $value]);
+    }
+
+    public static function gte(ConditionPath|array $field, int|float $value): self
+    {
+        return self::leaf('gte', $field, ['value' => $value]);
+    }
+
+    public static function lt(ConditionPath|array $field, int|float $value): self
+    {
+        return self::leaf('lt', $field, ['value' => $value]);
+    }
+
+    public static function lte(ConditionPath|array $field, int|float $value): self
+    {
+        return self::leaf('lte', $field, ['value' => $value]);
+    }
+
+    public static function contains(ConditionPath|array $field, string $value): self
+    {
+        return self::leaf('contains', $field, ['value' => $value]);
+    }
+
     public static function empty(ConditionPath|array $field): self
     {
         return self::leaf('empty', $field);
@@ -65,7 +90,7 @@ final readonly class Conditions implements JsonSerializable
     {
         $op = $ast['op'] ?? '';
         $expected = match ($op) {
-            'all','any' => ['op', 'conditions'], 'not' => ['op', 'condition'], 'eq','ne' => ['op', 'field', 'value'], 'in' => ['op', 'field', 'values'], 'empty' => ['op', 'field'], default => []
+            'all','any' => ['op', 'conditions'], 'not' => ['op', 'condition'], 'eq','ne','gt','gte','lt','lte','contains' => ['op', 'field', 'value'], 'in' => ['op', 'field', 'values'], 'empty' => ['op', 'field'], default => []
         };
         $keys = array_keys($ast);
         sort($keys);
@@ -93,8 +118,12 @@ final readonly class Conditions implements JsonSerializable
         if ($op === 'not') {
             return self::not(self::fromArray($ast['condition']));
         }
-        if (! in_array($op, ['eq', 'ne', 'in', 'empty'], true)) {
+        if (! in_array($op, ['eq', 'ne', 'in', 'empty', 'contains', 'gt', 'gte', 'lt', 'lte'], true)) {
             throw new InvalidArgumentException('Invalid condition operation.');
+        }
+        if (($op === 'contains' && ! is_string($ast['value']))
+            || (in_array($op, ['gt', 'gte', 'lt', 'lte'], true) && ! is_float($ast['value']) && ! is_int($ast['value']))) {
+            throw new InvalidArgumentException('Unexpected comparison operand.');
         }
         $path = new ConditionPath($ast['field']['scope'], $ast['field']['path']);
         foreach ($op === 'in' ? $ast['values'] : ($op === 'empty' ? [] : [$ast['value']]) as $value) {
@@ -264,6 +293,21 @@ final readonly class Conditions implements JsonSerializable
             }
             $value = self::canonical($def, $raw)[1];
             $operand = fn ($v) => in_array($def['type'] ?? '', ['decimal', 'currency', 'rate'], true) && is_string($v) ? (self::canonical($def, $v)[1] ?? $v) : $v;
+            if ($op === 'contains') {
+                return is_array($value) && in_array($ast['value'], $value, true);
+            }
+            if (in_array($op, ['gt', 'gte', 'lt', 'lte'], true)) {
+                if (! is_numeric($value) || ! is_finite((float) $value)) {
+                    return false;
+                }
+                $n = (float) $value;
+                $bound = (float) $ast['value'];
+
+                return match ($op) {
+                    'gt' => $n > $bound, 'gte' => $n >= $bound,
+                    'lt' => $n < $bound, 'lte' => $n <= $bound,
+                };
+            }
             if ($op === 'in') {
                 foreach ($ast['values'] as $v) {
                     if ($equal($value, $operand($v))) {

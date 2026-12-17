@@ -15,6 +15,8 @@ class MakeCommand extends Command
         {name : The resource, e.g. Order, OrderController or Shop/Order}
         {--model= : The Eloquent model (default App\\Models\\<Name>)}
         {--title= : The page title (default: the table comment or the model name)}
+        {--filters : Include search filters for visible scalar columns}
+        {--repeater=* : HasMany relation and explicit child columns, e.g. lines:description,amount}
         {--force : Overwrite an existing file}
         {--no-route : Do not add the route to routes/brume.php}';
 
@@ -63,7 +65,14 @@ class MakeCommand extends Command
         }
 
         $title = $this->option('title');
-        $source = $generator->generate($namespace, $class, $modelClass, is_string($title) && $title !== '' ? $title : null);
+        try {
+            $source = $generator->generate($namespace, $class, $modelClass, is_string($title) && $title !== '' ? $title : null,
+                (bool) $this->option('filters'), $this->option('repeater'));
+        } catch (\InvalidArgumentException $exception) {
+            $this->components->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
         $files->ensureDirectoryExists(dirname($path));
         $files->put($path, $source);
         $this->components->info(__('brume::make.created', ['path' => $relative]));

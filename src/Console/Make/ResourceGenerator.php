@@ -3,6 +3,7 @@
 namespace Brume\Console\Make;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -20,7 +21,7 @@ class ResourceGenerator
     /**
      * @param  class-string<Model>  $modelClass
      */
-    public function generate(string $namespace, string $class, string $modelClass, ?string $title): string
+    public function generate(string $namespace, string $class, string $modelClass, ?string $title, bool $filters = false, array $repeaters = []): string
     {
         /** @var Model $model */
         $model = new $modelClass;
@@ -61,13 +62,13 @@ class ResourceGenerator
         $title ??= $this->tableComment($schema, $table) ?? Str::headline(class_basename($modelClass));
         $usesOptionSource = collect($columns)->contains(fn (GuessedColumn $column) => $column->usesOptionSource);
 
-        return $this->render($namespace, $class, $modelAlias, $title, $columns, $imports->statements([...$unused, ...($usesOptionSource ? [] : ['Brume\\Options\\OptionSource'])]));
+        return $this->render($namespace, $class, $modelAlias, $title, $columns, $filters, $this->repeaters($model, $repeaters), $imports->statements([...$unused, ...($usesOptionSource ? [] : ['Brume\\Options\\OptionSource'])]));
     }
 
     /**
      * @param  list<GuessedColumn>  $columns
      */
-    private function render(string $namespace, string $class, string $model, string $title, array $columns, string $uses): string
+    private function render(string $namespace, string $class, string $model, string $title, array $columns, bool $filters, array $repeaters, string $uses): string
     {
         $q = ColumnGuesser::quote(...);
         $grid = $this->gridLines($columns);
@@ -82,6 +83,15 @@ class ResourceGenerator
             $form[] = '        '.($column->commented ? '// ' : '').'$form->'.$column->form.';';
         }
 
+        if ($filters) {
+            foreach ($columns as $column) {
+                if ($column->grid !== null && ! $column->commented && ! $column->trailing && ! $column->isKey) {
+                    $op = $column->isString ? 'like' : 'equal';
+                    $grid[] = '        $grid->filters()->'.$op.'('.$q($column->name).', '.$q($column->label).');';
+                }
+            }
+        }
+        array_push($form, ...$repeaters);
         $gridBody = implode("\n", $grid);
         $formBody = implode("\n", $form);
 
@@ -211,6 +221,47 @@ PHP;
         }
 
         return null;
+    }
+
+    private function repeaters(Model $model, array $specs): array
+    {
+        $lines = [];
+        $seen = [];
+        $quote = ColumnGuesser::quote(...);
+        foreach ($specs as $spec) {
+            if (! preg_match('/^([A-Za-z]\w*):([A-Za-z]\w*(?:,[A-Za-z]\w*)*)$/D', $spec, $parts)
+                || isset($seen[$parts[1]]) || ! method_exists($model, $parts[1])) {
+                throw new \InvalidArgumentException("Invalid repeater: {$spec}");
+            }
+            $name = $parts[1];
+            $seen[$name] = true;
+            $method = new \ReflectionMethod($model, $name);
+            $type = $method->getReturnType();
+            if (! $method->isPublic() || $method->getNumberOfRequiredParameters() !== 0
+                || ! $type instanceof \ReflectionNamedType || ! is_a($type->getName(), HasMany::class, true)) {
+                throw new \InvalidArgumentException("Declare {$name} with a HasMany return type.");
+            }
+            $relation = $model->{$name}();
+            $child = $relation->getRelated();
+            $schema = Schema::connection($child->getConnectionName());
+            $info = array_column($schema->getColumns($child->getTable()), null, 'name');
+            $guesser = new ColumnGuesser($child->getCasts(), $child->getHidden(), $child->getKeyName(), [
+                'yes' => __('brume::make.yes'), 'no' => __('brume::make.no'),
+                'json' => __('brume::make.todo_json'), 'password' => __('brume::make.todo_password'),
+            ]);
+            $lines[] = '        $form->repeater('.$quote($name).', '.$quote(Str::headline($name)).', function (Form $row) {';
+            foreach (array_unique(explode(',', $parts[2])) as $key) {
+                $column = isset($info[$key]) ? $guesser->guess($info[$key], null) : null;
+                if (! $column?->form || $column->isKey || $column->commented || $key === $relation->getForeignKeyName()
+                    || ($child->getVisible() && ! in_array($key, $child->getVisible(), true))) {
+                    throw new \InvalidArgumentException("Unsupported child column: {$name}.{$key}");
+                }
+                $lines[] = '            $row->'.$column->form.';';
+            }
+            $lines[] = '        })->relation('.$quote($name).');';
+        }
+
+        return $lines;
     }
 
     private function tableComment($schema, string $table): ?string

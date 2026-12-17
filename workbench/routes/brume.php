@@ -5,6 +5,7 @@
 
 use Brume\Dashboard\Dashboard;
 use Brume\Facades\Brume;
+use Brume\Form\Fields\Tree;
 use Brume\Html\HtmlSanitizer;
 use Brume\Menu\MenuBuilder;
 use Brume\Menu\MenuImporter;
@@ -232,3 +233,9 @@ Route::get('_demo/partner-applications/raw', function (Request $request) use ($p
         'drafts' => DB::table('brume_form_drafts')->where('form', $partnerForm())->where('user_id', (string) Auth::guard((string) config('brume.auth.guard'))->id())->count(),
     ]);
 })->name('brume.demo.partner-applications.raw');
+
+Route::get('category-options', static function (Request $request) {
+    return (new Tree('categories'))
+        ->nodes(ShowcaseItem::CATEGORY_TREE)
+        ->searchTree((string) $request->string('q'), $request->integer('page', 1), 2);
+})->name('brume.category-options')->permissionKey('grid-showcase');

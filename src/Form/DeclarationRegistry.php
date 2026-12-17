@@ -96,6 +96,11 @@ final class DeclarationRegistry
                     foreach (Conditions::fromArray($field->settings()[$key])->leaves() as [$operator, $dependency]) {
                         $target = $this->resolve($dependency, $entry);
                         $edges[$path][] = $target;
+                        $type = $this->entries[$target]['field']->type();
+                        if (($operator === 'contains' && ! in_array($type, ['checkbox', 'multipleSelect', 'tags'], true))
+                            || (in_array($operator, ['gt', 'gte', 'lt', 'lte'], true) && ! in_array($type, ['number', 'decimal', 'slider', 'currency', 'rate'], true))) {
+                            throw new InvalidArgumentException("Unsupported {$operator} comparison on {$target}.");
+                        }
                         // These values only have an "is empty" test; there is nothing to compare with.
                         if ($operator !== 'empty' && in_array($this->entries[$target]['field']->type(), ['keyValue', 'list', 'tree', 'map'], true)) {
                             throw new InvalidArgumentException('Only an empty condition can test a '.$this->entries[$target]['field']->type().' field: '.$target);

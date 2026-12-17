@@ -9,9 +9,15 @@ use Brume\Grid\Actions\Feedback;
 use Brume\Grid\Grid;
 use Brume\Options\OptionContext;
 use Brume\Options\OptionSource;
+use Brume\Page\Page;
 use Brume\Permissions\Permission;
+use Brume\Resource\HasDetail;
 use Brume\Resource\Resource;
+use Brume\Resource\ShowsDetail;
+use Brume\Widgets\Text;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Workbench\App\Models\CatalogProduct;
 use Workbench\App\Models\ProductCategory;
@@ -19,8 +25,15 @@ use Workbench\App\Support\ProductPurchaseLimits;
 
 /** 商品: ERP-locked fields, preorder rules, purchase limits and bundle components with public DSL only. */
 #[Permission('ship', '出貨')]
-class ProductController extends Resource
+class ProductController extends Resource implements HasDetail
 {
+    use ShowsDetail;
+
+    public function detail(Request $request, Model $record): Page
+    {
+        return Page::make('商品詳情')->body(Text::make($record->identifier.' · '.$record->name));
+    }
+
     protected string $model = CatalogProduct::class;
 
     protected string $name = '商品';

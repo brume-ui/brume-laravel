@@ -5,8 +5,12 @@ use Brume\Form\Form;
 use Brume\Form\FormValidator;
 use Brume\Grid\Grid;
 use Brume\Http\Middleware\HandleBrumeRequests;
+use Brume\Page\Page;
+use Brume\Resource\HasDetail;
 use Brume\Resource\Resource;
+use Brume\Resource\ShowsDetail;
 use Brume\Tests\Support\JsonSchema;
+use Brume\Widgets\Text;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -692,3 +696,48 @@ it('refuses a section or a fieldset in a branch of a table row', function (strin
     expect(fn () => casForm()->table('t', 'T', fn (Form $row) => $row->select('kind')->options(['a' => 'A'])->when('a', fn (Form $f) => $kind === 'section' ? $f->section('S', fn (Form $g) => $g->text('a_text')) : $f->fieldset('F', fn (Form $g) => $g->text('a_text')))))
         ->toThrow(InvalidArgumentException::class);
 })->with(['section', 'fieldset']);
+
+it('compares numeric controls and lists without silently coercing option ids', function () {
+    $form = casForm();
+    $form->checkbox('roles')->options(['a' => 'A', 'b' => 'B'])
+        ->when('containsAll', ['a', 'b'], fn (Form $f) => $f->text('a_text'));
+    $condition = Conditions::fromArray(casShowWhen(casNodes($form))['a_text']);
+    expect($condition->evaluate(['roles' => ['b', 'a']]))->toBeTrue()
+        ->and($condition->evaluate(['roles' => ['a']]))->toBeFalse();
+    $price = Conditions::root('price');
+    $range = Conditions::all(Conditions::gte($price, 10), Conditions::lt($price, 20));
+    $fields = ['price' => ['type' => 'number']];
+    foreach (['10' => true, '10.1' => true, '20' => false, 'bad' => true, '' => false] as $n => $expected) {
+        expect($range->evaluate(['price' => $n], null, $fields))->toBe($expected);
+    }
+});
+
+class CasDetail extends CasResource implements HasDetail
+{
+    use ShowsDetail;
+
+    public function detail(Request $request, Model $record): Page
+    {
+        return Page::make('Details')->body(Text::make($record->kind));
+    }
+}
+
+it('resolves a scoped detail page and returns 404 for missing rows', function () {
+    casResource(fn (Form $form) => $form->text('kind'));
+    Route::prefix('admin')->name('brume.')->middleware(['web', 'brume.auth', HandleBrumeRequests::class])
+        ->group(fn () => Route::brumeResource('details', CasDetail::class));
+    Route::getRoutes()->refreshNameLookups();
+    $id = CasRecord::create(['kind' => 'visible'])->getKey();
+    $this->get('/admin/details')->assertOk()->assertSee('show');
+    $this->get("/admin/details/{$id}/show")->assertOk()->assertSee('visible');
+    $this->get('/admin/details/9999/show')->assertNotFound();
+});
+
+it('loads dialog options separately while validating against scoped nodes', function () {
+    $form = casForm();
+    $tree = $form->tree('labels', 'Labels')->nodes([['id' => 1, 'name' => 'One', 'parent_id' => 0]])
+        ->remoteTree('/admin/regions')->searchable();
+    expect($tree->toSchema()['options'])->toBe([])
+        ->and($tree->treeOptions()['options'][0]['value'])->toBe('1')
+        ->and($tree->toSchema()['dialog'])->toBeTrue();
+});

@@ -1,5 +1,6 @@
 <?php
 
+use Brume\Console\Make\ResourceGenerator;
 use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Tests\Support\JsonSchema;
 use Brume\Tests\Support\Make\Form;
@@ -8,6 +9,7 @@ use Brume\Tests\Support\Make\MakeStatus;
 use Brume\Tests\Support\Make\MakeSupplier;
 use Brume\Tests\Support\Make\MakeVisibleItem;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Route;
 
@@ -252,4 +254,23 @@ it('sees a controller already imported through a grouped use', function () {
     $this->artisan('brume:make', ['name' => 'MakeItem', '--model' => MakeItem::class])->assertSuccessful();
 
     expect(file_get_contents($this->routesFile))->toBe($routes);
+});
+
+class SupplierWithItems extends MakeSupplier
+{
+    protected $table = 'make_suppliers';
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(MakeItem::class, 'make_supplier_id');
+    }
+}
+
+it('generates filters and scoped has-many fields from explicit columns', function () {
+    $code = app(ResourceGenerator::class)->generate('App', 'SupplierController',
+        SupplierWithItems::class, null, true, ['items:code,stock']);
+    expect($code)->toContain("filters()->like('title'")->toContain("repeater('items'")
+        ->toContain("->relation('items')")->toContain("->text('code'")->not->toContain('password');
+    expect(fn () => app(ResourceGenerator::class)->generate('App', 'SupplierController',
+        SupplierWithItems::class, null, true, ['items:make_supplier_id']))->toThrow(InvalidArgumentException::class);
 });

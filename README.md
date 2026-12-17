@@ -1,6 +1,6 @@
 # brume/laravel
 
-Brume admin panel for Laravel (Inertia + React). Work in progress (phase 1).
+Brume admin panel for Laravel (Inertia + React). Pre-release `v0.1.0-alpha.16`.
 
 ## Quick start
 
@@ -12,9 +12,7 @@ on npmjs.com, so no registry token or `.npmrc` entry is needed.
 `brume/laravel` is not on Packagist yet. Add the GitHub repository and require it:
 
     composer config repositories.brume vcs https://github.com/brume-ui/brume-laravel
-    composer require "brume/laravel:^0.1@alpha"
-
-(Before the first tag exists, require `brume/laravel:dev-phase-1` instead.)
+    composer require "brume/laravel:0.1.0-alpha.16"
 
 ### 2. Run the installer: pick a frontend mode
 
@@ -1597,13 +1595,12 @@ UPDATE users SET is_super = 0 WHERE is_staff = 0;
 See [多後台與擴充套件](docs/app-profiles-and-extensions.md) for process-level profiles,
 the extension registry, versioned updates, rollback and menu import.
 
-## Not yet available
+## Detail pages and tree dialogs
 
-These are planned for later sub-plans and phases:
-
-- **Show pages**: phase 3. (Custom pages and widgets are available: see [自訂頁面與 Widgets](#自訂頁面與-widgets-custom-pages-and-widgets). Rich text, the colour picker, the small input fields and the structural fields are available: see [Rich text](#rich-text), [Color, telephone and HTML blocks](#color-telephone-and-html-blocks), [Small input fields](#small-input-fields) and [Structural fields](#structural-fields).)
-- **Custom calendars**: native `date` / `datetime-local` inputs are retained; revisit after user trials.
-- **DialogTree**: phase 3. (Drag ordering and tree lists are available: see 拖曳排序.)
+Use HasDetail and ShowsDetail for scoped read-only pages. Use dialog(), searchable() and
+remoteTree() to load options on demand. See [profiles and extensions](docs/app-profiles-and-extensions.md).
+Search columns on remote selects can use Eloquent paths such as category.name.
+The label and value still come from the local model.
 
 ## Development
 
@@ -2889,7 +2886,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution and install checks use the actual published alpha.47 packages; ordinary browser
+distribution and install checks use the actual published alpha.49 packages; ordinary browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -2983,7 +2980,7 @@ frontend installation. Both install modes continue to be checked using actual pu
 
 ### Published frontend verification (maintainers)
 
-All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.47` with registry integrity in the
+All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.49` with registry integrity in the
 frozen frontend lockfile. `check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
 Linux baseline generation remains opt-in; inspect every changed PNG and run ordinary non-update CI
