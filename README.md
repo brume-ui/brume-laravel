@@ -2992,3 +2992,11 @@ afterward. The composition baselines retain the reviewed prepublication source P
 各門檻可獨立選商品、優惠券或點數。切換前的草稿保留到儲存；儲存只更新目前分支，重新開啟後顯示完整既存值。可排序兩列再儲存，核對資料仍屬於原門檻。優惠券與點數僅保存設定，沒有發放、兌換或點數入帳。
 
 Migrating an existing admin? See the [Dcat migration checklist](docs/dcat-migration.md).
+
+### Keyboard navigation and range fields
+
+With UI alpha.50, press Command+K or Ctrl+K to search available pages and
+toolbar actions. Use the arrow keys and Enter to select a result, or Escape to
+dismiss it. Date and datetime range fields have separate calendar buttons for
+the start and end. Existing request keys and validation errors stay on the
+corresponding bound. A time-only range can still cross midnight.
