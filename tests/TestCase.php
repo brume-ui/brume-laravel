@@ -39,7 +39,10 @@ abstract class TestCase extends Orchestra
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
         // BRUME_TEST_DB=mysql runs the same suite on MySQL (the CI mysql job); SQLite otherwise.
         if (getenv('BRUME_TEST_DB') === 'mysql') {
-            $app['config']->set('database.default', 'mysql');
+            // Testbench runs this after provider registration. Respect an explicit host profile.
+            if (! $app['config']->get('brume.app')) {
+                $app['config']->set('database.default', 'mysql');
+            }
             $app['config']->set('database.connections.mysql', [
                 ...$app['config']->get('database.connections.mysql'),
                 'host' => getenv('DB_HOST') ?: '127.0.0.1',
