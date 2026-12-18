@@ -4,7 +4,7 @@
 $report = $argv[1] ?? '';
 $document = new DOMDocument;
 $previous = libxml_use_internal_errors(true);
-$loaded = is_file($report) && $document->load($report, LIBXML_NONET);
+$loaded = is_file($report) && filesize($report) > 0 && $document->loadXML(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', file_get_contents($report)), LIBXML_NONET);
 libxml_clear_errors();
 libxml_use_internal_errors($previous);
 if (! $loaded) {
