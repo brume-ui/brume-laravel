@@ -72,3 +72,11 @@ it('points a foreign key at its model', function () {
     expect($guess->form)->toBe("select('make_supplier_id', 'Make Supplier')->remote(OptionSource::make(SupplierModel::class)->label('title'))->required()")
         ->and($guess->usesOptionSource)->toBeTrue();
 });
+
+it('infers flat JSON defaults without touching ambiguous shapes', function () {
+    $column = ['name' => 'headers', 'type_name' => 'json'];
+    foreach (['{}' => 'keyValue', '["one"]' => 'list', "'{}'::jsonb" => 'keyValue'] as $default => $kind) {
+        expect(guessColumn($column + ['default' => $default], ['headers' => 'array'])->form)->toStartWith($kind.'(');
+    }
+    expect(guessColumn($column + ['default' => '[{"secret":1}]'], ['headers' => 'array'])->commented)->toBeTrue();
+});

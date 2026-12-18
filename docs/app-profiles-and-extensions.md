@@ -89,7 +89,7 @@ $response = $dispatcher->dispatch($trustedProfile, $request);
 - 資源實作 `Brume\Resource\HasDetail` 並使用 `Brume\Resource\ShowsDetail`，在 `detail(Request $request, Model $record): Page` 指定可見元件。查詢沿用資源範圍。
 - `Conditions::gt/gte/lt/lte` 可比較數字。多選欄位的 `when` 可使用 contains、containsAny、containsAll。
 - `tree(...)->nodes(...)->dialog()->searchable()` 提供搜尋與確認。用 `remoteTree('/admin/regions')` 可以在首次開啟時從同源網址整批載入。主機端點應執行相同授權並回傳 `$tree->treeOptions()`，儲存時仍以 nodes 宣告的資料驗證。
-- 預編譯資產與安裝指令都使用 UI alpha.49。此版本已包含共用元件修正。
+- 預編譯資產與安裝指令都使用 UI alpha.50。此版本已包含共用元件修正。
 
 ### 並行處理
 
@@ -97,5 +97,5 @@ $response = $dispatcher->dispatch($trustedProfile, $request);
 `$pool = new \Brume\Support\ProfileWorker(['sales' => base_path('bootstrap/app.php'), 'support' => base_path('bootstrap/app.php')]);`
 並對各可信 profile 呼叫 `$job = $pool->start($profile, $request)`。先啟動各工作，再以
 `$pool->finish($job)` 取得回應。每個工作使用新程序，預設逾時 60 秒。請在中介層修改請求前使用，
-停用共用路由快取，限制同時啟動的程序數量。檔案上傳、下載與串流請直接交給各自的 PHP-FPM pool。
+停用共用路由快取，限制同時啟動的程序數量。支援檔案上傳、下載與串流。父程序與子程序需共用上傳暫存目錄，並在原請求結束前完成派送。串流回應要在工作逾時前送出，子程序不可額外寫入標準輸出。
 樹狀選項端點可呼叫 `$tree->searchTree($query, $page, 20)`，按完整根分支分頁，保留父子勾選語意。

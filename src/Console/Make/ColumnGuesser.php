@@ -90,6 +90,21 @@ class ColumnGuesser
             return $this->column($name, $label, "select{$named}->remote({$source})", $requiredCall, [], relation: true);
         }
 
+        // Infer a flat string collection only from a typed default. Never inspect live records.
+        if (in_array($cast, ['array', 'json', 'collection', 'object'], true)) {
+            $raw = $column['default'] ?? null;
+            if (is_string($raw)) {
+                $raw = preg_replace("/^'(.*)'(?:::jsonb?)?$/sD", '$1', trim($raw));
+                $value = json_decode($raw);
+                if ((is_array($value) || is_object($value)) && count(array_filter((array) $value, 'is_string')) === count((array) $value)) {
+                    $type = is_array($value) ? 'list' : 'keyValue';
+                    if ($type === 'keyValue' || $cast !== 'object') {
+                        return new GuessedColumn($name, $label, $type.$named, null, false, false);
+                    }
+                }
+            }
+        }
+
         // A textarea would send the decoded array back as text and the cast would store a JSON string: leave it to the developer.
         if (in_array($cast, self::JSON_CASTS, true) || in_array($typeName, ['json', 'jsonb'], true)) {
             return new GuessedColumn($name, $label, "textarea{$named}", null, false, false, todo: $this->words['json'], commented: true);

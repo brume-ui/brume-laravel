@@ -1,6 +1,6 @@
 # brume/laravel
 
-Brume admin panel for Laravel (Inertia + React). Pre-release `v0.1.0-alpha.16`.
+Brume admin panel for Laravel (Inertia + React). Pre-release `v0.1.0-alpha.17`.
 
 ## Quick start
 
@@ -12,7 +12,7 @@ on npmjs.com, so no registry token or `.npmrc` entry is needed.
 `brume/laravel` is not on Packagist yet. Add the GitHub repository and require it:
 
     composer config repositories.brume vcs https://github.com/brume-ui/brume-laravel
-    composer require "brume/laravel:0.1.0-alpha.16"
+    composer require "brume/laravel:0.1.0-alpha.17"
 
 ### 2. Run the installer: pick a frontend mode
 
@@ -141,7 +141,7 @@ it; it is plain code you own, and running the command again does not merge with 
 | integer | `number` (`min(0)` when unsigned) | `numeric()` |
 | float / double | `number` with `step(0.01)`, so it takes decimals | `numeric()` |
 | date, datetime / timestamp, time, year | `date`, `datetime`, `time`, `year` | shown |
-| `array`/`json` cast or JSON column | a commented-out `textarea` under a `// TODO` to pick keyValue, list or repeater (a textarea would store the array as a string) | not shown |
+| `array`/`json` cast or JSON column | flat string lists and objects with a compatible cast and JSON default generate `list` or `keyValue`. Ambiguous shapes keep a commented-out `textarea` under a `// TODO` to pick keyValue, list or repeater (a textarea would store the array as a string) | not shown |
 | text types | `textarea` | not shown |
 | `email`, `*_email` / `url`, `link`, `website`, `*_url` / `password` | `email` / `url` / `password` | password not shown |
 | other strings | `text` with `rules('max:N')` when the length is known | shown |
@@ -2886,7 +2886,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution and install checks use the actual published alpha.49 packages; ordinary browser
+distribution and install checks use the actual published alpha.50 packages; ordinary browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -2980,7 +2980,7 @@ frontend installation. Both install modes continue to be checked using actual pu
 
 ### Published frontend verification (maintainers)
 
-All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.49` with registry integrity in the
+All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.50` with registry integrity in the
 frozen frontend lockfile. `check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
 Linux baseline generation remains opt-in; inspect every changed PNG and run ordinary non-update CI
@@ -2990,3 +2990,5 @@ afterward. The composition baselines retain the reviewed prepublication source P
 ### 組合表單試用說明
 
 各門檻可獨立選商品、優惠券或點數。切換前的草稿保留到儲存；儲存只更新目前分支，重新開啟後顯示完整既存值。可排序兩列再儲存，核對資料仍屬於原門檻。優惠券與點數僅保存設定，沒有發放、兌換或點數入帳。
+
+Migrating an existing admin? See the [Dcat migration checklist](docs/dcat-migration.md).

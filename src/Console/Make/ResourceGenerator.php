@@ -52,6 +52,7 @@ class ResourceGenerator
             if ($relation !== null) {
                 $relation['alias'] = $relation['model'] === $modelClass ? $modelAlias : $imports->add($relation['model']);
             }
+            $column['default'] ??= $model->getAttributes()[$column['name']] ?? null;
             $guess = $guesser->guess($column, $relation);
             // A related model is only imported when its column really became a remote select.
             $unused[$relation['model'] ?? ''] = ($unused[$relation['model'] ?? ''] ?? true) && ! $guess->usesOptionSource;
