@@ -89,7 +89,7 @@ $response = $dispatcher->dispatch($trustedProfile, $request);
 - 資源實作 `Brume\Resource\HasDetail` 並使用 `Brume\Resource\ShowsDetail`，在 `detail(Request $request, Model $record): Page` 指定可見元件。查詢沿用資源範圍。
 - `Conditions::gt/gte/lt/lte` 可比較數字。多選欄位的 `when` 可使用 contains、containsAny、containsAll。
 - `tree(...)->nodes(...)->dialog()->searchable()` 提供搜尋與確認。用 `remoteTree('/admin/regions')` 可以在首次開啟時從同源網址整批載入。主機端點應執行相同授權並回傳 `$tree->treeOptions()`，儲存時仍以 nodes 宣告的資料驗證。
-- 預編譯資產與安裝指令都使用 UI alpha.50。此版本已包含共用元件修正。
+- 預編譯資產與安裝指令都使用 UI alpha.51。此版本已包含共用元件修正。
 
 ### 並行處理
 
