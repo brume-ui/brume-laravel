@@ -125,6 +125,59 @@ jobs:
           path: .ci-test-results/
           include-hidden-files: true
 
+  pgsql:
+    name: PostgreSQL 17 / php 8.5 / laravel 13.*
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      pgsql:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: brume_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      # The same Pest suite as the php jobs, on PostgreSQL (tests/TestCase.php reads these).
+      BRUME_TEST_DB: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: brume_test
+      DB_USERNAME: postgres
+      DB_PASSWORD: secret
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, pdo_sqlite, sqlite3, mbstring, intl
+          coverage: none
+          tools: composer:v2
+
+      - name: Pin laravel/framework 13.*
+        run: |
+          composer require --dev --no-update --no-interaction \
+            "laravel/framework:13.*" "orchestra/testbench:^11.0"
+          composer update --prefer-dist --with-all-dependencies --no-interaction --no-progress
+          composer show laravel/framework | grep -E '^versions'
+
+      - name: Test with failure annotations
+        run: bash scripts/ci-tests.sh
+
+      - name: Preserve PostgreSQL test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pgsql-tests
+          path: .ci-test-results/
+          include-hidden-files: true
+
   frontend:
     name: frontend dist
     runs-on: ubuntu-24.04

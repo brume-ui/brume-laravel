@@ -5,13 +5,7 @@ namespace Brume\Grid\Query;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
-/**
- * "Does this JSON array column hold any of $values?" with whereJsonContains, except on SQLite,
- * whose Laravel grammar has no JSON contains: there each value is matched with Like as the JSON
- * text `"value"` (both the \u-escaped form Laravel's json cast writes and the raw UTF-8 form).
- *
- * The SQLite fallback only finds string items, and its LIKE ignores ASCII case.
- */
+/** Match exact string members of an array, including JSON1 on SQLite. */
 final class JsonContains
 {
     /**
@@ -22,31 +16,24 @@ final class JsonContains
         $base = $query instanceof EloquentBuilder ? $query->getQuery() : $query;
         $sqlite = $base->getConnection()->getDriverName() === 'sqlite';
 
-        $any = function (EloquentBuilder|QueryBuilder $group) use ($column, $values, $sqlite) {
+        if ($sqlite && $values !== []) {
+            $wrapped = $base->getGrammar()->wrap($column);
+            $slots = implode(', ', array_fill(0, count($values), '?'));
+            $exists = $not ? 'not exists' : 'exists';
+            $query->whereRaw(
+                "case when json_valid($wrapped) then json_type($wrapped) = 'array' and $exists (select 1 from json_each($wrapped) as brume_item where brume_item.type = 'text' and brume_item.value collate binary in ($slots)) else 0 end",
+                $values,
+            );
+
+            return;
+        }
+
+        $any = function (EloquentBuilder|QueryBuilder $group) use ($column, $values) {
             foreach ($values as $value) {
-                if (! $sqlite) {
-                    $group->orWhereJsonContains($column, $value);
-
-                    continue;
-                }
-
-                foreach (self::encodings($value) as $encoded) {
-                    Like::contains($group, $column, $encoded, caseInsensitive: false, boolean: 'or');
-                }
+                $group->orWhereJsonContains($column, $value);
             }
         };
 
         $not ? $query->whereNot($any) : $query->where($any);
-    }
-
-    /**
-     * @return list<string>
-     */
-    protected static function encodings(string $value): array
-    {
-        return array_values(array_unique([
-            json_encode($value, JSON_THROW_ON_ERROR),
-            json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-        ]));
     }
 }

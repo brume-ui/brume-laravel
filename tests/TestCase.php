@@ -38,15 +38,16 @@ abstract class TestCase extends Orchestra
         // Enforce foreign keys like the workbench's own SQLite connection and MySQL do.
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
         // BRUME_TEST_DB=mysql runs the same suite on MySQL (the CI mysql job); SQLite otherwise.
-        if (getenv('BRUME_TEST_DB') === 'mysql') {
+        $driver = getenv('BRUME_TEST_DB');
+        if (in_array($driver, ['mysql', 'pgsql'], true)) {
             // Testbench runs this after provider registration. Respect an explicit host profile.
             if (! $app['config']->get('brume.app')) {
-                $app['config']->set('database.default', 'mysql');
+                $app['config']->set('database.default', $driver);
             }
-            $app['config']->set('database.connections.mysql', [
-                ...$app['config']->get('database.connections.mysql'),
+            $app['config']->set("database.connections.$driver", [
+                ...$app['config']->get("database.connections.$driver"),
                 'host' => getenv('DB_HOST') ?: '127.0.0.1',
-                'port' => getenv('DB_PORT') ?: '3306',
+                'port' => getenv('DB_PORT') ?: ($driver === 'pgsql' ? '5432' : '3306'),
                 'database' => getenv('DB_DATABASE') ?: 'brume_test',
                 'username' => getenv('DB_USERNAME') ?: 'root',
                 'password' => getenv('DB_PASSWORD') ?: '',

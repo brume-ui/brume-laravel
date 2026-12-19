@@ -33,6 +33,7 @@ class ColumnGuesser
         private readonly array $hidden,
         private readonly string $keyName,
         private readonly array $words,
+        private readonly array $mapping = [],
     ) {}
 
     /**
@@ -88,6 +89,17 @@ class ColumnGuesser
             $source = "OptionSource::make({$relation['alias']}::class)->label({$q($relation['label'])})";
 
             return $this->column($name, $label, "select{$named}->remote({$source})", $requiredCall, [], relation: true);
+        }
+
+        if (isset($this->mapping[$name])) {
+            $shape = $this->mapping[$name];
+            if (! in_array($shape, ['list', 'keyValue'], true)
+                || ! in_array($cast, ['array', 'json', 'collection', 'object'], true)
+                || ($cast === 'object' && $shape === 'list')) {
+                throw new \InvalidArgumentException("Incompatible JSON mapping: $name");
+            }
+
+            return new GuessedColumn($name, $label, $shape.$named, null, false, false);
         }
 
         // Infer a flat string collection only from a typed default. Never inspect live records.

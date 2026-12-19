@@ -74,7 +74,7 @@ final class FilterCondition
                 ? 'findInSet 以可攜的 = 和 LIKE 比對逗號分隔的清單（不使用 MySQL 的 FIND_IN_SET），不會用到索引，項目之間不能有空白；大小寫依資料庫的 = 和 LIKE 而定。'
                 : null,
             $this->json
-                ? 'JSON 包含：MySQL 和 PostgreSQL 用 whereJsonContains；SQLite 不支援，改用 LIKE 比對 JSON 文字裡的 "值"，只找得到字串項目，而且英文字母不分大小寫。'
+                ? 'JSON 包含：MySQL 和 PostgreSQL 用 whereJsonContains；SQLite 使用 JSON1 逐項比對第一層陣列字串，區分大小寫。'
                 : null,
             $this->column !== null && str_contains($this->column, '->')
                 ? 'JSON 路徑欄位需要資料庫的 JSON 函式：SQLite 需要 JSON1（3.38 起內建），MySQL 5.7 起，PostgreSQL 要用 json 或 jsonb 欄位。'

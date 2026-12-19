@@ -80,3 +80,10 @@ it('infers flat JSON defaults without touching ambiguous shapes', function () {
     }
     expect(guessColumn($column + ['default' => '[{"secret":1}]'], ['headers' => 'array'])->commented)->toBeTrue();
 });
+
+it('maps explicit JSON shapes only with compatible casts', function () {
+    $column = ['name' => 'tags', 'type_name' => 'json', 'type' => 'json', 'nullable' => true, 'default' => null, 'comment' => null];
+    $guesser = new ColumnGuesser(['tags' => 'array'], [], 'id', [], ['tags' => 'list']);
+    expect($guesser->guess($column)->form)->toBe("list('tags', 'Tags')");
+    expect(fn () => (new ColumnGuesser(['tags' => 'object'], [], 'id', [], ['tags' => 'list']))->guess($column))->toThrow(InvalidArgumentException::class);
+});

@@ -1,6 +1,6 @@
 # brume/laravel
 
-Brume admin panel for Laravel (Inertia + React). Pre-release `v0.1.0-alpha.17`.
+Brume admin panel for Laravel (Inertia + React). Pre-release `v0.1.0-alpha.18`.
 
 ## Quick start
 
@@ -12,7 +12,7 @@ on npmjs.com, so no registry token or `.npmrc` entry is needed.
 `brume/laravel` is not on Packagist yet. Add the GitHub repository and require it:
 
     composer config repositories.brume vcs https://github.com/brume-ui/brume-laravel
-    composer require "brume/laravel:0.1.0-alpha.17"
+    composer require "brume/laravel:0.1.0-alpha.18"
 
 ### 2. Run the installer: pick a frontend mode
 

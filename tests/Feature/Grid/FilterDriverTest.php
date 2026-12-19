@@ -62,7 +62,7 @@ it('builds findInSet from = and LIKE only', function () {
         ->and(substr_count($sql, ' like ? escape '))->toBe(3);
 });
 
-it('json contains falls back on sqlite', function () {
+it('json contains matches string members', function () {
     FilterItem::query()->create(['labels' => ['red', 'blue']]);
     FilterItem::query()->create(['labels' => ['green']]);
     FilterItem::query()->create(['labels' => ['紅色', 'a/b']]);
@@ -82,7 +82,9 @@ it('json contains falls back on sqlite', function () {
         ->and(driverIds($in, ['label' => ['a/b']]))->toBe([3])
         ->and(driverIds($in, ['label' => ['x/y']]))->toBe([6])
         ->and(driverIds($notIn, ['label' => ['red']]))->toBe([2, 3, 4, 6])
-        ->and(strtolower($query->toSql()))->toContain(DB::getDriverName() === 'sqlite' ? ' like ? escape ' : 'json_contains');
+        ->and(strtolower($query->toSql()))->toContain(match (DB::getDriverName()) {
+            'sqlite' => 'json_each', 'pgsql' => '@>', default => 'json_contains'
+        });
 });
 
 it('filters a JSON path', function () {
@@ -113,3 +115,12 @@ it('notes the conditions that depend on the database', function (Closure $declar
     'group with like' => [fn (Filters $f) => $f->group('a', 'A', ['equal', 'like']), true],
     'group of comparisons' => [fn (Filters $f) => $f->group('a', 'A'), false],
 ]);
+
+it('matches only exact top-level string members in SQLite', function () {
+    foreach (['["1"]', '[1]', '[["1"]]', '{"x":"1"}', '["RED"]', '["red"]', 'bad'] as $json) {
+        DB::table('filter_items')->insert(['labels' => $json]);
+    }
+    $query = FilterItem::query();
+    JsonContains::apply($query, 'labels', ['1', 'red']);
+    expect($query->orderBy('id')->pluck('id')->all())->toBe([1, 6]);
+})->skip(fn () => DB::getDriverName() !== 'sqlite');

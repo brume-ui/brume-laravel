@@ -17,6 +17,7 @@ class MakeCommand extends Command
         {--title= : The page title (default: the table comment or the model name)}
         {--filters : Include search filters for visible scalar columns}
         {--repeater=* : HasMany relation and explicit child columns, e.g. lines:description,amount}
+        {--json-field=* : Explicit JSON mapping, e.g. tags:list or attributes:keyValue}
         {--force : Overwrite an existing file}
         {--no-route : Do not add the route to routes/brume.php}';
 
@@ -67,7 +68,7 @@ class MakeCommand extends Command
         $title = $this->option('title');
         try {
             $source = $generator->generate($namespace, $class, $modelClass, is_string($title) && $title !== '' ? $title : null,
-                (bool) $this->option('filters'), $this->option('repeater'));
+                (bool) $this->option('filters'), $this->option('repeater'), $this->option('json-field'));
         } catch (\InvalidArgumentException $exception) {
             $this->components->error($exception->getMessage());
 

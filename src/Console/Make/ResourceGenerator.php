@@ -21,7 +21,7 @@ class ResourceGenerator
     /**
      * @param  class-string<Model>  $modelClass
      */
-    public function generate(string $namespace, string $class, string $modelClass, ?string $title, bool $filters = false, array $repeaters = []): string
+    public function generate(string $namespace, string $class, string $modelClass, ?string $title, bool $filters = false, array $repeaters = [], array $jsonFields = []): string
     {
         /** @var Model $model */
         $model = new $modelClass;
@@ -33,12 +33,21 @@ class ResourceGenerator
         if ($model->getVisible() !== []) {
             $hidden = [...$hidden, ...array_diff(array_column($columnInfo, 'name'), $model->getVisible())];
         }
+        $mapping = [];
+        foreach ($jsonFields as $spec) {
+            if (! preg_match('/^([A-Za-z_][A-Za-z0-9_]*):(list|keyValue)$/D', $spec, $matches)
+                || isset($mapping[$matches[1]]) || ! in_array($matches[1], array_column($columnInfo, 'name'), true)
+                || in_array($matches[1], $hidden, true)) {
+                throw new \InvalidArgumentException("Invalid JSON field: $spec");
+            }
+            $mapping[$matches[1]] = $matches[2];
+        }
         $guesser = new ColumnGuesser($model->getCasts(), array_values(array_unique($hidden)), $model->getKeyName(), [
             'yes' => __('brume::make.yes'),
             'no' => __('brume::make.no'),
             'json' => __('brume::make.todo_json'),
             'password' => __('brume::make.todo_password'),
-        ]);
+        ], $mapping);
         $foreignKeys = $this->foreignKeys($schema, $table);
 
         // The Brume classes and the generated class itself own their short names; models get an alias on a clash.
