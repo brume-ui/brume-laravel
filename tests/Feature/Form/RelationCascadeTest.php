@@ -163,6 +163,11 @@ class CascadeMark extends Model
 
     protected $table = 'cascade_marks';
 
+    public function getDateFormat()
+    {
+        return config('testing.matrix_precise_marks') ? 'Y-m-d H:i:s.u' : parent::getDateFormat();
+    }
+
     protected $guarded = [];
 
     public $timestamps = false;
@@ -687,4 +692,69 @@ it('keeps the files of already trashed rows under a kept row', function () {
 
     expect(CascadeStep::withTrashed()->findOrFail($old->id)->trashed())->toBeTrue();
     Storage::disk('public')->assertExists('files/old-step.txt');
+});
+
+it('never restores older independent descendants across two frozen-clock deletion cycles', function (int $offset) {
+    $this->freezeSecond();
+    $graph = cascadeGraph();
+    ['gift' => $gift, 'mark' => $mark, 'loose' => $loose, 'stamp' => $stamp] = cascadeGiftGraph($graph);
+    $independent = $mark->stamps()->create();
+    $loose->delete();
+    $independent->delete();
+    $independent->forceFill(['deleted_at' => now()->addSeconds($offset)])->save();
+    $before = $independent->fresh()->getRawOriginal('deleted_at');
+    $pick = ['id' => (string) $graph['part']->id];
+    foreach ([1, 2] as $cycle) {
+        cascadeSave($graph['root'], cascadeGiftValues($graph, null));
+        $boundary = $gift->fresh()->getRawOriginal('deleted_at');
+        expect($boundary)->toBeGreaterThan($before)
+            ->and($mark->fresh()->getRawOriginal('deleted_at'))->toBe($boundary)
+            ->and($stamp->fresh()->getRawOriginal('deleted_at'))->toBe($boundary);
+        cascadeSave($graph['root'], cascadeGiftValues($graph, $pick));
+        expect($gift->fresh()->trashed())->toBeFalse()
+            ->and($mark->fresh()->trashed())->toBeFalse()
+            ->and($stamp->fresh()->trashed())->toBeFalse()
+            ->and($loose->fresh()->trashed())->toBeTrue()
+            ->and($independent->fresh()->getRawOriginal('deleted_at'))->toBe($before);
+    }
+})->with([0, 60]);
+
+it('restores legacy descendants recorded later than the parent', function () {
+    $graph = cascadeGraph();
+    ['gift' => $gift, 'mark' => $mark, 'stamp' => $stamp] = cascadeGiftGraph($graph);
+    $gift->delete();
+    $this->travel(1)->minutes();
+    $mark->delete();
+    $this->travel(1)->minutes();
+    $stamp->delete();
+    cascadeSave($graph['root'], cascadeGiftValues($graph, ['id' => (string) $graph['part']->id]));
+    expect($gift->fresh()->trashed())->toBeFalse()
+        ->and($mark->fresh()->trashed())->toBeFalse()
+        ->and($stamp->fresh()->trashed())->toBeFalse();
+});
+
+it('refuses to overflow the cascade boundary without changing the subtree', function () {
+    $graph = cascadeGraph();
+    ['gift' => $gift, 'mark' => $mark, 'loose' => $loose] = cascadeGiftGraph($graph);
+    $loose->forceFill(['deleted_at' => '9999-12-31 23:59:59'])->save();
+    expect(fn () => cascadeSave($graph['root'], cascadeGiftValues($graph, null)))
+        ->toThrow(LogicException::class, 'No representable cascade deletion time.');
+    expect($gift->fresh()->trashed())->toBeFalse()
+        ->and($mark->fresh()->trashed())->toBeFalse()
+        ->and($loose->fresh()->getRawOriginal('deleted_at'))->toBe('9999-12-31 23:59:59');
+});
+
+it('restores a second-precision child beneath a microsecond-precision parent', function () {
+    config(['testing.matrix_precise_marks' => true]);
+    $this->freezeSecond();
+    $graph = cascadeGraph();
+    ['gift' => $gift, 'mark' => $mark, 'loose' => $loose, 'stamp' => $stamp] = cascadeGiftGraph($graph);
+    $loose->delete();
+    cascadeSave($graph['root'], cascadeGiftValues($graph, null));
+    expect($mark->fresh()->getRawOriginal('deleted_at'))->toBe($stamp->fresh()->getRawOriginal('deleted_at').'.000000');
+    cascadeSave($graph['root'], cascadeGiftValues($graph, ['id' => (string) $graph['part']->id]));
+    expect($gift->fresh()->trashed())->toBeFalse()
+        ->and($mark->fresh()->trashed())->toBeFalse()
+        ->and($stamp->fresh()->trashed())->toBeFalse()
+        ->and($loose->fresh()->trashed())->toBeTrue();
 });

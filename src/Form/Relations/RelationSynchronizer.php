@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 final class RelationSynchronizer
 {
@@ -33,6 +34,16 @@ final class RelationSynchronizer
         $plan->acceptSavedRoot($tree['model']);
     }
 
+    private function ownerKey(Model $model, string $column): mixed
+    {
+        $key = $model->getAttribute($column);
+        if ($key === null || $key === '') {
+            throw ValidationException::withMessages([$column => 'A relation needs a persisted owner key.']);
+        }
+
+        return $key;
+    }
+
     private function node(array $node, ?Model $parent = null, ?array $binding = null, ?Form $form = null): void
     {
         $model = $node['model'];
@@ -46,7 +57,7 @@ final class RelationSynchronizer
             }
         }
         if ($binding !== null) {
-            $model->setAttribute($binding['foreign'], $parent->getAttribute($binding['local']));
+            $model->setAttribute($binding['foreign'], $this->ownerKey($parent, $binding['local']));
             if (isset($binding['association'])) {
                 $model->setAttribute($binding['association'], $binding['selected']);
             }
@@ -99,7 +110,7 @@ final class RelationSynchronizer
                 foreach ($operation['rows'] as $row) {
                     $pivot = $row['model'];
                     // Keep every undeclared pivot attribute, while binding identities server-side.
-                    $pivot->setAttribute($relation->getForeignPivotKeyName(), $model->getAttribute($relation->getParentKeyName()));
+                    $pivot->setAttribute($relation->getForeignPivotKeyName(), $this->ownerKey($model, $relation->getParentKeyName()));
                     $pivot->setAttribute($relation->getRelatedPivotKeyName(), $row['relatedKey']);
                     $this->node($row);
                 }
@@ -132,9 +143,8 @@ final class RelationSynchronizer
      * direct HasMany selections are sources and stay as they are. Each nested relation is handled for
      * the whole batch with one locked query.
      *
-     * RESTORABLE (a row removed by a soft delete): the row is trashed first, then only its
-     * soft-deletable nested rows are trashed (recursively, so their deleted_at is never earlier than
-     * the parent's); other nested rows and pivots stay attached to the trashed row.
+     * RESTORABLE: lock and collect the active soft-deletable subtree and any prior deletion
+     * boundaries. Other nested rows and pivots stay attached to the trashed row.
      * PURGE (a row removed by a hard delete): its subtree goes deepest first. Nested rows are deleted
      * by their own model (trashed where it uses SoftDeletes) and pivots detach; nested rows that were
      * already trashed would be left pointing at the deleted row, so they are force-deleted (FORCE).
@@ -142,10 +152,11 @@ final class RelationSynchronizer
      *
      * @param  list<Model>  $rows
      */
-    private function remove(array $rows, Form $form, string $mode): void
+    private function remove(array $rows, Form $form, string $mode, ?array &$cascade = null): void
     {
+        $start = $mode === self::RESTORABLE && $cascade === null;
         if ($mode === self::RESTORABLE) {
-            $this->delete($rows, false);
+            $cascade['groups'][] = $rows;
         }
         foreach ($form->fields() as $field) {
             if (! ($field instanceof Repeater || $field instanceof RelationPicker) || $field->relationName() === null) {
@@ -163,22 +174,59 @@ final class RelationSynchronizer
                     continue;
                 }
                 $relation->addEagerConstraints($rows);
-                if ($soft && $mode !== self::RESTORABLE) {
+                if ($soft) {
                     $relation->withTrashed();
                 }
                 $children = $relation->lockForUpdate()->get()->all();
                 $trashed = array_values(array_filter($children, fn (Model $child) => $this->trashed($child)));
                 $active = array_values(array_filter($children, fn (Model $child) => ! $this->trashed($child)));
-                if ($trashed !== []) {
+                if ($mode === self::RESTORABLE) {
+                    foreach ($trashed as $old) {
+                        $time = $old->getAttribute($old->getDeletedAtColumn());
+                        if (! isset($cascade['latest']) || $time->gt($cascade['latest'])) {
+                            $cascade['latest'] = $time;
+                        }
+                    }
+                } elseif ($trashed !== []) {
                     $this->remove($trashed, $field->rowForm(), self::FORCE);
                 }
                 if ($active !== []) {
-                    $this->remove($active, $field->rowForm(), $mode);
+                    $this->remove($active, $field->rowForm(), $mode, $cascade);
                 }
             }
         }
         if ($mode !== self::RESTORABLE) {
             $this->delete($rows, $mode === self::FORCE);
+        } elseif ($start) {
+            $this->trashCascade($cascade);
+        }
+    }
+
+    /** Keep the historic >= restore boundary, even on second-precision columns and a frozen clock. */
+    private function trashCascade(array $cascade): void
+    {
+        $time = now()->startOfSecond();
+        if (isset($cascade['latest']) && $cascade['latest']->gte($time)) {
+            $time = $cascade['latest']->copy()->startOfSecond()->addSecond();
+            if ($time->year > 9999) {
+                throw new \LogicException('No representable cascade deletion time.');
+            }
+        }
+        foreach ($cascade['groups'] as $rows) {
+            // Keep normal model events. Align only the newly deleted rows, never prior tombstones.
+            $this->delete($rows, false);
+            $model = $rows[0];
+            $column = $model->getDeletedAtColumn();
+            $stored = $model->fromDateTime($time);
+            $keys = [];
+            foreach ($rows as $row) {
+                if ($row->getRawOriginal($column) !== $stored) {
+                    $keys[] = $row->getKey();
+                }
+            }
+            if ($keys !== []) {
+                $model->newModelQuery()->whereKey($keys)->toBase()->update([$column => $stored]);
+            }
         }
     }
 
@@ -233,6 +281,9 @@ final class RelationSynchronizer
      */
     private function restoreNested(Model $row, Form $form, string $trashedAt, array $planned = []): void
     {
+        // SQLite compares stored timestamps as text. A whole second sorts before its
+        // equivalent ".000000" parent when the child uses a less precise column.
+        $trashedAt = preg_replace('/\.0+$/D', '', $trashedAt);
         foreach ($form->fields() as $field) {
             if (! ($field instanceof Repeater || $field instanceof RelationPicker) || $field->relationName() === null) {
                 continue;

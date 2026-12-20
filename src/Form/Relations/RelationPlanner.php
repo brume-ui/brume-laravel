@@ -690,7 +690,10 @@ final class RelationPlanner
             $name = $field->relationName();
             if ($relation instanceof BelongsTo) {
                 $selected = $entry['children'] === [] ? null : $selectedModels[$this->nodes[$entry['children'][0]]['selected']]->getAttribute($relation->getOwnerKeyName());
-                if ($selected === null) {
+                if ($selected === null || $selected === '') {
+                    if ($entry['children'] !== []) {
+                        $this->invalid($path);
+                    }
                     $column = collect($node['model']->getConnection()->getSchemaBuilder()->getColumns($node['model']->getTable()))->firstWhere('name', $relation->getForeignKeyName());
                     if (! ($column['nullable'] ?? false)) {
                         $this->invalid($path);
@@ -705,6 +708,10 @@ final class RelationPlanner
 
                 continue;
             }
+            $ownerKey = $relation instanceof BelongsToMany ? $relation->getParentKeyName() : $relation->getLocalKeyName();
+            if ($node['model']->exists && in_array($node['model']->getRawOriginal($ownerKey), [null, ''], true)) {
+                $this->invalid($path);
+            }
             $kind = $relation instanceof BelongsToMany ? 'pivot' : ($field instanceof RelationPicker && $field->associationAttribute() === null ? 'direct' : 'children');
             $rows = $kept = [];
             foreach ($entry['children'] as $index => $child) {
@@ -714,6 +721,9 @@ final class RelationPlanner
                 $operation['selected'] = $childNode['selected'];
                 if ($kind === 'pivot') {
                     $operation['relatedKey'] = $selectedModels[$childNode['selected']]->getAttribute($relation->getRelatedKeyName());
+                    if ($operation['relatedKey'] === null || $operation['relatedKey'] === '') {
+                        $this->invalid($path);
+                    }
                 }
                 if ($field instanceof RelationPicker && $field->orderAttribute() !== null && $this->inventory['fields'][$path]['active']) {
                     $operation['ordering'] = ['attribute' => $field->orderAttribute(), 'position' => $index];

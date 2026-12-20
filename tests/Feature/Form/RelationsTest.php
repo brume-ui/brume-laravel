@@ -1396,3 +1396,17 @@ it('does not silently fall back to a global check for rows without a parent key'
     expect(fn () => graphSave($form, $root, [$name => $input]))->toThrow(InvalidArgumentException::class, 'uniqueWithinParent()');
     expect($root->fresh()->getAttribute($name))->toBeNull();
 })->with(['owner', 'data']);
+
+it('recreates a hard-deleted child with a new identity and refuses its stale identity', function () {
+    $root = GraphRoot::create();
+    $form = graphForm();
+    $form->repeater('children', 'Children', fn ($row) => $row->text('name'))->relation('children');
+    $input = ['children' => [['_brume' => ['key' => 'new'], 'name' => 'child']]];
+    graphSave($form, $root, $input);
+    $child = $root->children()->firstOrFail();
+    graphSave($form, $root, ['children' => []]);
+    expect(GraphChild::withoutGlobalScopes()->find($child->id))->toBeNull();
+    expect(fn () => graphSave($form, $root, ['children' => [graphRow($child, ['name' => 'expired'])]]))->toThrow(ValidationException::class);
+    graphSave($form, $root, $input);
+    expect($root->children()->firstOrFail()->id)->not->toBe($child->id);
+});

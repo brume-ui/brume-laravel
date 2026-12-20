@@ -2822,6 +2822,34 @@ An edit can keep the matched row's own value. Values held by other rows remain r
 this check, including rows being removed. Add a matching unique index (for example, on
 `order_id, sku`) to enforce the same constraint under concurrent writes and database collation.
 
+The immediate owner determines which nested fields can persist. In the matrix below,
+**rows** means a HasMany repeater, **links** means an `associateBy()` intermediary picker,
+**direct** means a HasMany source picker, **single** means a BelongsTo picker, and **pivot**
+means a BelongsToMany picker.
+
+| Immediate owner | Rows | Links | Direct | Single | Pivot | JSON repeater | JSON picker |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Root model | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Repeater model | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Intermediary model | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Direct selection | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| BelongsTo selection | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Pivot extras | No | No | No | No | No | Yes | Yes |
+| JSON repeater row | No | No | No | No | No | Yes | Yes |
+| JSON picker row | No | No | No | No | No | Yes | Yes |
+
+A selected source must be eligible. New model owners acquire their key on save. A missing
+owner or target key aborts the transaction. Pivot extras use the pair of selection keys.
+To own a separate Eloquent subtree, use an intermediary model with its own primary key.
+Declare JSON columns with suitable array casts, including on a custom pivot.
+
+Removing and adding a hard-deleted row creates a fresh identity. A direct deselection clears
+the foreign key, a BelongsTo deselection clears the reference, and a pivot deselection detaches
+the link. Reselecting writes the association again. JSON rows are stored as part of their
+owner's document. `restoreRemoved()` preserves a soft-deleted intermediary's identity.
+The SQLite cases in `tests/Feature/Form/RelationOwnerMatrixTest.php` exercise all 41 allowed
+and 15 rejected combinations, including a failure after writing and before commit.
+
 Removing a repeater row or an intermediary also removes the rows it owns through its declared
 nested repeaters and `associateBy()` pickers; BelongsTo and direct HasMany selections are sources
 and stay as they are. How far that goes depends on how the removed row itself goes:
@@ -2833,11 +2861,16 @@ and stay as they are. How far that goes depends on how the removed row itself go
   are trashed with it (recursively); other nested rows and its pivots stay attached to the trashed
   row. A row that is already trashed is left as it is.
 - When `restoreRemoved()` brings an intermediary back, the nested rows its removal trashed come
-  back too (rows trashed at or after it, matched by `deleted_at`). Rows trashed earlier on their
-  own stay trashed. A selection the same save leaves unpicked stays removed. `deleted_at` is
-  compared at the column's precision (seconds by default, and mixed precisions across tables
-  compare as stored), so a nested row trashed on its own within the same second as its parent's
-  later removal is restored with it.
+  back too. The transaction locks the declared soft-deletable subtree and records a common
+  whole-second `deleted_at` for newly removed rows. If a previously removed descendant has
+  that timestamp or a later one, the batch uses the next second after the latest such row.
+  This can put a batch ahead of the clock. Existing tombstones keep their timestamps.
+  A selection the save leaves unpicked stays removed. Use comparable timestamps with at
+  least second precision throughout the subtree. For compatibility, restoration still
+  includes descendants deleted at or after their parent. Older batches that already lost
+  this distinction, or independent changes made after a parent was trashed, cannot be
+  disambiguated from timestamps alone.
+
 A removed row's uploaded files are deleted after commit only if the row is physically gone,
 including a soft-deletable row that a database `cascadeOnDelete` foreign key removed with its
 parent; a row that is only trashed keeps them.

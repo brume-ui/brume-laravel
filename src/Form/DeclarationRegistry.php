@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use InvalidArgumentException;
 
 /** Declaration-only graph. Row boundaries come from fields, never guessed numeric segments. */
@@ -29,6 +30,9 @@ final class DeclarationRegistry
             $this->entries[$path] = compact('field', 'model', 'row', 'parents');
             if ($field instanceof Repeater || $field instanceof RelationPicker) {
                 $child = $path.($field instanceof Repeater || $field->settings()['multiple'] ? '.*' : '');
+                if ($model instanceof Pivot && $field->relationName() !== null) {
+                    throw new InvalidArgumentException('A pivot selection has no independent owner key for Eloquent descendants.');
+                }
                 if ($jsonOwner && $field->relationName() !== null) {
                     throw new InvalidArgumentException('An Eloquent relation requires a model owner, not a JSON row.');
                 }
