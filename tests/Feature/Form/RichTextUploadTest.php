@@ -277,3 +277,9 @@ it('calls the controller directly for a nested row without an http stack', funct
     $bad = Request::create('/', 'POST', ['field' => 'blocks.0.body', 'rowContext' => '{'], [], ['file' => UploadedFile::fake()->image('n.png')]);
     expect(fn () => app(UploadController::class)->store($form, $bad))->toThrow(ValidationException::class);
 });
+
+it('refuses permanent embedded urls on private disks before writing any image', function () {
+    config(['brume.uploads.private_disks' => ['public']]);
+    richUpload($this, richImage())->assertUnprocessable();
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});

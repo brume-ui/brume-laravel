@@ -51,6 +51,11 @@ class UploadController
         throw ValidationException::withMessages([$key => 'Invalid upload context.']);
     }
 
+    public function download(Request $request)
+    {
+        return PrivateUploads::download($request->query('ticket'));
+    }
+
     public function preview(string $token)
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{40}$/D', $token), 404);
@@ -63,13 +68,24 @@ class UploadController
                 break;
             }
         }
-        abort_if($row === null, 404);
+        abort_if($row === null || $row->guard !== $guard || $row->token !== $token ||
+            ! Auth::guard($guard)->check() || $row->user_id !== (string) Auth::guard($guard)->id(), 404);
         abort_unless(in_array($row->mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
         abort_unless(Storage::disk($row->disk)->exists($row->path), 404);
 
-        return Storage::disk($row->disk)->response($row->path, null, [
+        $stream = PrivateUploads::read($row);
+        abort_unless(is_resource($stream), 404);
+
+        return response()->stream(static function () use ($stream) {
+            try {
+                fpassthru($stream);
+            } finally {
+                fclose($stream);
+            }
+        }, 200, [
+            'Cache-Control' => 'private, no-store',
             'Content-Type' => $row->mime, 'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'", 'Content-Disposition' => 'inline',
-        ], 'inline');
+        ]);
     }
 }

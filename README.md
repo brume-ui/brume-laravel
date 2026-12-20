@@ -1961,6 +1961,49 @@ Uploads accept `field` and `file` at the schema's `uploadUrl`. Use `accept`, `ma
 connection allowlist and cleanup scheduling as described below; run Laravel's scheduler so the
 hourly `brume:uploads:clean` can execute. Resource forms set their stable identity automatically.
 
+### Shared private uploads across nodes
+
+For ordinary file and image fields, configure shared, non-public Laravel disks on every node.
+Use a dedicated object-store bucket or prefix per profile, with private writes, read streams,
+listing, metadata and deletion enabled. A shared private filesystem works too. Keep the
+default public disk for public assets. For example, in the existing `uploads` config set
+`temp_disk` to `pending` and `private_disks` to `['pending', 'vault']`. Then use
+`$form->file('document')->disk('vault')`. Both disks must reject anonymous reads. A disk's
+name or per-write visibility cannot override a public bucket policy. Avoid public symlinks.
+
+Run the migration adding `brume_uploads.sha256` on each model connection before enabling
+the option. Existing unverified tokens for those disks require a fresh upload. All nodes
+need the same application key, session backend, profile settings and model database.
+The profile worker still needs access to the incoming PHP upload on **its own node**.
+After the upload request returns, only the disks and database need to share attachment
+state. Saving a step draft extends the token expiry. Submission checks the size and SHA-256
+of the staged bytes against the original server-side file, using a request-local temporary
+stream. Reserve temporary space up to the configured limit per concurrent submission.
+Rollback removes new archives and retains the temporary token for retry. Commit consumes
+the token. Schedule `brume:uploads:clean` for each profile to reap expired and orphaned
+temporary files. Bucket expiry must allow for renewed drafts.
+
+Register the `brume.download` Gate with a live ownership and permission check in your
+service provider. For example, for an avatar exclusively owned by one administrator:
+
+```php
+Gate::define('brume.download', static fn ($user, string $disk, string $path): bool =>
+    $disk === 'vault' && $user->avatar === $path
+);
+```
+
+The protected route requires a signed-in user, a ten-minute encrypted ticket bound to the
+user, guard and profile, and an affirmative Gate decision. Refresh the form to renew links.
+The archive stores only the path and declared extras. PNG, JPEG, WebP and GIF are served
+inline. Other files use attachment disposition. Use a separate public disk for permanent
+rich-text and Markdown embeds and the public site logo. Private editor uploads are rejected
+and a private default disk suppresses the stored logo URL.
+
+`tests/Feature/PrivateUploadWorkerTest.php` exercises separate PHP processes with different
+application roots, shared SQLite and private disk roots. It checks renewal, equal-size
+tampering, rollback, retry, cleanup, single consumption, download and revocation. Test
+your provider's bucket policy and adapter separately before rollout.
+
 ### Color, telephone and HTML blocks
 
 | Declaration | Stores | Notes |

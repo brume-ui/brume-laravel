@@ -26,6 +26,7 @@ Route::name('brume.')->group(function () {
     });
 
     Route::middleware('brume.auth')->group(function () {
+        Route::get('_brume/uploads/private/download', [UploadController::class, 'download'])->name('uploads.download');
         Route::get('_brume/uploads/{token}', [UploadController::class, 'preview'])->name('uploads.preview');
         Route::get('_brume/captcha/{config?}', [CaptchaController::class, 'show'])->where('config', '[A-Za-z0-9_]{1,32}')->name('captcha');
         Route::get('_brume/geocode', GeocodeController::class)->middleware('throttle:30,1')->name('geocode');

@@ -18,6 +18,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -974,3 +975,36 @@ it('archives a saving hook transformed token and preserves it when saving cancel
         Storage::disk('public')->assertMissing('old/file.txt');
     }
 })->with([false, true]);
+
+it('verifies private image previews and scopes archived tickets to the user, profile, object and expiry', function () {
+    Storage::fake('local');
+    Storage::fake('vault');
+    config(['brume.uploads.private_disks' => ['local', 'vault']]);
+    $user = brumeUser();
+    $this->actingAs($user, 'brume');
+    $form = uploadForm()->forRecord($user);
+    $field = $form->fields()['name']->disk('vault');
+    $file = UploadedFile::fake()->image('a.png');
+    $bytes = $file->getContent();
+    $image = app(TempUploads::class)->store($file, $form, 'name', $field);
+    $path = TempUpload::firstOrFail()->path;
+    expect($this->get($image['previewUrl'])->assertOk()->streamedContent())->toBe($bytes);
+    Storage::disk('local')->put($path, 'altered');
+    $this->get($image['previewUrl'])->assertNotFound();
+    Storage::disk('local')->put($path, $bytes);
+    (new FormSaver)->save($form, $user, Request::create('/', 'PUT', ['values' => ['name' => ['token' => $image['token']]]]));
+    $value = $field->valueFor($user->fresh());
+    $this->get($value['url'])->assertNotFound();
+    Gate::define('brume.download', fn ($actor, $disk, $path) => $disk === 'vault' && $path === $value['path']);
+    expect($this->get($value['url'])->assertOk()->assertHeader('Content-Type', 'image/png')->streamedContent())->toBe($bytes);
+    $this->get($value['url'].'broken')->assertNotFound();
+    $this->actingAs(brumeUser(['username' => 'other']), 'brume');
+    $this->get($value['url'])->assertNotFound();
+    $this->actingAs($user, 'brume');
+    $profile = config('brume.app');
+    config(['brume.app' => 'other']);
+    $this->get($value['url'])->assertNotFound();
+    config(['brume.app' => $profile]);
+    $this->travel(11)->minutes();
+    $this->get($value['url'])->assertNotFound();
+});

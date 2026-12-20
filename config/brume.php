@@ -43,7 +43,8 @@ return [
         // null inspects the default connection; add and migrate every other upload model connection.
         'connections' => null,
         'disk' => env('BRUME_UPLOAD_DISK', 'public'),
-        'temp_disk' => 'local',
+        'temp_disk' => env('BRUME_UPLOAD_TEMP_DISK', 'local'),
+        'private_disks' => [],
         // Longest side (px) accepted for rich text editor images; null disables the cap.
         'max_image_dimension' => 12000,
         'temp_ttl' => 1440,

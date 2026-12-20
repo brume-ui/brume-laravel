@@ -60,6 +60,9 @@ class RichTextImages
         if (! UploadArchiver::isSafePath($directory)) {
             throw new \LogicException('Unsafe rich text image directory.');
         }
+        if (PrivateUploads::enabled($field->diskName())) {
+            $this->fail(__('brume::form.rich_text_images_disabled'));
+        }
         $disk = Storage::disk($field->diskName());
         $path = $disk->putFileAs($directory, $file, (string) Str::uuid().'.'.$extension);
         if ($path === false) {

@@ -163,9 +163,16 @@ class UploadArchiver
             foreach ($rows as [$row, $final]) {
                 $disk = $field->diskName();
                 $new[] = [$disk, $final];
-                $stream = Storage::disk($row->disk)->readStream($row->path);
+                $private = PrivateUploads::enabled($disk);
+                if (($private || PrivateUploads::enabled($row->disk)) && ! $row->sha256) {
+                    $this->invalid($path);
+                }
+                $stream = PrivateUploads::read($row);
+                if ($stream === false && $row->sha256) {
+                    $this->invalid($path);
+                }
                 try {
-                    if ($stream === false || ! Storage::disk($disk)->put($final, $stream)) {
+                    if ($stream === false || ! Storage::disk($disk)->put($final, $stream, $private ? ['visibility' => 'private'] : [])) {
                         throw new \RuntimeException('Unable to archive upload.');
                     }
                 } finally {

@@ -4,6 +4,7 @@ namespace Brume\Form\Fields;
 
 use Brume\Form\Form;
 use Brume\Support\Href;
+use Brume\Uploads\PrivateUploads;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
@@ -140,7 +141,9 @@ class Upload extends Field
         if (! is_string($path) || $path === '') {
             return null;
         }
-        $url = Href::safe(Storage::disk($this->diskName())->url($path));
+        $url = PrivateUploads::enabled($this->diskName())
+            ? PrivateUploads::url($this->diskName(), $path)
+            : Href::safe(Storage::disk($this->diskName())->url($path));
         if ($url === null) {
             return null;
         }

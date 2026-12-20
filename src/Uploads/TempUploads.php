@@ -75,12 +75,18 @@ class TempUploads
         $connection = self::connection($form);
         $guard = (string) config('brume.auth.guard');
         abort_unless(Auth::guard($guard)->check(), 401);
-        $stored = Storage::disk($disk)->putFileAs('brume-tmp', $file, basename($path));
+        $private = PrivateUploads::enabled($disk) || PrivateUploads::enabled($definition->diskName());
+        $digest = $private ? hash_file('sha256', $file->getRealPath()) : null;
+        if ($digest === false) {
+            throw new \RuntimeException('Unable to hash temporary upload.');
+        }
+        $stored = Storage::disk($disk)->putFileAs('brume-tmp', $file, basename($path), $private ? ['visibility' => 'private'] : []);
         if ($stored === false) {
             throw new \RuntimeException('Unable to store temporary upload.');
         }
         try {
             $row = TempUpload::on($connection)->create([
+                ...($private ? ['sha256' => $digest] : []),
                 'token' => $token, 'form' => $form->formId(), 'field' => $resolved['template'], 'row_context' => $resolved['rowContext'] ?: null,
                 'user_id' => (string) Auth::guard($guard)->id(), 'guard' => $guard,
                 'record' => $form->record()?->getKey() === null ? null : (string) $form->record()->getKey(),

@@ -4,6 +4,7 @@ namespace Brume\Settings;
 
 use Brume\BrumeServiceProvider;
 use Brume\Support\Color;
+use Brume\Uploads\PrivateUploads;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -50,7 +51,11 @@ class Branding
             }
 
             try {
-                $disk = Storage::disk(config('brume.uploads.disk', 'public'));
+                $name = config('brume.uploads.disk', 'public');
+                if (PrivateUploads::enabled($name)) {
+                    return null;
+                }
+                $disk = Storage::disk($name);
 
                 return $disk->exists($path) ? $disk->url($path) : null;
             } catch (Throwable) {

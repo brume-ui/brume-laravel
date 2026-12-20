@@ -5,6 +5,7 @@ use Brume\Form\Form;
 use Brume\Models\OperationLog;
 use Brume\Models\Setting;
 use Brume\Models\User;
+use Brume\Settings\Branding;
 use Brume\Settings\SettingsStore;
 use Brume\Uploads\TempUpload;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -197,3 +198,9 @@ it('opens the page and clears a stored logo that is neither a path nor an upload
     'bool' => [true],
     'float' => [1.5],
 ]);
+
+it('never publishes a raw private disk url for branding', function () {
+    oldLogo();
+    config(['brume.uploads.private_disks' => ['public']]);
+    expect(app(Branding::class)->logoUrl())->toBeNull();
+});
