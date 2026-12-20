@@ -4,7 +4,7 @@ return [
     'invalid_name' => '名称“:name”不合法，请使用英文字母，例如 Order 或 Shop/Order。',
     'no_model' => '找不到 model :model，请用 --model 指定 Eloquent model 的完整类名。',
     'no_table' => '数据表 :table（:model）不存在，请先执行 migration。',
-    'exists' => ':path 已经存在，加上 --force 才会覆盖。',
+    'exists' => ':path 已存在。请用 --diff 查看差异，--force 只能覆盖控制器。',
     'created' => '已创建 :path。',
     'route_added' => '已在 :path 加上：:line',
     'route_exists' => ':path 已经有 :class 或网址 :uri 的路由，没有再加。',

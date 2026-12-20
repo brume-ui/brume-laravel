@@ -4,7 +4,7 @@ return [
     'invalid_name' => 'The name ":name" is not valid. Use letters, for example Order or Shop/Order.',
     'no_model' => 'Model :model was not found. Pass the full Eloquent model class with --model.',
     'no_table' => 'Table :table (:model) does not exist. Run the migrations first.',
-    'exists' => ':path already exists. Add --force to overwrite it.',
+    'exists' => ':path already exists. Review --diff. Only a controller can be replaced with --force.',
     'created' => 'Created :path.',
     'route_added' => 'Added to :path: :line',
     'route_exists' => ':path already has a route for :class or the URI :uri; nothing was added.',
