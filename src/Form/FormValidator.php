@@ -38,7 +38,7 @@ class FormValidator
     {
         new DeclarationRegistry($form->fields(), $record ?? $form->query()->getModel());
 
-        return self::validateFields($form->fields(), $values, $record, $form->query()->getModel());
+        return self::validateFields($form->fields(), $values, $record, $record ?? $form->query()->getModel());
     }
 
     /** Validate full-path declarations identically for root fields and upload metadata. */

@@ -9,6 +9,9 @@ use Brume\Form\FormNode;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\In;
@@ -104,6 +107,12 @@ class Field
 
     protected ?array $uniqueConstraint = null;
 
+    private bool $parentUnique = false;
+
+    private ?array $uniqueScope = null;
+
+    private bool $jsonUnique = false;
+
     protected ?string $patternSource = null;
 
     public function rules(array|string|Closure $rules): static
@@ -122,9 +131,62 @@ class Field
 
     public function unique(?string $table = null, ?string $column = null): static
     {
+        $this->parentUnique = false;
         $this->uniqueConstraint = [$table, $column];
 
         return $this;
+    }
+
+    /** Scope uniqueness by the immediate, server-resolved relation owner. */
+    public function uniqueWithinParent(?string $column = null): static
+    {
+        $this->unique(null, $column);
+        $this->parentUnique = true;
+
+        return $this;
+    }
+
+    /** @internal Bind a clone so sibling rows never share a mutable validation context. */
+    public function forUniqueRow(mixed $relation, string $parentPath): static
+    {
+        if ($this->uniqueConstraint === null) {
+            return $this;
+        }
+        $field = clone $this;
+        $field->jsonUnique = $relation === null;
+        if ($this->parentUnique) {
+            [$foreign, $local] = match (true) {
+                $relation instanceof HasMany => [$relation->getForeignKeyName(), $relation->getLocalKeyName()],
+                $relation instanceof BelongsToMany => [$relation->getForeignPivotKeyName(), $relation->getParentKeyName()],
+                default => throw new InvalidArgumentException('uniqueWithinParent() requires HasMany or BelongsToMany.'),
+            };
+            $parent = $relation->getParent();
+            $key = $parent->exists ? $parent->getRawOriginal($local) : null;
+            $field->uniqueScope = [$foreign, $key, $key === null ? $parentPath : null];
+        }
+
+        return $field;
+    }
+
+    /** @internal The storage key shared by all matching rows in one transaction. */
+    public function uniqueTarget(?Model $model): ?array
+    {
+        if ($this->uniqueConstraint === null) {
+            return null;
+        }
+        [$table, $column] = $this->uniqueConstraint;
+        if ($table === null && ($model === null || $this->jsonUnique)) {
+            throw new InvalidArgumentException('unique() needs a form model or explicit table.');
+        }
+        if ($this->parentUnique && $this->uniqueScope === null) {
+            throw new InvalidArgumentException('uniqueWithinParent() requires a relation owner.');
+        }
+        $table ??= $model->getTable();
+        if ($model && $table === $model->getTable() && $model->getConnectionName()) {
+            $table = $model->getConnectionName().'.'.$table;
+        }
+
+        return [$table, $column ?? $this->attributeName(), $this->uniqueScope];
     }
 
     public function pattern(string $regex, ?string $message = null): static
@@ -233,14 +295,26 @@ class Field
         $extra = $this->validationRules instanceof Closure ? ($this->validationRules)($record) : $this->validationRules;
         $rules = array_merge(['nullable'], $this->impliedRules(), is_string($extra) ? explode('|', $extra) : $extra);
         if ($includeUnique && $this->uniqueConstraint !== null) {
-            [$table, $column] = $this->uniqueConstraint;
             $model ??= $record;
-            if ($table === null && $model === null) {
-                throw new InvalidArgumentException('unique() needs a form model or explicit table.');
+            [$table, $column, $scope] = $this->uniqueTarget($model);
+            if ($scope !== null && $scope[1] === null) {
+                // An unsaved parent has no persisted children. The graph still checks this batch.
+                return $rules;
             }
-            $unique = Rule::unique($table ?? (($model->getConnectionName() ? $model->getConnectionName().'.' : '').$model->getTable()), $column ?? $this->attributeName());
-            if ($record?->exists) {
-                $unique->ignore($record);
+            $unique = Rule::unique($table, $column);
+            if ($scope !== null) {
+                $unique->where($scope[0], $scope[1]);
+            }
+            if (! $this->jsonUnique && $model?->exists && $table === (($model->getConnectionName() ? $model->getConnectionName().'.' : '').$model->getTable())) {
+                if ($model instanceof Pivot && $model->getKey() === null) {
+                    $left = $model->getForeignKey();
+                    $right = $model->getRelatedKey();
+                    $unique->where(fn ($query) => $query->where(fn ($q) => $q
+                        ->where($left, '<>', $model->getRawOriginal($left))
+                        ->orWhere($right, '<>', $model->getRawOriginal($right))));
+                } elseif ($model->getKey() !== null) {
+                    $unique->ignore($model);
+                }
             }
             $rules[] = $unique;
         }

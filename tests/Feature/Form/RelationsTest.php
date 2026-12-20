@@ -1221,3 +1221,178 @@ it('JSON picker selections drive row and root conditions', function () {
     graphSave($form, $root, ['data' => [['id' => (string) $a->id, 'limited' => true, 'limit' => 3]], 'code' => 'x']);
     expect(jsonKeysSorted($root->fresh()->data))->toBe(jsonKeysSorted([['id' => (string) $a->id, 'limited' => true, 'limit' => 3]]));
 });
+
+function graphUniqueError(Form $form, GraphRoot $root, array $values, string $path): void
+{
+    try {
+        graphSave($form, $root, $values);
+        test()->fail("Expected duplicate at $path");
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey($path);
+    }
+}
+
+it('checks relation uniqueness before a sibling write and permits a corrected retry', function (bool $local) {
+    $root = GraphRoot::create();
+    $another = GraphRoot::create();
+    $foreign = $another->children()->create(['name' => 'foreign']);
+    $mine = $root->children()->create(['name' => 'mine']);
+    $form = graphForm();
+    $form->repeater('children', 'Children', function ($row) use ($local) {
+        $local ? $row->text('name')->uniqueWithinParent() : $row->text('name')->unique();
+    })->relation('children');
+    $new = fn ($value) => ['_brume' => ['key' => 'new'], 'name' => $value];
+    $submit = fn ($v) => ['children' => [graphRow($mine, ['name' => 'changed']), $new($v)]];
+    graphUniqueError($form, $root, $submit('changed'), 'children.1.name');
+    graphUniqueError($form, $root, $submit('mine'), 'children.1.name');
+    if (! $local) {
+        graphUniqueError($form, $root, $submit('foreign'), 'children.1.name');
+    }
+    expect($mine->fresh()->name)->toBe('mine')->and($root->children()->count())->toBe(1);
+    $value = $local ? 'foreign' : 'fresh';
+    graphSave($form, $root, ['children' => [graphRow($mine, ['name' => 'mine']), $new($value)]]);
+    expect($root->children()->orderBy('id')->pluck('name')->all())->toBe(['mine', $value])
+        ->and($foreign->fresh()->name)->toBe('foreign');
+})->with([false, true]);
+
+it('uses the immediate parent for nested unique rules across siblings', function (bool $local) {
+    $root = GraphRoot::create();
+    $one = $root->children()->create();
+    $two = $root->children()->create();
+    $form = graphForm();
+    $form->repeater('children', 'Children', function ($row) use ($local) {
+        $row->repeater('parts', 'Parts', function ($part) use ($local) {
+            $local ? $part->text('name')->uniqueWithinParent() : $part->text('name')->unique('graph_children', 'name');
+        })->relation('children');
+    })->relation('children');
+    $rows = fn ($owner) => graphRow($owner, ['parts' => [['_brume' => ['key' => 'part'], 'name' => 'shared']]]);
+    $input = ['children' => [$rows($one), $rows($two)]];
+    if (! $local) {
+        graphUniqueError($form, $root, $input, 'children.1.parts.0.name');
+        expect($one->children()->count())->toBe(0);
+    } else {
+        graphSave($form, $root, $input);
+        expect($one->children()->value('name'))->toBe('shared')->and($two->children()->value('name'))->toBe('shared');
+    }
+})->with([false, true]);
+
+it('uses the selected model key on both new and existing direct and belongsTo extras', function (string $name) {
+    $root = GraphRoot::create();
+    $product = GraphProduct::create(['name' => 'self']);
+    GraphProduct::create(['name' => 'taken']);
+    $form = graphForm();
+    $form->relationPicker($name, 'Product', graphSource())->relation($name)->multiple($name !== 'owner')->extra(fn ($row) => $row->text('name')->unique());
+    $values = function ($v) use ($name, $product) {
+        $row = ['id' => (string) $product->id, 'name' => $v];
+
+        return [$name => $name === 'owner' ? $row : [$row]];
+    };
+    graphSave($form, $root, $values('self'));
+    graphSave($form, $root, $values('self'));
+    graphUniqueError($form, $root, $values('taken'), $name === 'owner' ? 'owner.name' : 'products.0.name');
+    expect($product->fresh()->name)->toBe('self');
+})->with(['owner', 'products']);
+
+it('excludes only the matched pivot or intermediary row for unique extras', function (string $name, bool $local) {
+    $root = GraphRoot::create();
+    $other = GraphRoot::create();
+    $one = GraphProduct::create();
+    $two = GraphProduct::create();
+    $form = graphForm();
+    $picker = $form->relationPicker($name, 'Products', graphSource())->relation($name);
+    if ($name === 'gifts') {
+        $picker->associateBy('product_id');
+    }
+    $picker->extra(function ($row) use ($local) {
+        $local ? $row->number('quantity')->uniqueWithinParent() : $row->number('quantity')->unique();
+    });
+    $row = fn ($product, $qty) => ['id' => (string) $product->id, 'quantity' => $qty];
+    graphSave($form, $root, [$name => [$row($one, 3)]]);
+    graphSave($form, $root, [$name => [$row($one, 3)]]);
+    graphUniqueError($form, $root, [$name => [$row($one, 5), $row($two, 5)]], $name.'.1.quantity');
+    graphUniqueError($form, $root, [$name => [$row($one, 4), $row($two, 3)]], $name.'.1.quantity');
+    if ($local) {
+        graphSave($form, $other, [$name => [$row($one, 3)]]);
+    } else {
+        graphUniqueError($form, $other, [$name => [$row($one, 3)]], $name.'.0.quantity');
+    }
+    $saved = $root->{$name}()->first();
+    expect((int) ($name === 'gifts' ? $saved->quantity : $saved->pivot->quantity))->toBe(3);
+})->with(['components', 'gifts'])->with([false, true]);
+
+it('does not exempt the JSON owner id from an explicit unique lookup', function (string $kind) {
+    $root = GraphRoot::create();
+    GraphChild::create(['id' => $root->id, 'name' => 'taken']);
+    $form = graphForm();
+    $extras = fn ($row) => $row->text('code')->unique('graph_children', 'name');
+    if ($kind === 'picker') {
+        $form->relationPicker('data', 'Selection', graphSource())->extra($extras);
+        $one = ['id' => (string) GraphProduct::create()->id];
+        $two = ['id' => (string) GraphProduct::create()->id];
+    } else {
+        $form->repeater('data', 'Rows', $extras);
+        $one = ['_brume' => ['key' => 'one']];
+        $two = ['_brume' => ['key' => 'two']];
+    }
+    graphUniqueError($form, $root, ['data' => [$one + ['code' => 'taken']]], 'data.0.code');
+    graphUniqueError($form, $root, ['data' => [$one + ['code' => 'free'], $two + ['code' => 'free']]], 'data.1.code');
+    graphSave($form, $root, ['data' => [$one + ['code' => 'free']]]);
+    expect($root->fresh()->data[0]['code'])->toBe('free');
+})->with(['picker', 'repeater']);
+
+it('keeps unsaved nested owner scopes separate without trusting submitted parent ids', function () {
+    $root = GraphRoot::create();
+    $form = graphForm();
+    $form->repeater('children', 'Children', function ($child) {
+        $child->repeater('parts', 'Parts', fn ($part) => $part->text('name')->uniqueWithinParent())->relation('children');
+    })->relation('children');
+    $part = fn ($key) => ['_brume' => ['key' => $key], 'name' => 'new'];
+    $child = fn ($key) => ['_brume' => ['key' => $key], 'parts' => [$part('first')]];
+    $bad = $child('B');
+    $bad['parts'][] = $part('second');
+    graphUniqueError($form, $root, ['children' => [$child('A'), $bad]], 'children.1.parts.1.name');
+    expect(GraphChild::count())->toBe(0);
+    graphSave($form, $root, ['children' => [$child('A'), $child('B')]]);
+    expect(GraphChild::where('name', 'new')->count())->toBe(2);
+});
+
+it('checks direct picker extras against siblings and the destination owner', function (bool $local) {
+    $root = GraphRoot::create();
+    $other = GraphRoot::create();
+    $other->products()->create(['name' => 'elsewhere']);
+    $one = $root->products()->create(['name' => 'mine']);
+    $two = GraphProduct::create(['name' => 'new']);
+    $form = graphForm();
+    $form->relationPicker('products', 'Products', graphSource())->relation('products')->multiple(true)->extra(function ($row) use ($local) {
+        $local ? $row->text('name')->uniqueWithinParent() : $row->text('name')->unique();
+    });
+    $values = fn ($value) => ['products' => [
+        ['id' => (string) $one->id, 'name' => 'changed'],
+        ['id' => (string) $two->id, 'name' => $value],
+    ]];
+    graphUniqueError($form, $root, $values('changed'), 'products.1.name');
+    graphUniqueError($form, $root, $values('mine'), 'products.1.name');
+    if (! $local) {
+        graphUniqueError($form, $root, $values('elsewhere'), 'products.1.name');
+    }
+    expect($one->fresh()->name)->toBe('mine')->and($root->products()->count())->toBe(1);
+    $value = $local ? 'elsewhere' : 'new';
+    graphSave($form, $root, $values($value));
+    graphSave($form, $root, $values($value));
+    expect($root->products()->orderBy('id')->pluck('name')->all())->toBe(['changed', $value]);
+})->with([false, true]);
+
+it('does not silently fall back to a global check for rows without a parent key', function (string $name) {
+    $root = GraphRoot::create();
+    $form = graphForm();
+    $extra = fn ($row) => $row->text('name')->uniqueWithinParent();
+    if ($name === 'owner') {
+        $form->relationPicker('owner', 'Owner', graphSource())->relation('owner')->multiple(false)->extra($extra);
+        $input = ['id' => (string) GraphProduct::create()->id, 'name' => 'unique'];
+    } else {
+        $form->repeater('data', 'Rows', $extra);
+        $input = [['_brume' => ['key' => 'new'], 'name' => 'unique']];
+    }
+    expect(fn () => graphSave($form, $root, [$name => $input]))->toThrow(InvalidArgumentException::class, 'uniqueWithinParent()');
+    expect($root->fresh()->getAttribute($name))->toBeNull();
+})->with(['owner', 'data']);

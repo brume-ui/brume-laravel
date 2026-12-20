@@ -25,6 +25,8 @@ use Illuminate\Validation\ValidationException;
 /** One transaction-local preflight. No fill/save/file operations occur while constructing the graph. */
 final class RelationPlanner
 {
+    private array $uniqueValues = [];
+
     private array $nodes = [];
 
     private array $entries = [];
@@ -51,6 +53,7 @@ final class RelationPlanner
 
     public function plan(Form $form, Model $model, array $values, ?Model $context): RelationPlan
     {
+        $this->uniqueValues = [];
         $this->nodes = $this->entries = $this->evaluated = $this->visiting = $this->sources = $this->definitions = $this->controllers = $this->inventory = $this->evaluation = $this->shapeErrors = [];
         $this->root = $context;
         $this->connection = $model->getConnection()->getName();
@@ -146,6 +149,9 @@ final class RelationPlanner
         // First register siblings; source dependency resolution must not depend on declaration order.
         foreach ($form->fields() as $relative => $field) {
             $path = $prefix.$relative;
+            if ($parent !== null) {
+                $field = $field->forUniqueRow($this->entries[$parent]['relation'], $parent);
+            }
             $stored = $json !== null ? $field->valueFromJson($json) : (($field instanceof Repeater || $field instanceof RelationPicker) ? null : $field->valueForContext($model->exists ? $model : null, $callback));
             $this->entries[$path] = ['field' => $field, 'node' => $prefix, 'relative' => $relative, 'stored' => $stored, 'children' => [], 'existing' => [], 'relation' => null];
             $this->definitions[$path] = ['type' => $field->type()] + $field->settings();
@@ -568,7 +574,11 @@ final class RelationPlanner
     {
         $node = $this->nodes[$prefix];
         try {
-            return FormValidator::validateFields($node['form']->fields(), $node['input'], $node['callback'], $node['model'], $this->evaluation, $prefix === '' ? null : rtrim($prefix, '.'), $node['json'], $node['storageContext'], $node['template'], $this->definitions, [], $this->controllers,
+            $fields = $node['form']->fields();
+            foreach ($fields as $name => $field) {
+                $fields[$name] = $this->entries[$prefix.$name]['field'];
+            }
+            $validated = FormValidator::validateFields($fields, $node['input'], $node['callback'], $node['model'], $this->evaluation, $prefix === '' ? null : rtrim($prefix, '.'), $node['json'], $node['storageContext'], $node['template'], $this->definitions, [], $this->controllers,
                 function ($relative, $field, $input) use ($prefix) {
                     $entry = $this->entries[$prefix.$relative];
                     $rows = [];
@@ -595,6 +605,19 @@ final class RelationPlanner
 
                     return $field instanceof RelationPicker && ! $field->settings()['multiple'] ? ($rows[0] ?? null) : $rows;
                 });
+            foreach ($fields as $name => $field) {
+                $value = Arr::get($validated, $name);
+                if ($value === null || $value === '' || ($target = $field->uniqueTarget($node['model'])) === null) {
+                    continue;
+                }
+                $key = json_encode([$target, (string) $value], JSON_THROW_ON_ERROR);
+                if (isset($this->uniqueValues[$key])) {
+                    throw ValidationException::withMessages([$prefix.$name => __('validation.unique', ['attribute' => $field->validationLabel()])]);
+                }
+                $this->uniqueValues[$key] = true;
+            }
+
+            return $validated;
         } catch (ValidationException $e) {
             if ($prefix === '') {
                 throw $e;

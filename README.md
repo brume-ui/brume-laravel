@@ -2809,6 +2809,19 @@ Relation repeaters use `->relation('children')->orderColumn('position')`. `relat
 `extra(fn (Form $extra) => ...)`. Selected values are `{id, ...declaredFields}`, without an `extra`
 wrapper. The selected id is distinct from any intermediary child id. Direct HasMany picker
 foreign keys must be nullable; restoration requires a soft-deletable intermediary relation.
+
+Use `$row->text('sku')->unique()` to reserve a value across the whole related table. For a SKU
+that may recur under different owners, use `$row->text('sku')->uniqueWithinParent()` on a HasMany
+repeater, direct or intermediary HasMany picker, or BelongsToMany pivot extra. The server resolves
+the immediate owner at each depth. Siblings under a new owner share a scope before it has an ID.
+For JSON rows, `unique('products', 'sku')` checks an explicit lookup table without excluding the
+JSON owner's ID.
+
+Both rules check scalar values across submitted rows and against the database before writes.
+An edit can keep the matched row's own value. Values held by other rows remain reserved during
+this check, including rows being removed. Add a matching unique index (for example, on
+`order_id, sku`) to enforce the same constraint under concurrent writes and database collation.
+
 Removing a repeater row or an intermediary also removes the rows it owns through its declared
 nested repeaters and `associateBy()` pickers; BelongsTo and direct HasMany selections are sources
 and stay as they are. How far that goes depends on how the removed row itself goes:
