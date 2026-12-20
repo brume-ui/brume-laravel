@@ -8,6 +8,7 @@ use Brume\Facades\Brume;
 use Brume\Form\Fields\Field;
 use Brume\Form\Fields\Upload;
 use Brume\Options\OptionSource;
+use Brume\Support\AppProfile;
 use Brume\Support\Href;
 use Brume\Widgets\Alert;
 use Brume\Widgets\Callout;
@@ -1226,7 +1227,7 @@ class Form implements Renderable, Responsable
         $size = $this->size === 'auto' ? ($this->layout === 'horizontal' || $count > 8 ? 'lg' : ($count <= 3 && ! $long ? 'sm' : 'md')) : $this->size;
         $page = [
             'type' => 'form', 'title' => $this->title ?? __($this->record === null ? 'brume::form.create_title' : 'brume::form.edit_title', ['name' => $this->name]),
-            'formId' => $this->id ?? ($this->needsStableId($this->fields, true) ? $this->formId() : ($request->route()?->getName() ?? $request->path())), 'name' => $this->name, 'mode' => $this->record === null ? 'create' : 'edit',
+            'formId' => AppProfile::rendererId($this->id ?? ($this->needsStableId($this->fields, true) ? $this->formId() : ($request->route()?->getName() ?? $request->path()))), 'name' => $this->name, 'mode' => $this->record === null ? 'create' : 'edit',
             'form' => ['layout' => $this->layout, 'nodes' => $this->nodesSchema($this->record, $this->record)] + ($this->steps ? ['sections' => 'steps', 'drafts' => $this->drafts] : ($this->tabs ? ['sections' => 'tabs'] : [])),
             'values' => array_is_list($values) ? (object) $values : $values,
             ...($this->submit !== null ? ['submit' => $this->submit] : []), 'after' => $this->afterSchema(), 'presentation' => $presentation, 'size' => $size,

@@ -29,6 +29,18 @@
 - 預設使用 `routes/brume-sales.php`、guard `brume_sales`、Cookie `brume_sales_session` 及快取前綴 `brume_sales_`。省略 prefix 時使用後台名稱。可指定 routes、guard、model、role_model、table、username 和 menu。已指定連線的模型要另外檢查其連線設定。
 - 逐一確認資料庫目標後執行各後台的遷移。擴充套件狀態存於該連線的 `brume_extensions`。
 
+### 各後台的隔離範圍
+
+| 資料 | 啟用 profile 時的行為 |
+| --- | --- |
+| 路徑與身分 | 各後台使用自己的路由前綴、guard 和帳號連線。若前綴相同，請使用不同網域並由可信入口選擇後台。 |
+| Session | Cookie 名稱包含後台名稱，Path 跟隨路由前綴。檔案型 session 在原目錄下分別使用 `brume-sales`、`brume-support` 子目錄，首次切換後需重新登入。 |
+| 快取 | 各後台有獨立鍵前綴。檔案型 cache 和 lock 也各用上述子目錄。若自訂儲存驅動不支援前綴或需要執行全庫清除，請使用獨立儲存服務。 |
+| 草稿與檔案 | 草稿和上傳 token 使用表單模型的專用資料庫，保留原有的表單、帳號與記錄識別。請為各後台明確設定不同的 `disk` 和 `temp_disk`，且實際根目錄或儲存空間也必須不同。欄位若另指定磁碟，也須採用獨立位置。 |
+| 瀏覽器偏好 | 傳給 renderer 的 `gridId` 和 `formId` 會加上後台名稱，例如 `sales:users`，避免同站的欄位顯示、樹狀收合與儲存後去向互相覆蓋。語系和配色等全站偏好仍可共用。 |
+
+非檔案型 session 請分別配置儲存連線或獨立快取範圍。共用 session 資料表時，僅改 Cookie 名稱無法隔離相同的 session ID。不要讓不同後台共用可寫入的上傳根目錄，即使兩邊的磁碟名稱不同。
+
 ## 註冊受信任的擴充套件
 
 單一後台可直接使用 `brume.extensions`。多後台各自指定 extensions 清單。以下類別以 `reports` 為設定鍵。

@@ -1,6 +1,7 @@
 <?php
 
 use Brume\Support\ProfileWorker;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 
@@ -48,5 +49,61 @@ BOOT);
         expect(ob_get_clean())->toBe(file_get_contents($bootstrap));
     } finally {
         unlink($bootstrap);
+    }
+});
+
+it('isolates matching identities across concurrent real application workers and rejects cookie replay', function () {
+    $fs = new Filesystem;
+    $dir = sys_get_temp_dir().'/brume-profile-'.bin2hex(random_bytes(8));
+    foreach (['bootstrap/cache', 'config', 'shared-sessions', 'storage/framework/views'] as $path) {
+        $fs->ensureDirectoryExists($dir.'/'.$path);
+    }
+    $bootstrap = $dir.'/app.php';
+    copy(__DIR__.'/../fixtures/profile-worker-bootstrap.php', $bootstrap);
+    $pool = new ProfileWorker(['sales' => $bootstrap, 'support' => $bootstrap], PHP_BINARY, 20);
+    $jobs = $cookies = [];
+    $profiles = ['sales' => 'A', 'support' => 'B'];
+    try {
+        foreach ($profiles as $profile => $name) {
+            touch($dir.'/'.$profile.'.sqlite');
+            // Keep PHP's temporary fixture alive until the child process has read it.
+            $uploads[$profile] = UploadedFile::fake()->createWithContent('same.txt', 'file-'.$name);
+            $jobs[$profile] = $pool->start($profile, Request::create('/'.$profile.'/probe?profile=ignored', 'POST', ['name' => $name], [], [
+                'file' => $uploads[$profile],
+            ]));
+        }
+        foreach ($jobs as $profile => $job) {
+            $responses[$profile] = $pool->finish($job);
+        }
+        foreach ($profiles as $profile => $name) {
+            $response = $responses[$profile];
+            expect($response->getStatusCode())->toBe(200, $response->getContent());
+            $cookie = $response->headers->getCookies()[0];
+            $cookies[$cookie->getName()] = $cookie->getValue();
+            expect($cookie->getName())->toBe('brume_'.$profile.'_session');
+        }
+        foreach ($profiles as $profile => $name) {
+            $other = $profile === 'sales' ? 'support' : 'sales';
+            $read = fn ($path, $jar) => $pool->finish($pool->start($profile, Request::create('/'.$path.'/probe', 'GET', [], $jar)));
+            expect($read($other, $cookies)->getStatusCode())->toBe(404);
+            $replay = $read($profile, ['brume_'.$profile.'_session' => $cookies['brume_'.$other.'_session']]);
+            expect($replay->getStatusCode())->toBe(401)->and(json_decode($replay->getContent(), true))->toBe(['marker' => null]);
+            expect($responses[$profile]->headers->getCookies()[0]->getPath())->toBe('/'.$profile);
+            foreach ([$responses[$profile], $read($profile, $cookies)] as $result) {
+                expect(json_decode($result->getContent(), true))->toBe([
+                    'formId' => $profile.':users', 'gridId' => $profile.':users',
+                    'attachment' => 'file-'.$name, 'attachmentGuard' => 'brume_'.$profile,
+                    'profile' => $profile, 'guard' => 'brume_'.$profile, 'identity' => 1,
+                    'record' => $name, 'draft' => $name, 'cache' => $name, 'file' => 'file-'.$name, 'temp' => $name, 'marker' => $profile,
+                ]);
+            }
+        }
+    } finally {
+        foreach ($jobs as $job) {
+            if ($job->isRunning()) {
+                $job->stop();
+            }
+        }
+        $fs->deleteDirectory($dir);
     }
 });

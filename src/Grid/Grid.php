@@ -14,6 +14,7 @@ use Brume\Grid\Query\Like;
 use Brume\Http\Controllers\GridEndpointController;
 use Brume\Page\PageContext;
 use Brume\Permissions\Permissions;
+use Brume\Support\AppProfile;
 use Brume\Support\Href;
 use Brume\Widgets\Button;
 use Brume\Widgets\DialogForm;
@@ -955,7 +956,7 @@ class Grid implements Renderable, Responsable
         ]
             + ($this->description !== null ? ['description' => $this->description] : [])
             + [
-                'gridId' => $this->id ?? $request->route()?->getName() ?? $request->path(),
+                'gridId' => AppProfile::rendererId($this->id ?? $request->route()?->getName() ?? $request->path()),
                 'columns' => array_map(fn (Column $column, int $i) => $this->columnSchema($column, $request) + (isset($layout['fixed'][$i]) ? ['fixed' => $layout['fixed'][$i]] : []), $this->columns, array_keys($this->columns)),
                 'rows' => $rows,
                 'pagination' => $pagination,

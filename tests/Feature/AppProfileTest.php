@@ -2,6 +2,7 @@
 
 namespace Brume\Tests\Feature;
 
+use Brume\Support\AppProfile;
 use Brume\Tests\TestCase;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,21 @@ final class AppProfileTest extends TestCase
         ]);
 
         return parent::getPackageProviders($app);
+    }
+
+    public function test_config_cache_rebootstrap_preserves_profile_namespaces(): void
+    {
+        $config = clone app('config');
+        $config->set([
+            'brume.apps.sales.prefix' => 'staff/sales',
+            'cache.stores.special' => ['driver' => 'redis', 'prefix' => 'custom_'],
+        ]);
+        AppProfile::apply($config);
+        $paths = $config->get('cache.stores.file');
+        AppProfile::apply($config);
+        self::assertSame('/staff/sales', $config->get('session.path'));
+        self::assertSame('brume_sales_custom_', $config->get('cache.stores.special.prefix'));
+        self::assertSame($paths, $config->get('cache.stores.file'));
     }
 
     public function test_boots_the_selected_routes_guard_and_connection(): void
