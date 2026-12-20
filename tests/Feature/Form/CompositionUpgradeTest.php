@@ -6,18 +6,18 @@ use Illuminate\Support\Facades\Storage;
 
 it('upgrades an isolated pre-gift database with the narrow migration and preserves legacy IDs counters and files', function () {
     $originalConnection = config('database.default');
-    $mysql = getenv('BRUME_TEST_DB') === 'mysql';
+    $driver = brumeServerDriver();
     $fixture = storage_path('framework/testing/gift-upgrade-'.bin2hex(random_bytes(6)).'.sqlite');
     if (! is_dir(dirname($fixture))) {
         mkdir(dirname($fixture), 0755, true);
     }
-    if (! $mysql) {
+    if (! $driver) {
         touch($fixture);
     }
-    // SQLite uses a new physical file; CI MySQL uses only the already isolated test DB,
+    // SQLite uses a new physical file; CI server tests use only the already isolated test DB,
     // with a separate table prefix. Neither can resolve the workbench trial database.
-    config(['database.connections.gift_upgrade' => $mysql
-        ? [...config('database.connections.mysql'), 'prefix' => 'gift_upgrade_']
+    config(['database.connections.gift_upgrade' => $driver
+        ? [...config("database.connections.$driver"), 'prefix' => 'gift_upgrade_']
         : ['driver' => 'sqlite', 'database' => $fixture, 'prefix' => '', 'foreign_key_constraints' => true]]);
     $legacy = realpath(__DIR__.'/../../../workbench/database/migrations/2026_10_31_100000_create_composition_tables.php');
     $upgrade = realpath(__DIR__.'/../../../workbench/database/migrations/2026_11_01_000001_add_gift_demo_types_to_composition_nodes.php');
@@ -42,13 +42,24 @@ it('upgrades an isolated pre-gift database with the narrow migration and preserv
             ['id' => 81, 'node_id' => 72, 'catalog_id' => 51, 'quantity' => 4, 'position' => 7, 'counter' => 93, 'attachment' => $attachment, 'deleted_at' => null],
             ['id' => 82, 'node_id' => 72, 'catalog_id' => 52, 'quantity' => 2, 'position' => 9, 'counter' => 47, 'attachment' => $attachment, 'deleted_at' => '2026-10-31 12:00:00'],
         ]);
+        // Heap row order can change after an UPDATE or ALTER on PostgreSQL.
+        $snapshot = function ($table) use ($db) {
+            $query = $db->table($table);
+            if ($table === 'composition_featured') {
+                $query->orderBy('composition_id')->orderBy('catalog_id');
+            } else {
+                $query->orderBy('id');
+            }
+
+            return $query->get()->map(fn ($row) => (array) $row)->all();
+        };
         $before = [];
         foreach ($tables as $table) {
-            $before[$table] = $db->table($table)->get()->map(fn ($row) => (array) $row)->all();
+            $before[$table] = $snapshot($table);
         }
         $this->artisan('migrate', $options + ['--path' => $upgrade])->assertSuccessful();
         foreach ($tables as $table) {
-            $after = $db->table($table)->get()->map(fn ($row) => (array) $row)->all();
+            $after = $snapshot($table);
             foreach ($before[$table] as $index => $row) {
                 expect(array_intersect_key($after[$index], $row))->toBe($row);
             }
@@ -62,7 +73,7 @@ it('upgrades an isolated pre-gift database with the narrow migration and preserv
         $this->artisan('migrate:rollback', $options + ['--path' => $upgrade, '--step' => 1])->assertSuccessful();
         expect(Schema::connection('gift_upgrade')->hasColumn('composition_nodes', 'gift_type'))->toBeFalse();
         foreach ($tables as $table) {
-            expect($db->table($table)->get()->map(fn ($row) => (array) $row)->all())->toBe($before[$table]);
+            expect($snapshot($table))->toBe($before[$table]);
         }
         expect(hash('sha256', Storage::disk('public')->get($attachment)))->toBe($hash);
         $this->artisan('migrate', $options + ['--path' => $upgrade])->assertSuccessful();
@@ -76,7 +87,7 @@ it('upgrades an isolated pre-gift database with the narrow migration and preserv
         }
         DB::setDefaultConnection($originalConnection);
         DB::purge('gift_upgrade');
-        if (! $mysql && is_file($fixture)) {
+        if (! $driver && is_file($fixture)) {
             unlink($fixture);
         }
     }

@@ -3,6 +3,7 @@
 namespace Brume\Grid\Options;
 
 use Brume\Grid\Query\Like;
+use Brume\Grid\RowLookup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -160,9 +161,21 @@ final class RemoteOptions
 
         $query = clone $this->query;
 
-        return $query
-            ->whereIn($query->qualifyColumn($this->valueColumn), $values)
-            ->get()
+        $model = $query->getModel();
+        if ($this->valueColumn === $model->getKeyName() && in_array($model->getKeyType(), ['int', 'integer'], true)) {
+            // A stale label can be arbitrary text. Do not bind it to an integer column or
+            // let a permissive driver coerce a string such as "1foo" to a different key.
+            $lookup = new RowLookup($query);
+            $ids = array_filter(array_map($lookup->normalizeId(...), $values), fn ($id) => $id !== null);
+            if ($ids === []) {
+                return [];
+            }
+            $query->whereKey($ids);
+        } else {
+            $query->whereIn($query->qualifyColumn($this->valueColumn), $values);
+        }
+
+        return $query->get()
             ->mapWithKeys(fn (Model $row) => [(string) data_get($row, $this->valueColumn) => (string) data_get($row, $this->labelColumn)])
             ->all();
     }

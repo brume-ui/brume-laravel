@@ -1,0 +1,5 @@
+{
+  "name": "brume-local-db-acceptance",
+  "private": true,
+  "scripts": {"test": "node --test --test-concurrency=1 postgres.test.mjs"}
+}

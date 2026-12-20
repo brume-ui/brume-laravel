@@ -215,8 +215,8 @@ class CascadeProduct extends Model
 
 // Own connection, so file cleanup after the outer commit is observable (RefreshDatabase never commits).
 beforeEach(function () {
-    config(['database.connections.cascade_records' => getenv('BRUME_TEST_DB') === 'mysql'
-        ? [...config('database.connections.mysql'), 'prefix' => 'cascade_physical_']
+    config(['database.connections.cascade_records' => ($driver = brumeServerDriver())
+        ? [...config("database.connections.$driver"), 'prefix' => 'cascade_physical_']
         : ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
     config(['brume.uploads.connections' => [config('database.default'), 'cascade_records']]);
     DB::connection('cascade_records')->setTransactionManager(new DatabaseTransactionsManager);
@@ -266,7 +266,7 @@ beforeEach(function () {
         $t->id();
         $t->unsignedBigInteger('gift_id');
         $t->string('name')->default('mark');
-        $t->softDeletes();
+        $t->softDeletes('deleted_at', config('testing.matrix_precise_marks') ? 6 : 0);
     });
     Schema::connection('cascade_records')->create('cascade_stamps', function ($t) {
         $t->id();
@@ -610,7 +610,8 @@ it('removes nested rows with one query per nested relation, however many rows ar
     expect(count($many))->toBe(count($one));
     // One locked read per nested relation, one detach per pivot relation, for 4 tiers / 8 steps / 8 gifts.
     foreach (['steps', 'notes', 'gifts', 'marks', 'stamps', 'memos'] as $table) {
-        expect(array_filter($many, fn ($sql) => str_starts_with($sql, 'select * from "cascade_'.$table.'"') || str_starts_with($sql, 'select * from `cascade_physical_cascade_'.$table.'`')))->toHaveCount(1);
+        $wrapped = DB::connection('cascade_records')->getQueryGrammar()->wrapTable('cascade_'.$table);
+        expect(array_filter($many, fn ($sql) => str_starts_with($sql, 'select * from '.$wrapped)))->toHaveCount(1);
     }
     expect(array_filter($many, fn ($sql) => str_starts_with($sql, 'delete')))->toHaveCount(2);
 });
@@ -751,7 +752,11 @@ it('restores a second-precision child beneath a microsecond-precision parent', f
     ['gift' => $gift, 'mark' => $mark, 'loose' => $loose, 'stamp' => $stamp] = cascadeGiftGraph($graph);
     $loose->delete();
     cascadeSave($graph['root'], cascadeGiftValues($graph, null));
-    expect($mark->fresh()->getRawOriginal('deleted_at'))->toBe($stamp->fresh()->getRawOriginal('deleted_at').'.000000');
+    expect($mark->fresh()->deleted_at->equalTo($stamp->fresh()->deleted_at))->toBeTrue();
+    if ($mark->getConnection()->getDriverName() === 'sqlite') {
+        // SQLite keeps the textual suffix. Server drivers can normalize trailing zeroes.
+        expect($mark->fresh()->getRawOriginal('deleted_at'))->toBe($stamp->fresh()->getRawOriginal('deleted_at').'.000000');
+    }
     cascadeSave($graph['root'], cascadeGiftValues($graph, ['id' => (string) $graph['part']->id]));
     expect($gift->fresh()->trashed())->toBeFalse()
         ->and($mark->fresh()->trashed())->toBeFalse()

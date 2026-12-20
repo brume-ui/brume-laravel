@@ -236,3 +236,11 @@ it('pages complete tree branches and matches children', function () {
         ->and(array_column($tree->searchTree('tai')['options'], 'value'))->toBe(['1', '2'])
         ->and($tree->searchTree('missing')['options'])->toBe([]);
 });
+
+it('ignores malformed and oversized numeric keys while retaining valid remote labels', function () {
+    optionsUsers(3);
+    $id = optionsId(2);
+    $options = RemoteOptions::make(User::class, 'name');
+    expect($options->labels([$id.'foo', 'not-an-id', PHP_INT_MAX.'0']))->toBe([])
+        ->and($options->labels(['not-an-id', $id, PHP_INT_MAX.'0']))->toBe([$id => 'Ada 02']);
+});

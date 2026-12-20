@@ -501,9 +501,10 @@ it('hydrates later partitions and literal Tags only through their declared contr
 });
 
 it('returns declared scoped picker authority without confusing source storage with intermediary defaults', function () {
-    $root = OptionsRecord::create(['shop_id' => 1, 'customer' => 'Root', 'status' => 'root']);
     $allowed = brumeUser(['username' => 'allowed', 'name' => 'Stored source name']);
     $foreign = brumeUser(['username' => 'foreign', 'name' => 'Secret']);
+    // customer is the foreign key for sourceOwner, including on strict numeric drivers.
+    $root = OptionsRecord::create(['shop_id' => 1, 'customer' => (string) $foreign->id, 'status' => 'root']);
     formOptionsRoutes(function ($form) use ($allowed) {
         $source = OptionSource::make(fn () => User::whereKey($allowed->id))->label('name');
         $form->relationPicker('owner', 'Owner', $source)->relation('sourceOwner')->multiple(false)->extra(function ($row) {

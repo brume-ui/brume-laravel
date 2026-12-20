@@ -37,7 +37,7 @@ abstract class TestCase extends Orchestra
         $app['config']->set('inertia.testing.ensure_pages_exist', false);
         // Enforce foreign keys like the workbench's own SQLite connection and MySQL do.
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
-        // BRUME_TEST_DB=mysql runs the same suite on MySQL (the CI mysql job); SQLite otherwise.
+        // CI selects mysql or pgsql explicitly. Local runs default to SQLite.
         $driver = getenv('BRUME_TEST_DB');
         if (in_array($driver, ['mysql', 'pgsql'], true)) {
             // Testbench runs this after provider registration. Respect an explicit host profile.
@@ -46,10 +46,11 @@ abstract class TestCase extends Orchestra
             }
             $app['config']->set("database.connections.$driver", [
                 ...$app['config']->get("database.connections.$driver"),
+                'url' => null,
                 'host' => getenv('DB_HOST') ?: '127.0.0.1',
                 'port' => getenv('DB_PORT') ?: ($driver === 'pgsql' ? '5432' : '3306'),
                 'database' => getenv('DB_DATABASE') ?: 'brume_test',
-                'username' => getenv('DB_USERNAME') ?: 'root',
+                'username' => getenv('DB_USERNAME') ?: ($driver === 'pgsql' ? 'postgres' : 'root'),
                 'password' => getenv('DB_PASSWORD') ?: '',
             ]);
         }

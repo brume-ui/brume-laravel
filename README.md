@@ -1607,8 +1607,15 @@ The label and value still come from the local model.
     composer install
     composer test      # Pest (SQLite)
     BRUME_TEST_DB=mysql DB_PORT=3307 DB_PASSWORD=secret composer test   # the same suite on MySQL
+    BRUME_TEST_DB=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=brume_test DB_USERNAME=postgres composer test
     composer lint      # Pint
     composer serve     # workbench at http://127.0.0.1:8100/admin
+
+Use a disposable database for the MySQL and PostgreSQL suites. RefreshDatabase rebuilds
+the schema. Supply `DB_PASSWORD` through your environment. PostgreSQL requires PHP's
+`pdo_pgsql` and `pdo_sqlite` for the SQLite-specific fixtures. Scratch migrations and
+physical commit tests use separately prefixed tables on the selected server. Run one
+suite per database at a time.
 
 ### Workbench
 

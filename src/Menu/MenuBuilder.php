@@ -77,15 +77,34 @@ final class MenuBuilder
             return $this->rows;
         }
 
-        $order = (new MenuItem)->getConnection()->getQueryGrammar()->wrap('order');
-
-        return $this->rows = MenuItem::query()
+        $connection = (new MenuItem)->getConnection();
+        $order = $connection->getQueryGrammar()->wrap('order');
+        $read = fn () => MenuItem::query()
             ->orderBy('parent_id')
             ->orderByRaw($order.' is null')
             ->orderBy('order')
             ->orderBy('id')
             ->get()
             ->keyBy('id');
+
+        // The caller falls back to the config menu when the table is absent. Keep a failed
+        // lookup from aborting the surrounding PostgreSQL transaction before that fallback.
+        if ($connection->getDriverName() !== 'pgsql' || $connection->transactionLevel() === 0) {
+            return $this->rows = $read();
+        }
+
+        // A read must not trigger the host's TransactionBeginning listeners. Use a local
+        // PostgreSQL savepoint without entering a new Laravel transaction level.
+        $pdo = $connection->getPdo();
+        $pdo->exec('SAVEPOINT brume_menu_read');
+        try {
+            return $this->rows = $read();
+        } catch (\Throwable $e) {
+            $pdo->exec('ROLLBACK TO SAVEPOINT brume_menu_read');
+            throw $e;
+        } finally {
+            $pdo->exec('RELEASE SAVEPOINT brume_menu_read');
+        }
     }
 
     /** Whether following parent_id from $row loops (including a row that is its own parent) or runs into a loop. */

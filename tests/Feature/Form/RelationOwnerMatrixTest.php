@@ -29,22 +29,22 @@ class MatrixItem extends Model
 
     public function unkeyedChildren()
     {
-        return $this->hasMany(self::class, 'parent_id', 'name');
+        return $this->hasMany(self::class, 'parent_code', 'name');
     }
 
     public function unkeyedTarget()
     {
-        return $this->belongsTo(self::class, 'target_id', 'name');
+        return $this->belongsTo(self::class, 'target_code', 'name');
     }
 
     public function unkeyedParts()
     {
-        return $this->belongsToMany(self::class, 'matrix_parts', 'container_id', 'part_id', 'id', 'name');
+        return $this->belongsToMany(self::class, 'matrix_part_codes', 'container_id', 'part_code', 'id', 'name');
     }
 
     public function unkeyedContainer()
     {
-        return $this->belongsToMany(self::class, 'matrix_parts', 'container_id', 'part_id', 'name', 'id');
+        return $this->belongsToMany(self::class, 'matrix_container_codes', 'container_code', 'part_id', 'name', 'id');
     }
 
     public function links()
@@ -88,10 +88,21 @@ beforeEach(function () {
         foreach (['parent_id', 'holder_id', 'recipient_id', 'target_id', 'option_id'] as $column) {
             $table->integer($column)->nullable();
         }
+        $table->string('parent_code')->nullable();
+        $table->string('target_code')->nullable();
         $table->string('name')->nullable();
         $table->json('payload')->nullable();
         $table->json('picks')->nullable();
         $table->softDeletes();
+    });
+    // Match both sides of each alternate key, including PostgreSQL's typed JOINs.
+    Schema::create('matrix_part_codes', function ($table) {
+        $table->integer('container_id');
+        $table->string('part_code');
+    });
+    Schema::create('matrix_container_codes', function ($table) {
+        $table->string('container_code');
+        $table->integer('part_id');
     });
     Schema::create('matrix_parts', function ($table) {
         $table->integer('container_id');

@@ -25,14 +25,25 @@ return new class extends Migration
         });
         // Upgrade existing demo CSV values before the model starts using an array cast.
         DB::table('showcase_items')->orderBy('id')->each(function ($item) {
-            DB::table('showcase_items')->where('id', $item->id)->update(['tags' => json_encode(array_values(array_filter(explode(',', $item->tags))))]);
+            $tags = array_filter(explode(',', $item->tags), fn ($tag) => $tag !== '');
+            DB::table('showcase_items')->where('id', $item->id)->update(['tags' => json_encode(array_values($tags), JSON_THROW_ON_ERROR)]);
         });
-        Schema::table('showcase_items', fn (Blueprint $table) => $table->json('tags')->change());
+        if (DB::getDriverName() === 'pgsql') {
+            $items = DB::getQueryGrammar()->wrapTable('showcase_items');
+            DB::statement("ALTER TABLE $items ALTER COLUMN tags TYPE json USING tags::json");
+        } else {
+            Schema::table('showcase_items', fn (Blueprint $table) => $table->json('tags')->change());
+        }
     }
 
     public function down(): void
     {
-        Schema::table('showcase_items', fn (Blueprint $table) => $table->text('tags')->change());
+        if (DB::getDriverName() === 'pgsql') {
+            $items = DB::getQueryGrammar()->wrapTable('showcase_items');
+            DB::statement("ALTER TABLE $items ALTER COLUMN tags TYPE text USING tags::text");
+        } else {
+            Schema::table('showcase_items', fn (Blueprint $table) => $table->text('tags')->change());
+        }
         DB::table('showcase_items')->orderBy('id')->each(function ($item) {
             DB::table('showcase_items')->where('id', $item->id)->update(['tags' => implode(',', json_decode($item->tags, true) ?? [])]);
         });

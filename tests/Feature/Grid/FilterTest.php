@@ -97,7 +97,7 @@ it('filters by each condition', function (Closure $declare, array $query, array 
     'between' => [fn (Filters $f) => $f->between('amount', '金額')->number(), ['filter' => ['amount' => ['start' => '200', 'end' => '600']]], [2, 3]],
     'between dates' => [fn (Filters $f) => $f->between('created', '建立日', 'created_at')->date(), ['filter' => ['created' => ['start' => '2026-02-01', 'end' => '2026-02-28']]], [2, 3]],
     'whereBetween' => [
-        fn (Filters $f) => $f->whereBetween('amount', '金額', fn (Builder $q, ?string $start, ?string $end) => $q->where('amount', '>', $start)->where('amount', '<', $end ?? PHP_INT_MAX)),
+        fn (Filters $f) => $f->whereBetween('amount', '金額', fn (Builder $q, ?string $start, ?string $end) => $q->where('amount', '>', $start)->when($end !== null, fn ($q) => $q->where('amount', '<', $end))),
         ['filter' => ['amount' => ['start' => '100']]], [2, 3, 4],
     ],
     'where' => [

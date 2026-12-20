@@ -66,8 +66,8 @@ class SoftNestedUploadRecord extends NestedUploadRecord
 }
 
 beforeEach(function () {
-    config(['database.connections.nested_uploads' => getenv('BRUME_TEST_DB') === 'mysql'
-        ? [...config('database.connections.mysql'), 'prefix' => 'nested_physical_']
+    config(['database.connections.nested_uploads' => ($driver = brumeServerDriver())
+        ? [...config("database.connections.$driver"), 'prefix' => 'nested_physical_']
         : ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
     config(['brume.uploads.connections' => [config('database.default'), 'nested_uploads']]);
     DB::connection('nested_uploads')->setTransactionManager(new DatabaseTransactionsManager);

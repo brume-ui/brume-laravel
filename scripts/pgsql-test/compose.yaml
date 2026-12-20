@@ -1,0 +1,27 @@
+name: brume-accept15
+services:
+  db:
+    image: postgres:16
+    pull_policy: never
+    environment:
+      POSTGRES_DB: brume_test15
+      POSTGRES_USER: brume15
+      POSTGRES_PASSWORD: local-ephemeral15
+    ports:
+      - "127.0.0.1:55468:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "brume15", "-d", "brume_test15"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  deadline:
+    image: postgres:16
+    pull_policy: never
+    entrypoint: ["/bin/sleep", "1800"]
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.197.46.208/28

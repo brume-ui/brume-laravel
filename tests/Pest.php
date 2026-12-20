@@ -159,37 +159,53 @@ function account(array $attributes = []): Account
     ]);
 }
 
+/** Physical fixtures must exercise the same server as RefreshDatabase. */
+function brumeServerDriver(): ?string
+{
+    $driver = getenv('BRUME_TEST_DB');
+
+    return in_array($driver, ['mysql', 'pgsql'], true) ? $driver : null;
+}
+
 /**
- * Runs $steps against a scratch connection of their own (a new SQLite file, or the MySQL test database under a
+ * Runs $steps against a scratch connection of their own (a new SQLite file, or a server test database under a
  * random table prefix), then drops what they made. The suite's own tables are never touched.
  */
 function onScratchConnection(Closure $steps): void
 {
     $original = config('database.default');
-    $mysql = getenv('BRUME_TEST_DB') === 'mysql';
+    $driver = brumeServerDriver();
     $prefix = 'scratch'.bin2hex(random_bytes(3)).'_';
     $file = storage_path("framework/testing/{$prefix}accounts.sqlite");
-    if (! $mysql) {
+    if ($driver === null) {
         if (! is_dir(dirname($file))) {
             mkdir(dirname($file), 0755, true);
         }
         touch($file);
     }
-    config(['database.connections.scratch' => $mysql
-        ? [...config('database.connections.mysql'), 'prefix' => $prefix]
+    config(['database.connections.scratch' => $driver
+        ? [...config("database.connections.$driver"), 'prefix' => $prefix]
         : ['driver' => 'sqlite', 'database' => $file, 'prefix' => '', 'foreign_key_constraints' => true]]);
     try {
         $steps(DB::connection('scratch'), Schema::connection('scratch'));
     } finally {
-        if ($mysql) {
+        if ($driver) {
             $schema = Schema::connection('scratch');
-            $schema->disableForeignKeyConstraints();
+            if ($driver === 'mysql') {
+                $schema->disableForeignKeyConstraints();
+            } else {
+                // PostgreSQL checks FK dependencies on DROP even with deferred constraints.
+                $schema->dropIfExists('brume_role_permissions');
+                $schema->dropIfExists('brume_role_user');
+            }
             foreach ($schema->getTables() as $table) {
                 if (str_starts_with($table['name'], $prefix)) {
                     $schema->drop(substr($table['name'], strlen($prefix)));
                 }
             }
-            $schema->enableForeignKeyConstraints();
+            if ($driver === 'mysql') {
+                $schema->enableForeignKeyConstraints();
+            }
         }
         DB::setDefaultConnection($original);
         DB::purge('scratch');

@@ -32,6 +32,27 @@ class CatalogSeeder extends Seeder
         $this->seedCategories();
         $this->seedProducts();
         $this->seedPromotion();
+        $this->advanceCatalogSequences();
+    }
+
+    /** PostgreSQL does not advance serial sequences when fixtures supply explicit IDs. */
+    private function advanceCatalogSequences(): void
+    {
+        $connection = (new ProductCategory)->getConnection();
+        if ($connection->getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        foreach ([new ProductCategory, new Promotion, new PromotionCondition, new PromotionAction, new PromotionFreebie] as $model) {
+            $table = $connection->getQueryGrammar()->wrapTable($model->getTable());
+            // Keep a higher sequence intact on a repeated seed, including after rolled-back inserts.
+            $connection->statement(
+                "select setval(seq, high_id) from (
+                    select pg_get_serial_sequence(?, 'id')::regclass as seq, max(id) as high_id from $table
+                ) as seeded where high_id > coalesce(pg_sequence_last_value(seq), 0)",
+                [$table],
+            );
+        }
     }
 
     private function seedCategories(): void
