@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0-alpha.19 (2026-12-21)
+
+Local release candidate. See [installation instructions](README.md#1-install-the-package).
+
+- Nested forms check uniqueness against stored and submitted values, validate owner keys, and distinguish independently deleted descendants during restoration. Relation transactions respect model vetoes.
+- PostgreSQL support includes stricter grid key handling, menu fallback and portable workbench migrations.
+- Application profiles isolate file caches, sessions and renderer preferences. Admin role lookups distinguish guards. Hosts can opt in to preserving a separate login.
+- Operation logs track transaction outcomes and deduplicate trusted retries. Shared private uploads support validation and authorized downloads across nodes.
+- Remote dual listboxes support search, pagination and ordered selection. The bundled frontend includes local patches to the pinned UI packages.
+- Extension menus synchronize with the registry. Uninstall runs transactionally.
+- Resource scaffolding supports previews, diffs and optional model, detail view, translation, seeder and action generation while preserving handwritten files.
