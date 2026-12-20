@@ -5,10 +5,20 @@ namespace Brume\Form\Fields;
 use Brume\Options\OptionSource;
 use InvalidArgumentException;
 
-/** A multipleSelect shown as two lists. Static options only; the value is `string[]`. */
+/** A multipleSelect shown as two lists. The value is `string[]`. */
 class Listbox extends MultipleSelect
 {
     protected array $schema = ['options' => [], 'appearance' => 'listbox'];
+
+    private bool $staticOptionsDeclared = false;
+
+    public function options(array $options): static
+    {
+        parent::options($options);
+        $this->staticOptionsDeclared = true;
+
+        return $this;
+    }
 
     /** The schema has no text length for a listbox. */
     public function minLength(int $length): static
@@ -33,7 +43,11 @@ class Listbox extends MultipleSelect
 
     public function remote(OptionSource $source, array $dependsOn = []): static
     {
-        throw new InvalidArgumentException('A listbox takes static options only.');
+        if ($this->staticOptionsDeclared) {
+            throw new InvalidArgumentException('A listbox cannot combine static and remote options.');
+        }
+
+        return parent::remote($source, $dependsOn);
     }
 
     public function excludeSelectedIn(array $paths): static

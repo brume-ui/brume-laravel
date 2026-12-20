@@ -1821,8 +1821,8 @@ login page, a role holding only 檢視 gets the read-only form and a refused sav
 screenshots. It starts every test from nothing stored and the seeded roles (`/admin/_demo/settings/reset`).
 
 CI and `composer e2e` install the published UI packages from `frontend/pnpm-lock.yaml` with a
-frozen lockfile before building the workbench. The frontend dist check and install smoke jobs use
-those published packages too.
+frozen lockfile before building the workbench. The lockfile includes the local UI patches
+described in [Frontend assets](#frontend-assets).
 
 Linux screenshot generation requires explicit trusted push `[update-snapshots]` or the workflow's
 `update-snapshots` dispatch input. The full browser suite must pass before its bot commits only Linux
@@ -1842,14 +1842,38 @@ a WARN; add `--no-upgrade` as a third argument to fail instead.
 `dist/` holds the precompiled frontend and is committed, because Composer installs this package
 from git. It is built from `stubs/frontend/app.tsx` (the same file `brume:install --frontend`
 copies into projects) with an empty component registry, against the exact
-`@brume-ui/brume-*` version in `Brume\Version::UI`.
+`@brume-ui/brume-*` version in `Brume\Version::UI` plus the checked-in pnpm patches.
 
     pnpm --dir frontend install --frozen-lockfile
     pnpm --dir frontend build        # rebuild dist/
     pnpm --dir frontend check-dist   # fails if dist/ differs from a fresh build
 
+**Remote Listbox in custom builds.** The default precompiled frontend includes the remote
+Listbox changes. The published alpha.51 packages alone lack this feature.
+`brume:install --frontend` adds package versions to the host project and leaves the host's
+package-manager configuration alone. For a custom pnpm 10 build, copy the three patch files
+from `vendor/brume/laravel/frontend/patches/` into the host's `patches/` directory. Merge
+the following entries into its root `package.json`, retaining any existing unrelated entries:
+
+```json
+{
+  "pnpm": {
+    "patchedDependencies": {
+      "@brume-ui/brume-react@0.1.0-alpha.51": "patches/brume-react-0.1.0-alpha.51.patch",
+      "@brume-ui/brume-renderer@0.1.0-alpha.51": "patches/brume-renderer-0.1.0-alpha.51.patch",
+      "@brume-ui/brume-schema@0.1.0-alpha.51": "patches/brume-schema-0.1.0-alpha.51.patch"
+    }
+  }
+}
+```
+
+Run `pnpm install` and `pnpm brume:build`. Keep the patches and resulting host lockfile together.
+If the project already patches one of these versions, reconcile the changes first. Other
+package managers need equivalent patches or a UI release that incorporates these changes.
+
 To bump brume-ui, change `Brume\Version::UI` and the five versions in `frontend/package.json`
-together (`VersionTest` checks they match), rebuild and commit `dist/`.
+together (`VersionTest` checks they match), review or retire the version-specific patches,
+refresh the lockfile, rebuild and commit `dist/`.
 
 When developing brume-ui at the same time, link the local packages instead of the published ones
 (do not commit the resulting `package.json` / lockfile changes):
@@ -2219,8 +2243,28 @@ stacked cards. Its direct children must be plain field nodes: no `section`, `row
 `listbox` or custom field. Declaring one throws. A `when()` inside a table row is fine (see below); the group
 nodes it produces are flattened because every field already carries the condition.
 
-**listbox.** A two-pane `multipleSelect` (`appearance: listbox`) with static options only; `max()` is available,
-`remote()` and `excludeSelectedIn()` throw.
+**listbox.** A two-pane `multipleSelect` (`appearance: listbox`) accepts either static `options([...])`
+or a remote `OptionSource`. Mixing both declarations throws, even with an empty options array.
+Both modes preserve selection order as a list of string IDs, support `max()` and reject `excludeSelectedIn()`.
+
+```php
+use Brume\Form\ConditionPath;
+use Brume\Options\OptionContext;
+use Brume\Options\OptionSource;
+
+$form->listbox('product_ids', 'Products')->max(10)->remote(
+    OptionSource::make(fn (OptionContext $context) => Product::query()
+        ->where('shop_id', $context->dependencies['shop']))
+        ->label('name')->search(['name']),
+    ['shop' => ConditionPath::root('shop_id')]
+);
+```
+
+Declare the `shop_id` field in the same form and enforce tenant access in the source query.
+Dependencies filter results within that scope. The generated form options route uses the resource
+middleware and supports `q`, `page` and `per_page`. The `value[]` lookup resolves selected labels
+even outside the current page. The server rechecks every submitted ID against the scoped query
+when saving. Store the list in an array-cast column.
 
 **autocomplete.** A `text` field with suggestions that never restrict the value: free text is saved as typed.
 `options([...])` takes at most 500 strings (or a closure, resolved lazily once); `remote(OptionSource)` fetches
@@ -2290,7 +2334,7 @@ upload extras). All of them work inside JSON repeater rows and relation rows, ex
 2. `keyValue`: duplicate or empty keys are always rejected (Dcat silently merges duplicates unless a rule is set);
    empty stores `{}`.
 3. `list`: blank items are dropped (Dcat saves `""`); rows can be reordered.
-4. `listbox`: static options only, no `settings()` pass-through to a jQuery plugin.
+4. `listbox` accepts static options or a remote source. There is no `settings()` pass-through to a jQuery plugin.
 5. `autocomplete`: suggestions are plain strings or an `OptionSource`; no `configs()` pass-through, no static groups.
 6. `tree`: three explicit modes instead of `treeState()` / `exceptParentNode()`; `readOnly()` works; no jstree
    `type()` / `plugins()` / `options()`.
@@ -3034,7 +3078,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution and install checks use the actual published alpha.51 packages; ordinary browser
+distribution checks use the pinned alpha.51 packages with the checked-in patches. Browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -3124,12 +3168,13 @@ createBrumeApp({
 explicit per field; form-only registrations stay form-only. `FieldProps.errors` uses relative child
 paths and `onChange` receives one semantic value in root forms, nested rows and picker drafts.
 Precompiled mode retains unknown-component guidance; application React code requires the custom
-frontend installation. Both install modes continue to be checked using actual published packages.
+frontend installation. See [Frontend assets](#frontend-assets) for the host patch requirements.
 
 ### Published frontend verification (maintainers)
 
 All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.51` with registry integrity in the
-frozen frontend lockfile. `check-package-origins.mjs` rejects source links before the distribution
+frozen frontend lockfile. The same lockfile pins the React, renderer and schema patch hashes.
+`check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
 Linux baseline generation remains opt-in; inspect every changed PNG and run ordinary non-update CI
 afterward. The composition baselines retain the reviewed prepublication source PNG bytes.

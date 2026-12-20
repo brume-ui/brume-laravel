@@ -12,6 +12,7 @@ use Brume\Tests\Support\JsonSchema;
 use Brume\Tests\Support\Models\CellItem;
 use Brume\Tests\Support\Models\CodeItem;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
@@ -633,4 +634,72 @@ it('keeps a scoped source query its own declared order ahead of label and key', 
         // Without a declared order the label, then the key, decides.
         ->and(array_column(OptionSource::make(fn () => User::query()->whereKey($ids))->label('name')->response($context, [])['data'], 'value'))
         ->toBe([(string) $a->id, (string) $b->id, (string) $c->id]);
+});
+
+it('searches, pages and hydrates a remote listbox and rechecks the declared scope on write', function () {
+    $ids = [];
+    foreach (['Ada', 'Alex', 'Amy', 'Bob', 'Alice elsewhere'] as $name) {
+        $ids[] = (string) OptionsRecord::create(['shop_id' => 1, 'customer' => $name, 'status' => $name === 'Alice elsewhere' ? 'other' : 'active'])->id;
+    }
+    [$ada, $alex, $amy, $bob, $foreign] = $ids;
+    $root = OptionsRecord::create(['shop_id' => 1, 'customer' => 'active', 'status' => 'root', 'tags' => [$amy, $ada]]);
+    formOptionsRoutes(function (Form $form) {
+        $form->text('customer')->readOnly();
+        $form->listbox('tags', 'Contacts')->required()->max(2)->remote(
+            OptionSource::make(fn (OptionContext $context) => OptionsRecord::where('status', $context->dependencies['status']))->label('customer'),
+            ['status' => ConditionPath::root('customer')]
+        );
+    });
+    $page = $this->get('/option-records/'.$root->id.'/edit', ['X-Brume-Form' => '1'])->assertOk();
+    $field = $page->json('page.form.nodes.1.field');
+    expect(JsonSchema::errors($page->json(), 'PageEnvelope'))->toBe([]);
+    expect($field)->toMatchArray(['type' => 'multipleSelect', 'appearance' => 'listbox', 'max' => 2, 'required' => true])
+        ->not->toHaveKey('options')
+        ->and($field['remote']['url'])->toBe('/option-records/'.$root->id.'/_brume/form-options?field=tags')
+        ->and($field['remote']['dependsOn']['status'])->toBe(ConditionPath::root('customer')->jsonSerialize())
+        ->and($page->json('page.values.tags'))->toBe([$amy, $ada]);
+
+    $params = ['depends' => '{"status":"other"}'];
+    $query = $params + ['q' => 'A', 'per_page' => 2];
+    $first = formOptionsRequest($root->id, 'tags', $query)->assertOk();
+    expect($first->json('pagination'))->toMatchArray(['page' => 1, 'hasMore' => true])
+        ->and(array_column($first->json('data'), 'label'))->toBe(['Ada', 'Alex']);
+    $next = formOptionsRequest($root->id, 'tags', $query + ['page' => 2])->assertOk();
+    expect($next->json('pagination.hasMore'))->toBeFalse()->and($next->json('data'))->toBe([['value' => $amy, 'label' => 'Amy']]);
+    $selected = formOptionsRequest($root->id, 'tags', $params + ['value' => [$amy, $foreign, $ada]])->assertOk();
+    expect($selected->json('data'))->toBe([['value' => $amy, 'label' => 'Amy'], ['value' => $ada, 'label' => 'Ada']]);
+    formOptionsRequest($foreign, 'tags', $params)->assertNotFound();
+
+    $write = fn ($tags) => $this->putJson('/option-records/'.$root->id, ['values' => ['customer' => 'other', 'tags' => $tags]]);
+    foreach ([[], [$ada, $alex, $amy], [$foreign], [$ada, $ada], ['not-an-id']] as $invalid) {
+        $write($invalid)->assertUnprocessable();
+        expect($root->fresh()->tags)->toBe([$amy, $ada]);
+    }
+    $write([$bob, $alex])->assertOk();
+    expect($root->fresh()->tags)->toBe([$bob, $alex])->and($root->fresh()->customer)->toBe('active');
+    OptionsRecord::whereKey($ada)->update(['status' => 'other']);
+    $write([$ada])->assertUnprocessable();
+    expect($root->fresh()->tags)->toBe([$bob, $alex]);
+});
+
+it('denies remote listbox search, hydration and save when resource access is revoked', function () {
+    $root = OptionsRecord::create(['shop_id' => 1, 'customer' => 'Order', 'status' => 'root', 'tags' => []]);
+    $user = brumeUser();
+    $this->actingAs($user, 'brume');
+    $access = true;
+    Gate::define('use-order-options', function ($actor) use (&$access) {
+        return $access;
+    });
+    OptionsResource::$declare = function (Form $form) {
+        $form->listbox('tags', 'Contacts')->remote(OptionSource::make(User::class)->label('name'));
+    };
+    Route::middleware([HandleBrumeRequests::class, 'can:use-order-options'])->group(fn () => Route::brumeResource('option-records', OptionsResource::class));
+    Route::getRoutes()->refreshNameLookups();
+    $values = [(string) $user->id];
+    formOptionsRequest($root->id, 'tags', ['value' => $values])->assertOk()->assertJsonPath('data.0.value', $values[0]);
+    $access = false;
+    formOptionsRequest($root->id, 'tags', ['value' => $values])->assertForbidden();
+    formOptionsRequest(null, 'tags', ['q' => $user->name])->assertForbidden();
+    $this->putJson('/option-records/'.$root->id, ['values' => ['tags' => $values]])->assertForbidden();
+    expect($root->fresh()->tags)->toBe([]);
 });

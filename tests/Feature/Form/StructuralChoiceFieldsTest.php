@@ -541,10 +541,12 @@ it('serializes a listbox as a multipleSelect with the listbox appearance', funct
     expect(JsonSchema::errors(['schemaVersion' => '0.4.0', 'page' => $form->toSchema(Request::create('/'))], 'PageEnvelope'))->toBe([]);
 });
 
-it('refuses a remote source and exclusions on a listbox, and a bad max', function (Closure $declare) {
+it('refuses mixed sources, exclusions and a bad max on a listbox', function (Closure $declare) {
     expect($declare)->toThrow(InvalidArgumentException::class);
 })->with([
-    'remote' => [fn () => Form::make(ChRecord::class)->listbox('a', 'A')->remote(OptionSource::make(CellItem::class)->label('customer'))],
+    'options before remote' => [fn () => Form::make(ChRecord::class)->listbox('a', 'A')->options(['1' => 'One'])->remote(OptionSource::make(CellItem::class)->label('customer'))],
+    'empty options before remote' => [fn () => Form::make(ChRecord::class)->listbox('a', 'A')->options([])->remote(OptionSource::make(CellItem::class)->label('customer'))],
+    'options after remote' => [fn () => Form::make(ChRecord::class)->listbox('a', 'A')->remote(OptionSource::make(CellItem::class)->label('customer'))->options([])],
     'exclusions' => [fn () => Form::make(ChRecord::class)->listbox('a', 'A')->excludeSelectedIn([ConditionPath::root('b')])],
     'max 0' => [fn () => Form::make(ChRecord::class)->listbox('a', 'A')->max(0)],
 ]);

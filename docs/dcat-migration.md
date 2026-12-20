@@ -15,7 +15,7 @@
 | Text、Textarea、Email、Url、Mobile、Password、Hidden、Display、Number、Decimal、Currency、Date、Datetime、DateRange、DatetimeRange、Select、MultipleSelect、Radio、Checkbox、SwitchField、Tags | 用 Form 欄位重建。密碼要由主機雜湊，日期區間拆回欄位，金額用十進位字串。 |
 | Image、MultipleImage、File、MultipleFile | 用上傳欄位及多檔設定，保留私人磁碟、刪除政策及附件授權。 |
 | HasMany、SelectTable、MultipleSelectTable、dualListbox | 用 Repeater 的關聯模式或 RelationPicker。查詢與儲存都要檢查模型範圍。 |
-| Ip、Tel、Id、Html、Rate、Slider、Range、Color、Icon、Time、Month、Year、TimeRange、Timezone、Listbox、Autocomplete、Tree、Editor、Markdown、Map、Captcha | 依型別選用 Form 控制項。Id 用唯讀展示，HTML 用受控元件，Listbox 限靜態選項，遠端用關聯挑選器。 |
+| Ip、Tel、Id、Html、Rate、Slider、Range、Color、Icon、Time、Month、Year、TimeRange、Timezone、Listbox、Autocomplete、Tree、Editor、Markdown、Map、Captcha | 依型別選用 Form 控制項。Id 用唯讀展示，HTML 用受控元件，Listbox 可用靜態選項或遠端 OptionSource，兩者互斥。需要關聯列與附加欄位時使用關聯挑選器。 |
 | KeyValue、ListField、ArrayField、Table、Embeds、Fieldset、Divide、Button、CascadeGroup | 字串對照用 keyValue，字串清單用 list，物件列用 repeater，其餘用巢狀欄位、區段和動作組合。 |
 | CanCascadeFields、HasDepends、CanLoadFields、Tab、Row、Block、Nested、Embedded、表單事件、繼續編輯／新增／查看 | 用條件、依賴選項、區段、巢狀資料和儲存後導向。事件邏輯移入服務並測試回滾。 |
 | Label、Badge、Button、Link、Image、Limit、ProgressBar、QRCode、Copyable、Downloadable、Expand、Modal、Table、Tree、DialogTree | Grid 欄位展示或列工具。複合對話框用頁面元件或 registry 重組。 |
