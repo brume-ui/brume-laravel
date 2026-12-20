@@ -4,6 +4,8 @@ namespace Brume\Permissions;
 
 use Brume\BrumeManager;
 use Brume\Contracts\BrumeUser;
+use Brume\Extensions\Registry;
+use Brume\Extensions\RequireExtension;
 use Brume\Grid\Actions\Action;
 use Brume\Grid\Actions\AddChildAction;
 use Brume\Grid\Actions\DeleteAction;
@@ -243,6 +245,13 @@ final class Permissions
         $route = $this->routeFor(Request::create(app('request')->getSchemeAndHttpHost().(parse_url($url, PHP_URL_PATH) ?: '/'), 'GET'));
         if ($route === null || $route->isFallback || ! in_array('brume.authorize', $route->middleware(), true)) {
             return true;
+        }
+
+        foreach ($route->middleware() as $middleware) {
+            if (is_string($middleware) && str_starts_with($middleware, RequireExtension::class.':')
+                && ! app(Registry::class)->enabled(explode(':', $middleware, 2)[1])) {
+                return false;
+            }
         }
 
         return $this->permitsRequired($user, $this->requiredFor($route));

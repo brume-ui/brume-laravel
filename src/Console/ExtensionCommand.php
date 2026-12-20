@@ -8,7 +8,7 @@ use LogicException;
 
 class ExtensionCommand extends Command
 {
-    protected $signature = 'brume:extension {action : install, update, enable, disable, menu or rollback} {key}';
+    protected $signature = 'brume:extension {action : install, update, enable, disable, menu, rollback or uninstall} {key}';
 
     protected $description = 'Manage a configured Brume extension';
 

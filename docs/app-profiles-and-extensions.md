@@ -72,11 +72,23 @@ final class Reports extends Extension
 | 指令 | 行為 |
 | --- | --- |
 | `php artisan brume:extension install reports` | 從第 1 版依序執行 up，初始停用 |
-| `php artisan brume:extension enable reports` | 僅可啟用與程式碼版本一致的套件 |
-| `php artisan brume:extension menu reports` | 匯入本套件的頁面，重跑會略過既有項目 |
+| `php artisan brume:extension enable reports` | 僅可啟用與程式碼版本一致的套件，同步匯入選單 |
+| `php artisan brume:extension menu reports` | 在已啟用的版本手動重新同步選單，補回遺失項目 |
 | `php artisan brume:extension disable reports` | 停用路由，隱藏本套件匯入的選單 |
-| `php artisan brume:extension update reports` | 依序執行缺少的版本，保留原本啟用狀態 |
+| `php artisan brume:extension update reports` | 依序執行缺少的版本，保留原本啟用狀態，已啟用時同步選單 |
 | `php artisan brume:extension rollback reports` | 停用後，以仍包含該版 down 的程式碼退回一版 |
+| `php artisan brume:extension uninstall reports` | 停用後，從已安裝版本依序執行 down 到第 1 版，移除套件管理的選單與安裝紀錄，之後可重新 install |
+
+### 報表套件部署與復原
+
+1. 首次部署先執行 `install`，再執行 `enable`。重複安裝會失敗。無須另執行 `menu`。
+2. 升到第 2 版時，部署包含第 1、2 版遷移的程式碼並執行 `update`。資料版本與程式碼版本不一致時，已登入使用者取得 404，選單也會隱藏該頁。
+3. 要退回第 1 版，先 `disable`，保留第 2 版程式碼執行一次 `rollback`，再部署第 1 版程式碼並 `enable`。只回滾到第 0 版仍保留安裝紀錄。
+4. 完整卸載會執行每一版的反向遷移，請事先備份要保留的資料。先 `disable` 再 `uninstall`，成功後才能移除套件設定及程式碼。若某次 down 失敗，修正原因後可重跑卸載。
+
+`menu()` 的鍵必須對應本套件路徑內可列入選單的頁面。啟用、已啟用時更新和手動同步都會移除不再宣告的自有頁面。系統保留管理員調整的標題與排序。只改標題的項目仍屬套件管理，卸載時也會刪除。管理員自行建立的同目標頁面、已改換類型或目標的項目都保留原資料。即使是自行建立的頁面，只要目標套件無法使用，後台也會隱藏該入口。
+
+要移除的自有頁面若還有子項目，請先移走子項目再重試。選單目標越界、模型事件拒絕建立選單或遷移拋出例外時，同次操作中套件狀態、選單和同一交易的資料寫入都會回滾。
 
 多後台請在對應程序的環境執行。up 和 down 應只處理該版的變更。狀態與同一連線的資料寫入使用資料庫交易。外部服務、檔案及會隱含提交的 DDL 無法靠這個交易回復，請分開安排。
 
