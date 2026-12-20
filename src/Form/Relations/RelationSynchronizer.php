@@ -76,12 +76,10 @@ final class RelationSynchronizer
                 $model->setAttribute($operation['foreign'], $operation['selected']);
             }
         }
-        $trashedAt = null;
-        if ($node['restore']) {
-            $trashedAt = $model->getRawOriginal($model->getDeletedAtColumn());
-            $model->setAttribute($model->getDeletedAtColumn(), null);
-        }
-        if (! $model->save()) {
+        $trashedAt = $node['restore'] ? $model->getRawOriginal($model->getDeletedAtColumn()) : null;
+        // restore() saves the filled attributes and honours the model's restoring veto.
+        $saved = $node['restore'] ? $model->restore() : $model->save();
+        if (! $saved) {
             throw new \LogicException('The model refused form persistence.');
         }
         if ($trashedAt !== null && $form !== null) {
@@ -105,7 +103,9 @@ final class RelationSynchronizer
             if ($operation['kind'] === 'pivot') {
                 $relation = $model->{$operation['name']}();
                 foreach ($operation['removed'] as $removed) {
-                    $relation->detach($removed);
+                    if (! $relation->detach($removed)) {
+                        throw new \LogicException('The pivot refused removal.');
+                    }
                 }
                 foreach ($operation['rows'] as $row) {
                     $pivot = $row['model'];
@@ -255,12 +255,19 @@ final class RelationSynchronizer
         // newPivotQuery() ends with the single-parent constraint; widen it to the whole batch.
         $parent = end($query->wheres);
         $bindings = $query->getRawBindings()['where'];
-        $plain = in_array($relation->getPivotClass(), [Pivot::class, MorphPivot::class], true)
+        $custom = ! in_array($relation->getPivotClass(), [Pivot::class, MorphPivot::class], true);
+        $plain = ! $custom
             && $relation->getRelated()->getTouchedRelations() === []
             && ! $rows[0]->touches($relation->getRelationName());
         if (! $plain || ($parent['type'] ?? null) !== 'Basic' || $parent['column'] !== $relation->getQualifiedForeignPivotKeyName() || end($bindings) !== $parent['value']) {
             foreach ($rows as $row) {
-                $field->relationship($row)->detach();
+                $owned = $field->relationship($row);
+                // A custom Pivot::deleting listener can veto just one of many detachments.
+                // Compare affected rows, since soft-deleted pivots may remain in the table.
+                $expected = $custom ? $owned->newPivotQuery()->count() : 0;
+                if ($owned->detach() < $expected) {
+                    throw new \LogicException('The pivot refused removal.');
+                }
             }
 
             return;

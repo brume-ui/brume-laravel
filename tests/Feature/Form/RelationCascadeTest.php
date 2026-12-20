@@ -763,3 +763,14 @@ it('restores a second-precision child beneath a microsecond-precision parent', f
         ->and($stamp->fresh()->trashed())->toBeFalse()
         ->and($loose->fresh()->trashed())->toBeTrue();
 });
+
+it('rolls back a subtree when a custom pivot refuses a cascading detach', function () {
+    $graph = cascadeGraph();
+    ['gift' => $gift] = cascadeGiftGraph($graph);
+    $gift->sets()->attach([$graph['part']->id, $graph['owner']->id]);
+    CascadeSetPivot::deleting(fn ($pivot) => $pivot->product_id === $graph['owner']->id ? false : null);
+    expect(fn () => cascadeSave($graph['root'], ['tiers' => [cascadeRow($graph['tierB'])]]))
+        ->toThrow(LogicException::class, 'refused');
+    expect($graph['tierA']->fresh())->not->toBeNull()->and($gift->fresh()->trashed())->toBeFalse()
+        ->and($gift->sets()->count())->toBe(2);
+});

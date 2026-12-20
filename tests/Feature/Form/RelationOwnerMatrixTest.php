@@ -4,6 +4,7 @@ use Brume\Form\Form;
 use Brume\Form\FormSaver;
 use Brume\Options\OptionSource;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
@@ -85,6 +86,7 @@ class MatrixPivot extends Pivot
 beforeEach(function () {
     Schema::create('matrix_items', function ($table) {
         $table->id();
+        $table->integer('tenant_id')->default(1);
         foreach (['parent_id', 'holder_id', 'recipient_id', 'target_id', 'option_id'] as $column) {
             $table->integer($column)->nullable();
         }
@@ -255,3 +257,112 @@ it('rolls back instead of storing a relation under a missing alternate key', fun
         ->toThrow(ValidationException::class);
     expect(MatrixItem::count())->toBe(2)->and($root->parts()->count())->toBe(0);
 })->with(['unkeyedChildren', 'unkeyedTarget', 'unkeyedParts', 'unkeyedContainer'])->with([null, '']);
+
+class MatrixTenantRoot extends MatrixItem
+{
+    public function children()
+    {
+        return parent::children()->where('tenant_id', 1);
+    }
+}
+
+it('scopes Eloquent owners and selections and rolls back a vetoed relation event', function (string $kind) {
+    $root = MatrixTenantRoot::create(['name' => 'before']);
+    $outside = MatrixTenantRoot::create(['tenant_id' => 2]);
+    $witness = MatrixItem::create();
+    $visible = MatrixItem::create(['name' => 'visible']);
+    $foreign = MatrixItem::create(['tenant_id' => 2, 'name' => 'outside', 'parent_id' => $root->id]);
+    $form = Form::make(MatrixTenantRoot::where('tenant_id', 1))->urls(fn () => ['edit' => '/matrix']);
+    $form->text('name');
+    if ($kind === 'children') {
+        $form->repeater('children', 'Children', fn ($row) => $row->text('name'))->relation('children');
+        $forged = matrixWrap($kind, $foreign, ['name' => 'foreign'], $foreign->id);
+    } else {
+        $source = OptionSource::make(fn () => MatrixItem::where('tenant_id', 1))->label('name');
+        $field = $form->relationPicker($kind, 'Source', $source)->relation($kind)->multiple($kind !== 'target');
+        if ($kind === 'links') {
+            $field->associateBy('option_id');
+        }
+        if ($kind === 'target') {
+            $field->extra(fn ($row) => $row->text('name'));
+        }
+        $forged = matrixWrap($kind, $foreign, []);
+    }
+    $write = fn ($owner, $input) => (new FormSaver)->save($form, $owner->fresh(), Request::create('/', 'PUT', [
+        'values' => ['name' => 'after'] + $input,
+    ]));
+    $valid = matrixWrap($kind, $visible, in_array($kind, ['children', 'target']) ? ['name' => 'updated'] : []);
+    $model = $kind === 'parts' ? MatrixPivot::class : MatrixItem::class;
+    $event = in_array($kind, ['direct', 'target']) ? 'updating' : 'creating';
+    $calls = 0;
+    $veto = true;
+    $model::$event(function () use (&$calls, &$veto, $witness) {
+        $calls++;
+        // This write must roll back together with the owner's changes on refusal.
+        MatrixItem::whereKey($witness->id)->update(['name' => 'event']);
+
+        return $veto ? false : null;
+    });
+    expect(fn () => $write($outside, $valid))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $write($root, $forged))->toThrow(ValidationException::class);
+    expect($calls)->toBe(0);
+    expect(fn () => $write($root, $valid))->toThrow(LogicException::class, 'refused');
+    expect($calls)->toBe(1)->and($witness->fresh()->name)->toBeNull()
+        ->and($root->fresh()->name)->toBe('before')->and(matrixRead($root->fresh(), $kind))->toBeNull();
+    $veto = false;
+    $write($root, $valid);
+    expect($calls)->toBe(2)->and($witness->fresh()->name)->toBe('event')->and($outside->fresh()->name)->toBeNull()
+        ->and($root->fresh()->name)->toBe('after')
+        ->and(matrixRead($root->fresh(), $kind))->toBe($kind === 'children' ? 'updated' : $visible->id)
+        ->and($foreign->fresh()->name)->toBe('outside')->and($foreign->fresh()->trashed())->toBeFalse();
+})->with(MATRIX_RELATIONS);
+
+it('honours custom pivot deleting vetoes before committing the parent', function () {
+    $root = MatrixItem::create(['name' => 'before']);
+    $part = MatrixItem::create();
+    $root->parts()->attach($part->id);
+    $form = Form::make(MatrixItem::class)->urls(fn () => ['edit' => '/matrix']);
+    $form->text('name');
+    matrixDeclare($form, 'parts', fn () => null);
+    $save = fn () => (new FormSaver)->save($form, $root->fresh(), Request::create('/', 'PUT', [
+        'values' => ['name' => 'after', 'parts' => []],
+    ]));
+    $veto = true;
+    MatrixPivot::deleting(function () use (&$veto) {
+        return $veto ? false : null;
+    });
+    expect(fn () => $save())->toThrow(LogicException::class, 'refused');
+    expect($root->fresh()->name)->toBe('before')->and($root->parts()->count())->toBe(1);
+    $veto = false;
+    $save();
+    expect($root->fresh()->name)->toBe('after')->and($root->parts()->count())->toBe(0);
+});
+
+it('restores a picked intermediary through Eloquent and respects a restoring veto', function () {
+    $root = MatrixItem::create(['name' => 'before']);
+    $part = MatrixItem::create();
+    $link = $root->links()->create(['option_id' => $part->id]);
+    $link->delete();
+    $form = Form::make(MatrixItem::class)->urls(fn () => ['edit' => '/matrix']);
+    $form->text('name');
+    matrixDeclare($form, 'links', fn ($row) => $row->text('name'));
+    $save = fn () => (new FormSaver)->save($form, $root->fresh(), Request::create('/', 'PUT', [
+        'values' => ['name' => 'after'] + matrixWrap('links', $part, ['name' => 'extra']),
+    ]));
+    $events = [];
+    $veto = true;
+    MatrixItem::restoring(function ($record) use (&$veto, &$events) {
+        $events[] = ['restoring', $record->id];
+
+        return $veto ? false : null;
+    });
+    MatrixItem::restored(function ($record) use (&$events) {
+        $events[] = ['restored', $record->id];
+    });
+    expect(fn () => $save())->toThrow(LogicException::class, 'refused');
+    expect($root->fresh()->name)->toBe('before')->and($link->fresh()->trashed())->toBeTrue();
+    $veto = false;
+    $save();
+    expect($link->fresh()->name)->toBe('extra')->and($link->fresh()->trashed())->toBeFalse()
+        ->and($events)->toBe([['restoring', $link->id], ['restoring', $link->id], ['restored', $link->id]]);
+});
