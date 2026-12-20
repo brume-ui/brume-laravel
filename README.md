@@ -1559,6 +1559,22 @@ example one `users` table shared by staff and customers, can sign admins in from
    ],
    ```
 
+   **Session lifetime.** Signing out of Brume or losing admin access invalidates the whole
+   session by default, including a storefront login in the same session. If the storefront
+   should stay signed in independently, add `'preserve_session_guards' => ['web']` under
+   `brume.auth`. Only explicitly listed Laravel session guards other than the admin guard
+   retain their login ID and existing password verification hash. The previous session is
+   destroyed, its ID and CSRF token rotate, and all other session state is cleared. This
+   option does not preserve custom login state, arbitrary session keys or shopping carts.
+   Enable it only where each listed guard independently checks account access. Leave the
+   default empty list when disabling an administrator should also end storefront access.
+
+   Brume admission uses the configured account model. A storefront account in another model
+   cannot inherit an administrator's role assignments merely by having the same numeric ID.
+   Your host login and its application gates can remain separate. A shared model may consult
+   a catalog ability in `canAccessBrume()` to decide admission. Brume checks admission at
+   login and on subsequent admin requests.
+
 2. **Add the trait and the contract to the model, before you upgrade.** Brume checks at boot that
    `brume.auth.model` implements `Brume\Contracts\BrumeUser`. Without it every artisan command fails, including
    the `package:discover` that `composer install` runs, so add these lines first:

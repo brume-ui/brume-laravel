@@ -86,7 +86,7 @@ final class Permissions
      */
     public function allows(?Authenticatable $user, string $name): bool
     {
-        if ($user === null || $this->isDisabled($user)) {
+        if ($user === null || ! $this->isBrumeUser($user) || $this->isDisabled($user)) {
             return false;
         }
         if ($this->isSuper($user)) {
@@ -124,6 +124,9 @@ final class Permissions
      */
     public function namesFor(Authenticatable $user): array
     {
+        if (! $this->isBrumeUser($user)) {
+            return [];
+        }
         $request = app('request');
         $id = (string) $user->getAuthIdentifier();
         $byUser = $this->names[$request] ?? [];
@@ -151,7 +154,7 @@ final class Permissions
      */
     public function grantableBy(?Authenticatable $user): array
     {
-        if ($user === null || $this->isDisabled($user)) {
+        if ($user === null || ! $this->isBrumeUser($user) || $this->isDisabled($user)) {
             return [];
         }
         $catalog = $this->brume->permissions()->names();
@@ -217,7 +220,7 @@ final class Permissions
      */
     public function permitsRequired(Authenticatable $user, ?array $required): bool
     {
-        if ($this->isDisabled($user)) {
+        if (! $this->isBrumeUser($user) || $this->isDisabled($user)) {
             return false;
         }
         if ($required === null) {
@@ -292,7 +295,7 @@ final class Permissions
 
             return $name !== null && $this->allows($user, $name);
         }
-        if ($user === null || $this->isDisabled($user)) {
+        if ($user === null || ! $this->isBrumeUser($user) || $this->isDisabled($user)) {
             return false;
         }
         if ($ability === null) {
@@ -442,7 +445,7 @@ final class Permissions
      */
     public function mayEnter(Authenticatable $user): bool
     {
-        return $user instanceof BrumeUser && ! $this->isDisabled($user) && $user->canAccessBrume();
+        return $this->isBrumeUser($user) && $user instanceof BrumeUser && ! $this->isDisabled($user) && $user->canAccessBrume();
     }
 
     private function undeclared(LogicException $e): null

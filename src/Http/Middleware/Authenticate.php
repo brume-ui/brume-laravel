@@ -8,6 +8,7 @@ use Brume\Metrics\Metric;
 use Brume\Permissions\Permissions;
 use Brume\Resource\ResourceRouteRegistrar;
 use Closure;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
@@ -58,15 +59,33 @@ class Authenticate
     /** Disabled (or refused by canAccessBrume()) while signed in: end the session now. Pages go to the login, XHR gets a 401. */
     protected function refuseDisabled(Request $request, string $guard): Response
     {
-        Auth::guard($guard)->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        self::endSession($request, $guard);
 
         if ($request->hasHeader('X-Brume-Form') || $request->hasHeader(Metric::HEADER) || $request->header('X-Inertia') || $request->expectsJson()) {
             return ErrorResponse::make(__('brume::auth.unauthenticated'), 401);
         }
 
         return redirect()->route('brume.login');
+    }
+
+    /** Always destroy the old session. Only explicitly named host guard credentials may survive. */
+    public static function endSession(Request $request, string $guard): void
+    {
+        $session = $request->session();
+        Auth::guard($guard)->logout();
+        $keep = [];
+        foreach ((array) config('brume.auth.preserve_session_guards', []) as $name) {
+            if (! is_string($name) || $name === '' || $name === $guard || config("auth.guards.$name.driver") !== 'session') {
+                continue;
+            }
+            $host = Auth::guard($name);
+            if ($host instanceof SessionGuard && $session->has($host->getName())) {
+                $keep += $session->only([$host->getName(), 'password_hash_'.$name]);
+            }
+        }
+        $session->invalidate();
+        $session->regenerateToken();
+        $session->put($keep);
     }
 
     protected function vary(Request $request, Response $response): Response

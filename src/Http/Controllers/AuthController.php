@@ -76,10 +76,7 @@ class AuthController
     public function logout(Request $request): RedirectResponse
     {
         Brume::log('logout', ['user' => $this->guard()->user()]);
-        $this->guard()->logout();
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        Authenticate::endSession($request, config('brume.auth.guard'));
 
         return redirect()->route('brume.login');
     }

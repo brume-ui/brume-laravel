@@ -19,6 +19,8 @@ return [
 
     'auth' => [
         'guard' => 'brume',
+        // Opt in to retaining specific independent host logins when the admin session ends.
+        'preserve_session_guards' => [],
         'model' => User::class,
         'table' => 'brume_users',
         'role_model' => Role::class,
