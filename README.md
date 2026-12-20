@@ -118,11 +118,50 @@ under 角色. Options:
 
 - `--model=` any Eloquent model; the default is `App\Models\<Name>`.
 - `--title=` the page name; the default is the table comment, else the model name (`Shop Order`).
-- `--force` overwrites an existing file; without it the command refuses.
+- `--force` allows replacing a controller with different contents. Identical files are skipped.
 - `--no-route` leaves `routes/brume.php` alone. Nothing is added either when the routes file already
   routes the class or the URI, ends with `?>`, or would not parse afterwards; the command then prints the
   lines to add. An existing `Route` facade import (also inside a `{...}` group) is reused, and the full
   class name is written when another class already has the controller's short name.
+
+#### Preview and optional scaffold files
+
+For an existing `suppliers` table with an auto-incrementing `id` and a `title` column:
+
+```bash
+php artisan brume:make Supplier --make-model --table=suppliers --show --lang=zh_TW --seed --action --preview
+php artisan brume:make Supplier --make-model --table=suppliers --show --lang=zh_TW --seed --action --diff
+php artisan brume:make Supplier --make-model --table=suppliers --show --lang=zh_TW --seed --action
+```
+
+`--preview` prints proposed source. `--diff` prints removed and added lines for the changed
+span of each file. Both inspect the existing table and leave the project untouched.
+Use the last command only after reviewing the plan. No database migrations or seed data
+are applied by the generator.
+
+| Option | Output in the example |
+| --- | --- |
+| Default | `app/Http/Controllers/Admin/SupplierController.php`, plus one route in an existing `routes/brume.php` unless `--no-route` is set |
+| `--make-model --table=suppliers` | `app/Models/Supplier.php`, with mass assignment guarded and conventional secret columns hidden and omitted from generated fields |
+| `--show` | `SupplierShow.php` beside the controller, wired to the resource's detail route |
+| `--lang=zh_TW` | `lang/zh_TW/brume-suppliers.php` under the application's language path, with a translated page title and a controller fallback |
+| `--seed` | `database/seeders/SupplierSeeder.php`, using `firstOrCreate` on example values |
+| `--action` | `SupplierAction.php` beside the controller, registered as a batch action that counts selected records |
+
+Each optional output can be selected independently. For a custom key, existing relationships,
+or model-specific casts, use `--model` and omit `--make-model` and `--table`. The model template
+cannot infer relationships or accept `--repeater`. Check generated fields against your
+access policy. Secret-name detection is a heuristic. The seeder supplies a sample for the
+first visible `name`, `title`, `label` or `subject` column, otherwise its list starts empty.
+Review required columns and foreign keys before running `php artisan db:seed --class=SupplierSeeder`.
+
+An identical rerun skips unchanged files. A different existing output blocks the whole plan
+before writing. `--force` permits replacing the controller only. Keep hand edits by reviewing
+`--diff` and applying the desired changes yourself. A configured routes file is extended only
+when the route is missing and the result parses. Output paths must stay under the project
+root containing the application directory. The command refuses traversal and symbolic links
+in output paths, including the route destination. Run with exclusive access to the project
+directory. File writes across multiple directories are not a filesystem transaction.
 
 A model whose short name is taken in the generated file (`Form`, `Grid`, `Resource`, `OptionSource` or the
 controller itself) is imported with an alias such as `FormModel`.

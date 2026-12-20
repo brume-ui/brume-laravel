@@ -21,10 +21,10 @@ class ResourceGenerator
     /**
      * @param  class-string<Model>  $modelClass
      */
-    public function generate(string $namespace, string $class, string $modelClass, ?string $title, bool $filters = false, array $repeaters = [], array $jsonFields = []): string
+    public function generate(string $namespace, string $class, string $modelClass, ?string $title, bool $filters = false, array $repeaters = [], array $jsonFields = [], ?Model $prototype = null, bool $show = false, bool $action = false, ?string $languageKey = null): string
     {
         /** @var Model $model */
-        $model = new $modelClass;
+        $model = $prototype ?? new $modelClass;
         $schema = Schema::connection($model->getConnectionName());
         $table = $model->getTable();
         $columnInfo = $schema->getColumns($table);
@@ -57,7 +57,11 @@ class ResourceGenerator
         $columns = [];
         $unused = [];
         foreach ($columnInfo as $column) {
-            $relation = $this->relation($schema, $column['name'], $foreignKeys, $modelClass);
+            if ($prototype !== null && in_array($column['name'], $hidden, true)) {
+                continue;
+            }
+            // A new model may become autoloadable on a second run. Never infer its relationships from local files.
+            $relation = $prototype === null ? $this->relation($schema, $column['name'], $foreignKeys, $modelClass) : null;
             if ($relation !== null) {
                 $relation['alias'] = $relation['model'] === $modelClass ? $modelAlias : $imports->add($relation['model']);
             }
@@ -72,13 +76,13 @@ class ResourceGenerator
         $title ??= $this->tableComment($schema, $table) ?? Str::headline(class_basename($modelClass));
         $usesOptionSource = collect($columns)->contains(fn (GuessedColumn $column) => $column->usesOptionSource);
 
-        return $this->render($namespace, $class, $modelAlias, $title, $columns, $filters, $this->repeaters($model, $repeaters), $imports->statements([...$unused, ...($usesOptionSource ? [] : ['Brume\\Options\\OptionSource'])]));
+        return $this->render($namespace, $class, $modelAlias, $title, $columns, $filters, $this->repeaters($model, $repeaters), $imports->statements([...$unused, ...($usesOptionSource ? [] : ['Brume\\Options\\OptionSource'])]), $show, $action, $languageKey);
     }
 
     /**
      * @param  list<GuessedColumn>  $columns
      */
-    private function render(string $namespace, string $class, string $model, string $title, array $columns, bool $filters, array $repeaters, string $uses): string
+    private function render(string $namespace, string $class, string $model, string $title, array $columns, bool $filters, array $repeaters, string $uses, bool $show, bool $action, ?string $languageKey): string
     {
         $q = ColumnGuesser::quote(...);
         $grid = $this->gridLines($columns);
@@ -102,6 +106,33 @@ class ResourceGenerator
             }
         }
         array_push($form, ...$repeaters);
+        $base = Str::replaceEnd('Controller', '', $class);
+        $implements = $show ? ' implements \Brume\Resource\HasDetail' : '';
+        $extra = $show ? <<<PHP
+
+    use \\Brume\\Resource\\ShowsDetail;
+
+    public function detail(\\Illuminate\\Http\\Request \$request, \\Illuminate\\Database\\Eloquent\\Model \$record): \\Brume\\Page\\Page
+    {
+        return \\{$namespace}\\{$base}Show::make(\$this->name, \$record);
+    }
+
+PHP : '';
+        if ($languageKey !== null) {
+            $extra .= <<<PHP
+
+    public function __construct()
+    {
+        if (\\Illuminate\\Support\\Facades\\Lang::has({$q($languageKey)})) {
+            \$this->name = __({$q($languageKey)});
+        }
+    }
+
+PHP;
+        }
+        if ($action) {
+            $grid[] = "        \$grid->batchActions(\\{$namespace}\\{$base}Action::make());";
+        }
         $gridBody = implode("\n", $grid);
         $formBody = implode("\n", $form);
 
@@ -112,8 +143,8 @@ namespace {$namespace};
 
 {$uses}
 
-class {$class} extends Resource
-{
+class {$class} extends Resource{$implements}
+{{$extra}
     protected string \$model = {$model}::class;
 
     protected string \$name = {$q($title)};
