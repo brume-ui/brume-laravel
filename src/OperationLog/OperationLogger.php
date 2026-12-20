@@ -6,10 +6,14 @@ use Brume\BrumeManager;
 use Brume\Contracts\BrumeUser;
 use Brume\Models\OperationLog;
 use Brume\Permissions\Permissions;
+use Brume\Uploads\Support\UploadTransactions;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -59,13 +63,21 @@ final class OperationLogger
                 'user_agent' => $userAgent === null ? null : mb_substr($userAgent, 0, 512),
             ];
 
-            // Inside a host's open transaction the insert runs under a savepoint: a failed insert then rolls back to it
-            // rather than aborting the host's transaction (PostgreSQL refuses every later query of an aborted one).
+            $id = $context['operation_id'] ?? request()->attributes->get('brume.operation_id');
+            $deduplicate = is_string($id) && $id !== '';
+            $notice = $this->notice($event, $event === 'login_failed' ? 'failed' : 'committed', $attributes['user_id'], $context, $deduplicate ? $id : (string) Str::uuid());
+
+            // A model on a secondary connection may still be inside its caller's transaction.
+            // Do not leave a success row on the log connection if that transaction rolls back.
             $connection = (new OperationLog)->getConnection();
-            if ($connection->transactionLevel() > 0) {
-                $connection->transaction(fn () => OperationLog::query()->create($attributes));
+            $owner = $context['connection'] ?? $connection;
+            if ($owner !== $connection && $owner->transactionLevel() > 0) {
+                app(UploadTransactions::class)->register($owner,
+                    fn () => $this->guard(fn () => $this->write($connection, $attributes, $notice, $deduplicate)),
+                    fn () => $this->publish($notice->rolledBack()),
+                );
             } else {
-                OperationLog::query()->create($attributes);
+                $this->write($connection, $attributes, $notice, $deduplicate);
             }
         } catch (QueryException $e) {
             if (! self::$queryFailureReported) {
@@ -75,6 +87,62 @@ final class OperationLogger
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    private function write(Connection $connection, array $attributes, OperationObserved $notice, bool $deduplicate): void
+    {
+        // Without a trusted key the old insert also works before the additive migration.
+        $insert = fn () => $deduplicate
+            ? OperationLog::on($connection->getName())->firstOrCreate(['operation_id' => $notice->operationId], $attributes)
+            : OperationLog::on($connection->getName())->create($attributes);
+        // A savepoint keeps a failed log insert from poisoning an outer PostgreSQL transaction.
+        $row = $connection->transactionLevel() > 0 ? $connection->transaction($insert) : $insert();
+        if (! $row->wasRecentlyCreated) {
+            return;
+        }
+        if ($connection->transactionLevel() > 0) {
+            app(UploadTransactions::class)->register($connection,
+                fn () => $this->publish($notice),
+                fn () => $this->publish($notice->rolledBack()),
+            );
+        } else {
+            $this->publish($notice);
+        }
+    }
+
+    /** Failed attempts notify listeners without consuming the retry key or storing input. */
+    public function failed(string $event, Request $request, bool $rolledBack = false, array $context = []): void
+    {
+        if (! config('brume.operation_log.enabled', true)) {
+            return;
+        }
+        $this->guard(function () use ($event, $request, $rolledBack, $context) {
+            $context += $this->routeContext($request->route() instanceof Route ? $request->route() : null);
+            $actor = app(Permissions::class)->user()?->getAuthIdentifier();
+            $id = $request->attributes->get('brume.operation_id');
+            $this->publish($this->notice($event, $rolledBack ? 'rolled_back' : 'failed', $actor, $context,
+                is_string($id) && $id !== '' ? $id : (string) Str::uuid()));
+        });
+    }
+
+    private function notice(string $event, string $status, string|int|null $actor, array $context, string $id): OperationObserved
+    {
+        $profile = config('brume.app');
+        $resource = $context['resource'] ?? null;
+        $target = $context['target'] ?? null;
+        $keys = array_map('strval', (array) ($context['record_key'] ?? []));
+        sort($keys, SORT_STRING);
+        $scope = $context['scope'] ?? null;
+        // A retried create may allocate another identifier. Its logical key comes from the host.
+        $digest = hash('sha256', serialize([$profile, $actor, $event, $resource, $target, $scope,
+            in_array($event, ['create', 'quick_create'], true) ? [] : $keys, $id]));
+
+        return new OperationObserved($digest, $event, $status, $profile, $actor, $resource, $target, $context['count'] ?? count($keys));
+    }
+
+    private function publish(OperationObserved $notice): void
+    {
+        $this->guard(fn () => event($notice));
     }
 
     /**

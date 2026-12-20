@@ -36,6 +36,27 @@ class ActionRunner
 {
     public function run(Grid $grid, Request $request, string $key): JsonResponse
     {
+        $context = [
+            'scope' => $key,
+            'operation_id' => $request->attributes->get('brume.operation_id'),
+        ];
+        $event = $key === 'delete' ? 'delete' : 'action';
+        $entered = false;
+        try {
+            $response = $this->perform($grid, $request, $key, $context, $event, $entered);
+        } catch (\Throwable $error) {
+            app(OperationLogger::class)->failed($event, $request, $entered, $context);
+            throw $error;
+        }
+        if (! $response->isSuccessful()) {
+            app(OperationLogger::class)->failed($event, $request, $entered, $context);
+        }
+
+        return $response;
+    }
+
+    private function perform(Grid $grid, Request $request, string $key, array &$context, string &$event, bool &$entered): JsonResponse
+    {
         // An action key the grid does not have is a 404 whatever the body says, like an
         // endpoint the grid does not offer.
         $found = array_filter(array_map(fn (string $target) => $grid->findAction($target, $key), ['row', 'batch', 'tool']));
@@ -57,6 +78,8 @@ class ActionRunner
             $rows = $grid->rows();
             ['target' => $target, 'ids' => $ids] = $this->validated($request, $rows, $grid->maxBatchSize());
 
+            $context['target'] = $target;
+            $context['scope'] = [$rows->query()->getModel()->getTable(), $key];
             $action = $grid->findAction($target, $key);
 
             if ($action === null) {
@@ -77,14 +100,18 @@ class ActionRunner
                 return ErrorResponse::make(__('brume::grid.action.forbidden'), 403);
             }
 
+            $event = $action instanceof DeleteAction ? 'delete' : 'action';
+            $context['record_key'] = $ids;
+            $context['connection'] = $rows->query()->getConnection();
             $input = $action->validateInput($request, $rows->query()->getModel());
 
+            $entered = true;
             $feedback = $rows->query()->getConnection()->transaction(fn () => $action->execute($models, $request, $input));
         } catch (ValidationException $e) {
             return ErrorResponse::make($e->getMessage(), $e->status, $e->errors());
         }
 
-        app(OperationLogger::class)->guard(fn () => $this->log($action, $models, $input, $route, $rows));
+        app(OperationLogger::class)->guard(fn () => $this->log($action, $models, $input, $route, $rows, $context));
 
         $feedback ??= Feedback::toast('success', __('brume::grid.action.done', ['label' => $action->label()]))->refresh();
 
@@ -97,10 +124,11 @@ class ActionRunner
      *
      * @param  Collection<int, Model>  $models
      */
-    protected function log(Action $action, Collection $models, array $input, ?Route $route, RowLookup $rows): void
+    protected function log(Action $action, Collection $models, array $input, ?Route $route, RowLookup $rows, array $operation): void
     {
         $logger = app(OperationLogger::class);
-        $context = [
+        unset($operation['record_key']);
+        $context = $operation + [
             'resource' => $logger->routeContext($route)['resource'],
             'permission' => $logger->requirementPermission(app(Permissions::class)->actionRequirement($action), $route),
         ];

@@ -35,7 +35,7 @@ function operationLogPruneEvents(): array
 
 it('creates the table with exactly the spec columns', function () {
     expect(Schema::getColumnListing('brume_operation_logs'))->toEqualCanonicalizing([
-        'id', 'user_id', 'username', 'event', 'permission', 'resource', 'record_key', 'changes', 'ip', 'user_agent', 'created_at',
+        'id', 'operation_id', 'user_id', 'username', 'event', 'permission', 'resource', 'record_key', 'changes', 'ip', 'user_agent', 'created_at',
     ]);
 
     $indexed = collect(Schema::getIndexes('brume_operation_logs'))->pluck('columns')->all();

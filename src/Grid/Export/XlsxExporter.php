@@ -42,6 +42,16 @@ class XlsxExporter
      */
     public function stream(Grid $grid, Request $request): StreamedResponse
     {
+        try {
+            return $this->prepareStream($grid, $request);
+        } catch (Throwable $error) {
+            app(OperationLogger::class)->failed('export', $request);
+            throw $error;
+        }
+    }
+
+    private function prepareStream(Grid $grid, Request $request): StreamedResponse
+    {
         $state = GridQuery::fromRequest($request, $grid);
         $columns = $grid->exportColumns();
 
@@ -63,7 +73,8 @@ class XlsxExporter
         $filename = $grid->exportFilename();
         $log = app(OperationLogger::class)->guard(fn () => $this->logContext($grid, $state, $request));
 
-        return new StreamedResponse(function () use ($columns, $headings, $rows, $log) {
+        $write = function () use ($columns, $headings, $rows): ?int {
+            $interrupted = false;
             $count = 0;
             $writer = new Writer;
             $writer->openToFile('php://output');
@@ -78,6 +89,7 @@ class XlsxExporter
                     $count++;
                 }
             } catch (Throwable $e) {
+                $interrupted = true;
                 // Too late for an error response: log it and end the file with a row saying so. The
                 // message (SQL, paths…) goes in the file only with APP_DEBUG; the log always has it.
                 Log::error('Brume 匯出 Excel 時中斷：'.$e->getMessage(), ['exception' => $e]);
@@ -88,9 +100,23 @@ class XlsxExporter
             }
 
             $writer->close();
-            if ($log !== null) {
-                $log['changes']['count'] = $count;
-                app(OperationLogger::class)->record('export', $log);
+
+            return $interrupted ? null : $count;
+        };
+
+        return new StreamedResponse(function () use ($write, $log, $request) {
+            $logger = app(OperationLogger::class);
+            try {
+                $count = $write();
+            } catch (Throwable $error) {
+                $logger->failed('export', $request, context: $log ?? []);
+                throw $error;
+            }
+            if ($count === null) {
+                $logger->failed('export', $request, context: $log ?? []);
+            } elseif ($log !== null) {
+                $log['count'] = $log['changes']['count'] = $count;
+                $logger->record('export', $log);
             }
         }, 200, [
             'Content-Type' => self::CONTENT_TYPE,
@@ -111,6 +137,8 @@ class XlsxExporter
 
         return app(OperationLogger::class)->routeContext($request->route() instanceof Route ? $request->route() : null) + [
             'user' => app(Permissions::class)->user(),
+            'operation_id' => $request->attributes->get('brume.operation_id'),
+            'scope' => in_array($scope, ['page', 'selected'], true) ? $scope : 'all',
             'changes' => [
                 'scope' => in_array($scope, ['page', 'selected'], true) ? $scope : 'all',
                 'filters' => $grid->filters()->applied($state->filters, $state->scope),

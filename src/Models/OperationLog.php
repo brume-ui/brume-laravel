@@ -21,7 +21,7 @@ final class OperationLog extends Model
 
     protected $table = 'brume_operation_logs';
 
-    protected $fillable = ['user_id', 'username', 'event', 'permission', 'resource', 'record_key', 'changes', 'ip', 'user_agent'];
+    protected $fillable = ['operation_id', 'user_id', 'username', 'event', 'permission', 'resource', 'record_key', 'changes', 'ip', 'user_agent'];
 
     protected function casts(): array
     {

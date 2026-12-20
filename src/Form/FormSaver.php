@@ -29,6 +29,23 @@ class FormSaver
      */
     public function save(Form $form, ?Model $record, Request $request, ?string $event = null): array
     {
+        $event ??= $record === null ? 'create' : 'update';
+        $context = ['record_key' => $record?->getKey(), 'scope' => $form->explicitId() ?? $form->query()->getModel()->getTable()];
+        try {
+            $response = $this->persist($form, $record, $request, $event);
+        } catch (\Throwable $error) {
+            app(OperationLogger::class)->failed($event, $request, ! ($error instanceof ValidationException), $context);
+            throw $error;
+        }
+        if ($response['cancelled'] ?? false) {
+            app(OperationLogger::class)->failed($event, $request, true, $context);
+        }
+
+        return $response;
+    }
+
+    private function persist(Form $form, ?Model $record, Request $request, string $event): array
+    {
         $raw = JsonValues::requestValue($request, 'values', []);
         if ($raw instanceof \stdClass) {
             $raw = get_object_vars($raw);
@@ -98,7 +115,10 @@ class FormSaver
             $connection->commit();
             if ($creating || $changes !== []) {
                 $logger = app(OperationLogger::class);
-                $logger->guard(fn () => $logger->record($event ?? ($creating ? 'create' : 'update'), [
+                $logger->guard(fn () => $logger->record($event, [
+                    'scope' => $form->explicitId() ?? $form->query()->getModel()->getTable(),
+                    'operation_id' => $request->attributes->get('brume.operation_id'),
+                    'connection' => $connection,
                     ...$logger->routeContext($request->route() instanceof Route ? $request->route() : null),
                     'record_key' => $record->getKey(),
                     'changes' => $changes,

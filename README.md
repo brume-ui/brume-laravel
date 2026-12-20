@@ -1294,6 +1294,56 @@ Rows are written after the operation's transaction commits. A failing log write 
 database error) never fails or rolls back the operation: the error goes to `report()` and the request
 answers as usual.
 
+### Host notifications and retry keys
+
+Register a listener for `Brume\OperationLog\OperationObserved` in your application's service
+provider. Its public properties are `operationId` (an opaque digest), `event`, `status`,
+`profile`, `actorId`, `resource`, `target` and `count`. It excludes request data, changed values,
+record keys, raw retry keys and exception details. The batch count is the number of affected
+keys on success and the number of validated IDs on a failed attempt. Completed exports report
+the number of rows written.
+
+```php
+use Brume\OperationLog\OperationObserved;
+use Illuminate\Support\Facades\Event;
+
+Event::listen(OperationObserved::class, function (OperationObserved $notice) {
+    // Aggregate by event and outcome without serializing a request or a model.
+    logger()->info('brume.operation', [
+        'id' => $notice->operationId,
+        'event' => $notice->event,
+        'status' => $notice->status,
+        'count' => $notice->count,
+    ]);
+});
+```
+
+- `committed` follows the outermost commit. A savepoint release alone sends nothing.
+  A secondary model connection defers the log write until its own transaction commits.
+- `failed` covers rejected input, refused actions, failed sign-ins and interrupted exports.
+  An interrupted spreadsheet can contain an error row, but it gets no successful export log.
+- `rolled_back` covers a cancelled form, a transaction interrupted by a hook or batch
+  handler, and a recorded operation whose enclosing transaction rolled back.
+
+These notifications cover operations reaching Brume's handlers. Earlier middleware rejections,
+page views and unchanged saves have no notification. Delivery is synchronous and best effort.
+Listener failures are reported independently of the write. Disabling `brume.operation_log.enabled`
+also disables notifications. Failed and rolled-back business writes leave no success row.
+The separate `login_failed` audit entry remains available.
+
+Run `php artisan migrate` before enabling retry keys. The additive migration leaves existing
+rows intact and adds a nullable unique `operation_id`. Unkeyed writes still work on the previous
+schema. Set `$request->attributes->set('brume.operation_id', $trustedId)` in trusted middleware,
+or pass `'operation_id' => $trustedId` to `Brume::log()` for a custom operation. Only reuse a
+non-empty key for retries of the same operation. Never copy an unchecked header or form value.
+The digest includes profile, actor, event, resource, target, scope and the sorted record keys.
+New creates omit their generated database ID. Use `scope` to distinguish custom suboperations.
+
+A repeated key produces one stored row and one commit notification across workers sharing
+the log table. Failed attempts may be observed again. Pruning a row releases its retry key.
+Without a key each call is independent. Deduplication applies to logging only. A business
+handler that needs exactly-once effects must enforce its own idempotency.
+
 ### Masking
 
 These values are stored as the string `"***"`, so the clear text never reaches the table:
@@ -1303,6 +1353,8 @@ These values are stored as the string `"***"`, so the clear text never reaches t
   (at any depth) and an action's input form;
 - any key, at any depth of `changes` (repeater rows, action input), whose name contains `password`, `token` or
   `secret`, in any case;
+- keys named `apiKey`, `authorization`, `cookie` and `set-cookie`, ignoring case, underscores and
+  hyphens. Nested JSON objects in custom changes are checked too;
 - any key listed in `operation_log.mask`, matched by exact name at any depth.
 
 ```php

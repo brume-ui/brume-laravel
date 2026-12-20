@@ -36,15 +36,29 @@ class GridEndpointController
         HandleGridEndpoint::takeArgument($request->route(), $request);
         $argument = $request->attributes->get(HandleGridEndpoint::ARGUMENT);
 
-        return match ($request->route()->getAction(GridRouteRegistrar::ACTION_KEY)) {
-            'quick-create' => $this->quickCreate($grid, $request),
-            'action' => $this->action($grid, $request, (string) $argument),
-            'cell' => $this->cell($grid, $request, (string) $argument),
-            'export' => $this->export($grid, $request),
-            'options' => $this->options($grid, $request, (string) $argument),
-            'reorder-items' => $this->reorderItems($grid),
-            'reorder' => $this->reorder($grid, $request),
-        };
+        $endpoint = $request->route()->getAction(GridRouteRegistrar::ACTION_KEY);
+        $observe = in_array($endpoint, ['cell', 'reorder'], true);
+        try {
+            $response = match ($endpoint) {
+                'quick-create' => $this->quickCreate($grid, $request),
+                'action' => $this->action($grid, $request, (string) $argument),
+                'cell' => $this->cell($grid, $request, (string) $argument),
+                'export' => $this->export($grid, $request),
+                'options' => $this->options($grid, $request, (string) $argument),
+                'reorder-items' => $this->reorderItems($grid),
+                'reorder' => $this->reorder($grid, $request),
+            };
+        } catch (\Throwable $error) {
+            if ($observe) {
+                app(OperationLogger::class)->failed($endpoint, $request);
+            }
+            throw $error;
+        }
+        if ($observe && ! $response->isSuccessful()) {
+            app(OperationLogger::class)->failed($endpoint, $request);
+        }
+
+        return $response;
     }
 
     public function quickCreate(Grid $grid, Request $request): JsonResponse
@@ -194,6 +208,7 @@ class GridEndpointController
     {
         $logger = app(OperationLogger::class);
         $logger->guard(fn () => $logger->record('reorder', [
+            'connection' => $grid->rows()->query()->getConnection(),
             ...$logger->routeContext($request->route() instanceof Route ? $request->route() : null),
             'record_key' => is_scalar($id) ? ($grid->rows()->normalizeId($id) ?? $id) : null,
         ]));

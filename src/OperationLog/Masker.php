@@ -23,6 +23,11 @@ final class Masker
                 $data[$key] = $this->maskAll($value);
             } elseif (is_array($value)) {
                 $data[$key] = $this->mask($value);
+            } elseif (is_object($value)) {
+                // Custom hooks may supply a DTO or decoded JSON object instead of an array.
+                $wire = json_decode(json_encode($value, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
+                $data[$key] = is_object($wire) ? (object) $this->mask((array) $wire)
+                    : (is_array($wire) ? $this->mask($wire) : $wire);
             }
         }
 
@@ -38,7 +43,8 @@ final class Masker
             }
         }
 
-        return in_array($key, (array) config('brume.operation_log.mask', []), true);
+        return in_array(str_replace(['-', '_'], '', $lower), ['apikey', 'authorization', 'cookie', 'setcookie'], true)
+            || in_array($key, (array) config('brume.operation_log.mask', []), true);
     }
 
     private function maskAll(mixed $value): mixed

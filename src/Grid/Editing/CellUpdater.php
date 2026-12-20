@@ -94,13 +94,17 @@ class CellUpdater
         });
 
         // A saving listener that returns false keeps the row as it was: nothing to log.
-        if ($model->save() !== false && $changes) {
+        if ($model->save() === false) {
+            $logger->failed('cell', $request, false, ['scope' => $column->key(), 'record_key' => $key]);
+        } elseif ($changes) {
             $logger->guard(function () use ($logger, $changes, $model, $request, $permissions, $column) {
                 foreach (array_keys($changes) as $attribute) {
                     $changes[$attribute]['new'] = $model->getAttribute($attribute);
                 }
                 $route = $request->route() instanceof Route ? $request->route() : null;
                 $logger->record('cell', [
+                    'scope' => $column->key(),
+                    'connection' => $model->getConnection(),
                     'resource' => $logger->routeContext($route)['resource'],
                     'permission' => $logger->requirementPermission($permissions->columnRequirement($column), $route),
                     'record_key' => $model->getKey(),
