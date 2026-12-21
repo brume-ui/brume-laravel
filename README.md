@@ -1,6 +1,6 @@
 # brume/laravel
 
-Brume admin panel for Laravel (Inertia + React). Local candidate [`v0.1.0-alpha.19`](CHANGELOG.md).
+Brume admin panel for Laravel (Inertia + React). Local candidate [`v0.1.0-alpha.20`](CHANGELOG.md).
 
 ## Quick start
 
@@ -13,8 +13,8 @@ Extract the local candidate archive next to your application. From the applicati
 directory, register the extracted directory with Composer. The version mapping
 works without a VCS checkout or tag. Set the path to match your local layout.
 
-    composer config --json repositories.brume '{"type":"path","url":"../brume-laravel","options":{"symlink":false,"versions":{"brume/laravel":"0.1.0-alpha.19"}}}'
-    composer require "brume/laravel:0.1.0-alpha.19"
+    composer config --json repositories.brume '{"type":"path","url":"../brume-laravel","options":{"symlink":false,"versions":{"brume/laravel":"0.1.0-alpha.20"}}}'
+    composer require "brume/laravel:0.1.0-alpha.20"
 
 ### 2. Run the installer: pick a frontend mode
 
