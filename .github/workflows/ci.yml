@@ -35,13 +35,8 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.3', '8.4', '8.5']
-        laravel: ['12.*', '13.*']
-        include:
-          - laravel: '12.*'
-            testbench: '^10.0'
-          - laravel: '13.*'
-            testbench: '^11.0'
-        # Laravel 12 needs PHP ^8.2 and Laravel 13 needs PHP ^8.3, so every combination is supported.
+        laravel: ['13.*']
+        testbench: ['^11.0']
     steps:
       - uses: actions/checkout@v5
 
@@ -397,7 +392,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        laravel: ['12', '13']
+        laravel: ['13']
         mode: [precompiled, vite]
     steps:
       - uses: actions/checkout@v5

@@ -18,12 +18,17 @@ chmod +x "$fixture/bin/smoke-install.sh"
 
 result=0
 (cd "$fixture" && bash "$repo/scripts/ci-smoke-install.sh" 12 vite) > "$fixture/output" 2>&1 || result=$?
+[[ $result -eq 2 ]]
+[[ ! -d "$fixture/.ci-smoke-results" ]]
+
+result=0
+(cd "$fixture" && bash "$repo/scripts/ci-smoke-install.sh" 13 vite) > "$fixture/output" 2>&1 || result=$?
 [[ $result -eq 37 ]]
-grep -Fq 'fixture stdout' "$fixture/.ci-smoke-results/laravel-12-vite.log"
-grep -Fq 'fixture stderr: install failed 50%' "$fixture/.ci-smoke-results/laravel-12-vite.log"
-grep -Fq '::error title=Install smoke failed (Laravel 12 / vite)::exit=37; last step=pnpm install && pnpm brume:build;' "$fixture/output"
+grep -Fq 'fixture stdout' "$fixture/.ci-smoke-results/laravel-13-vite.log"
+grep -Fq 'fixture stderr: install failed 50%' "$fixture/.ci-smoke-results/laravel-13-vite.log"
+grep -Fq '::error title=Install smoke failed (Laravel 13 / vite)::exit=37; last step=pnpm install && pnpm brume:build;' "$fixture/output"
 grep -Fq 'recent output=' "$fixture/output"
-grep -Fq 'log artifact=.ci-smoke-results/laravel-12-vite.log' "$fixture/output"
+grep -Fq 'log artifact=.ci-smoke-results/laravel-13-vite.log' "$fixture/output"
 grep -Fq 'install failed 50%25' "$fixture/output"
 annotation=$(grep '^::error title=' "$fixture/output")
 [[ ${#annotation} -le 1700 ]]

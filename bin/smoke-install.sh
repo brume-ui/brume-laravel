@@ -2,7 +2,7 @@
 # Installs brume/laravel (this checkout) into a brand-new Laravel app and checks that the admin
 # answers over HTTP.
 #
-#   bin/smoke-install.sh <12|13> <precompiled|vite> [--no-upgrade]
+#   bin/smoke-install.sh 13 <precompiled|vite> [--no-upgrade]
 #
 # By default, if brume:install stops on package.json conflicts it is re-run with --upgrade-deps
 # (and a WARN is printed). --no-upgrade fails instead: the plain documented quick start.
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <12|13> <precompiled|vite> [--no-upgrade]" >&2
+  echo "usage: $0 13 <precompiled|vite> [--no-upgrade]" >&2
   exit 2
 }
 
@@ -23,7 +23,7 @@ if [[ $# -eq 3 ]]; then
   [[ "$3" == --no-upgrade ]] || usage
   NO_UPGRADE=1
 fi
-[[ "$LARAVEL" == 12 || "$LARAVEL" == 13 ]] || usage
+[[ "$LARAVEL" == 13 ]] || usage
 [[ "$MODE" == precompiled || "$MODE" == vite ]] || usage
 
 for tool in composer php curl; do

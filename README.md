@@ -4,7 +4,7 @@ Brume admin panel for Laravel (Inertia + React). Local candidate [`v0.1.0-alpha.
 
 ## Quick start
 
-Requirements: PHP 8.3+, Laravel 12 or 13. The frontend packages (`@brume-ui/brume-*`) are public
+Requirements: PHP 8.3+, Laravel 13.x. The frontend packages (`@brume-ui/brume-*`) are public
 on npmjs.com, so no registry token or `.npmrc` entry is needed.
 
 ### 1. Install the package
@@ -25,14 +25,14 @@ works without a VCS checkout or tag. Set the path to match your local layout.
 **`--frontend`.** Your project compiles Brume's frontend with its own Vite build (a separate
 `vite.brume.config.ts`), so you can register your own React components:
 
-    php artisan brume:install --frontend                  # Laravel 13
-    php artisan brume:install --frontend --upgrade-deps   # Laravel 12
+    php artisan brume:install --frontend
     pnpm install            # or npm install
     pnpm brume:dev          # dev server; run pnpm brume:build before deploying
 
-Laravel 12's skeleton pins vite 7 and laravel-vite-plugin 2; Brume's toolchain needs vite 8, so
-`--upgrade-deps` raises those versions in `package.json` (it keeps your `^`/`~` and never
-downgrades). Without it the installer finishes the rest of the setup, then lists the conflicts and exits with a failure status.
+If your app still pins Vite 7 or laravel-vite-plugin 2, run
+`php artisan brume:install --frontend --upgrade-deps` to update `package.json` for Vite 8.
+This preserves `^` and `~` prefixes and never downgrades dependencies. Without the flag,
+the installer finishes the remaining setup, lists conflicts and exits with a failure status.
 
 Both modes publish `config/brume.php` and `routes/brume.php`, run the migrations and create the
 first admin (it asks, or pass `--username=` and `--password=`, 8+ characters). Other options:
@@ -1885,14 +1885,14 @@ Linux screenshot generation requires explicit trusted push `[update-snapshots]` 
 `update-snapshots` dispatch input. The full browser suite must pass before its bot commits only Linux
 PNGs. Review every generated image, then run normal non-update CI; generation itself is not acceptance.
 
-    composer smoke -- 12 precompiled                # or: 12 vite, 13 precompiled, 13 vite
+    composer smoke -- 13 precompiled
+    composer smoke -- 13 vite
 
 `bin/smoke-install.sh` creates a new Laravel app in `$TMPDIR`, installs this checkout through a
 path repository, runs `brume:install`, serves it on port 8101 and checks login, `/admin` and an
 `X-Inertia` request with curl. Set `KEEP=1` to keep the scratch app. If `brume:install --frontend`
-stops on package.json conflicts (the Laravel 12 skeleton pins vite 7 and laravel-vite-plugin 2,
-which Brume's vite 8 toolchain cannot use), the script re-runs it with `--upgrade-deps` and prints
-a WARN; add `--no-upgrade` as a third argument to fail instead.
+stops on package.json conflicts, the script retries with `--upgrade-deps` and prints a warning.
+Add `--no-upgrade` as a third argument to fail instead.
 
 ## Frontend assets
 
@@ -2919,7 +2919,7 @@ cast, unless `saveUsing()` supplies their writer. Undeclared request metadata an
 Archival runs inside the model transaction before fill/save. It copies files and consumes token
 rows transactionally; outer rollback removes new copies and restores token eligibility. Actual
 outer commit deletes temporary files and removed old files. Cleanup uses exact-connection lifecycle events for physical outer commit and rollback, including
-Laravel12 committed-child rollbacks; shared-manager native callbacks do not establish ownership. Connection events must be enabled before archival;
+rollbacks after a nested transaction commits. Shared-manager native callbacks do not establish ownership. Connection events must be enabled before archival;
 an unsupported connection fails before any file mutation. Cleanup failures are reported through
 Laravel’s exception handler without changing a completed save outcome; operators must investigate
 and remove leftover files. Storage outages are not automatically recovered by this cleanup.

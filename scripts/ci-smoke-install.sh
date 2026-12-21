@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-if [[ $# -ne 2 || ! "$1" =~ ^(12|13)$ || ! "$2" =~ ^(precompiled|vite)$ ]]; then
-  echo "usage: $0 <12|13> <precompiled|vite>" >&2
+if [[ $# -ne 2 || "$1" != 13 || ! "$2" =~ ^(precompiled|vite)$ ]]; then
+  echo "usage: $0 13 <precompiled|vite>" >&2
   exit 2
 fi
 

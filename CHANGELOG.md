@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Breaking change. Brume now requires Laravel 13.x. Upgrade Laravel 12 applications before updating Brume. The development suite uses Orchestra Testbench 11.
+
 ## 0.1.0-alpha.19 (2026-12-21)
 
 Local release candidate. See [installation instructions](README.md#1-install-the-package).
