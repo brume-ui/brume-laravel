@@ -150,7 +150,9 @@ are applied by the generator.
 | `--seed` | `database/seeders/SupplierSeeder.php`, using `firstOrCreate` on example values |
 | `--action` | `SupplierAction.php` beside the controller, registered as a batch action that counts selected records |
 
-Each optional output can be selected independently. For a custom key, existing relationships,
+Each optional output can be selected independently. The model template requires a single
+auto-incrementing integer primary key named `id` that schema inspection can verify. It refuses
+unsupported keys before writing files. For a custom key, existing relationships,
 or model-specific casts, use `--model` and omit `--make-model` and `--table`. The model template
 cannot infer relationships or accept `--repeater`. Check generated fields against your
 access policy. Secret-name detection is a heuristic. The seeder supplies a sample for the

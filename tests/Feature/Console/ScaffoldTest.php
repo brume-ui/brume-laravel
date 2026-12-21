@@ -124,3 +124,47 @@ it('keeps inferred secrets out of all editable, detail, action and seed template
         }
     });
 });
+
+it('refuses custom keys before writing any scaffold files', function (string $kind) {
+    onScratchConnection(function ($connection, $schema) use ($kind) {
+        config(['database.default' => 'scratch']);
+        if ($kind === 'manual') {
+            // SQLite INTEGER PRIMARY KEY generates IDs automatically. BIGINT does not.
+            $connection->statement('CREATE TABLE '.$connection->getTablePrefix().'custom_keys (id BIGINT PRIMARY KEY, name VARCHAR(40))');
+        } else {
+            $schema->create('custom_keys', function ($table) use ($kind) {
+                $table->string('name');
+                if ($kind === 'uuid') {
+                    $table->uuid('id')->primary();
+                } elseif ($kind === 'composite') {
+                    $table->integer('id');
+                    $table->primary(['id', 'name']);
+                } else {
+                    $table->id('other');
+                    $table->integer('id');
+                }
+            });
+        }
+        $args = ['--table' => 'custom_keys'] + $this->scaffoldArgs;
+        $this->artisan('brume:make', $args)->expectsOutputToContain('--model')->assertFailed();
+        expect((new Filesystem)->allFiles($this->scaffoldRoot))->toHaveCount(1)
+            ->and(file_get_contents($this->scaffoldRoot.'/routes/brume.php'))->toBe("<?php\n\n// Host routes\n");
+    });
+})->with(['uuid', 'other', 'composite', 'manual']);
+
+it('rejects integer primary keys without SQLite rowid generation', function () {
+    onScratchConnection(function ($connection, $schema) {
+        config(['database.default' => 'scratch']);
+        if ($connection->getDriverName() === 'sqlite') {
+            $connection->statement('CREATE TABLE no_rowid (id INTEGER PRIMARY KEY, name TEXT) WITHOUT ROWID');
+        } else {
+            $schema->create('no_rowid', function ($table) {
+                $table->integer('id')->primary();
+                $table->string('name');
+            });
+        }
+        $args = ['--table' => 'no_rowid'] + $this->scaffoldArgs;
+        $this->artisan('brume:make', $args)->expectsOutputToContain('--model')->assertFailed();
+        expect((new Filesystem)->allFiles($this->scaffoldRoot))->toHaveCount(1);
+    });
+});

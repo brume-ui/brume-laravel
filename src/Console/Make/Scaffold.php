@@ -17,8 +17,16 @@ final class Scaffold
         $model = (new class extends Model {})->setTable($table);
         $columns = Schema::getColumns($table);
         $names = array_column($columns, 'name');
-        if (! in_array('id', $names, true)) {
-            throw new InvalidArgumentException('The model template expects an id column. Supply --model for custom keys.');
+        $id = array_column($columns, null, 'name')['id'] ?? null;
+        $primary = collect(Schema::getIndexes($table))->firstWhere('primary', true);
+        // SQLite reports INTEGER PRIMARY KEY even for WITHOUT ROWID tables. Only
+        // a rowid alias has no backing primary index (Laravel names it primary).
+        $sqlite = $model->getConnection()->getDriverName() === 'sqlite';
+        if (($primary['columns'] ?? []) !== ['id']
+            || ($sqlite && $primary['name'] !== 'primary')
+            || ! ($id['auto_increment'] ?? false)
+            || ! in_array(strtolower($id['type_name']), ['tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint', 'int2', 'int4', 'int8'], true)) {
+            throw new InvalidArgumentException('The model template requires a single auto-incrementing integer primary key named id. Supply --model for custom keys.');
         }
         $model->timestamps = in_array('created_at', $names, true) && in_array('updated_at', $names, true);
         $hidden = $casts = [];
