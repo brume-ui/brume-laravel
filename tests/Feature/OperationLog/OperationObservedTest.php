@@ -245,3 +245,30 @@ it('keeps nested object secrets and transport credentials out of stored logs', f
             ->and($log->changes['headers']['Authorization'])->toBe('***');
     });
 });
+
+it('counts only validated distinct batch keys even when lookup or visibility fails', function () {
+    observeOperations(function ($events) {
+        $first = ObservedItem::create(['id' => 123456789, 'name' => 'first']);
+        $second = ObservedItem::create(['id' => 234567891, 'name' => 'second']);
+        $grid = Grid::make(ObservedItem::class);
+        $grid->column('name');
+        $grid->batchActions(Action::make('approve', 'Approve')
+            ->visible(fn ($row) => $row->name !== 'second')
+            ->handle(fn () => null));
+        $run = fn ($ids) => (new ActionRunner)->run($grid, Request::create('/', 'POST', [
+            'target' => 'batch', 'ids' => $ids,
+        ]), 'approve')->getStatusCode();
+
+        $duplicate = [$first->id, '0'.$first->id];
+        expect($run([...$duplicate, 345678912]))->toBe(404)
+            ->and($run([...$duplicate, $second->id]))->toBe(403)
+            ->and($run([...$duplicate, 'invalid']))->toBe(422)
+            ->and($run($duplicate))->toBe(200)
+            ->and(collect($events)->pluck('status')->all())->toBe(['failed', 'failed', 'failed', 'committed'])
+            ->and(collect($events)->pluck('count')->all())->toBe([2, 2, 0, 1])
+            ->and(OperationLog::count())->toBe(1);
+        foreach ($events as $notice) {
+            expect(json_encode(collect($notice)->except('operationId')))->not->toContain('123456789', '234567891', '345678912', 'invalid');
+        }
+    });
+});

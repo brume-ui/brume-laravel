@@ -79,6 +79,7 @@ class ActionRunner
             ['target' => $target, 'ids' => $ids] = $this->validated($request, $rows, $grid->maxBatchSize());
 
             $context['target'] = $target;
+            $context['record_key'] = $ids;
             $context['scope'] = [$rows->query()->getModel()->getTable(), $key];
             $action = $grid->findAction($target, $key);
 
@@ -101,7 +102,6 @@ class ActionRunner
             }
 
             $event = $action instanceof DeleteAction ? 'delete' : 'action';
-            $context['record_key'] = $ids;
             $context['connection'] = $rows->query()->getConnection();
             $input = $action->validateInput($request, $rows->query()->getModel());
 
