@@ -737,6 +737,10 @@ it('restores legacy descendants recorded later than the parent', function () {
 it('refuses to overflow the cascade boundary without changing the subtree', function () {
     $graph = cascadeGraph();
     ['gift' => $gift, 'mark' => $mark, 'loose' => $loose] = cascadeGiftGraph($graph);
+    if (brumeServerDriver() === 'mysql') {
+        // softDeletes() is a MySQL TIMESTAMP, which ends in 2038. DATETIME reaches the year-9999 boundary.
+        Schema::connection('cascade_records')->table('cascade_marks', fn ($t) => $t->dateTime('deleted_at')->nullable()->change());
+    }
     $loose->forceFill(['deleted_at' => '9999-12-31 23:59:59'])->save();
     expect(fn () => cascadeSave($graph['root'], cascadeGiftValues($graph, null)))
         ->toThrow(LogicException::class, 'No representable cascade deletion time.');
