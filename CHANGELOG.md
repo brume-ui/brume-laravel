@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Removing a soft-deleted relation row no longer writes a `deleted_at` the column cannot hold. On a MySQL `TIMESTAMP` (what `softDeletes()` creates) a removal batch pushed past 2038-01-19 03:14:07 UTC failed with a query error, or stored a zero date under a lenient `sql_mode`. The save is now refused and rolled back, as it already was past the year 9999.
+- `ProfileWorker` failures include the child's exit code and the end of its stderr, and a timeout no longer exposes the command line. Under the CLI the worker defaults to the running PHP binary instead of `php` from `PATH`.
+- The profiles document marks `ProfileWorker` as experimental and lists its limits. It adds an nginx and PHP-FPM example for serving several admin applications from one deployment.
+
 ## 0.1.0-alpha.20 (2026-12-21)
 
 Local release candidate. See [installation instructions](README.md#1-install-the-package).
