@@ -27,9 +27,18 @@ test("order row hover and keyboard commands", async ({ page }, testInfo) => {
   await expect.poll(color).toBe(initial);
   await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("searchbox").fill("訂單");
-  await dialog.getByRole("button", { name: "訂單", exact: true }).first().waitFor();
+  // UI alpha.53: the input is a combobox over a listbox of options (it was a searchbox over buttons).
+  const input = dialog.getByRole("combobox", { name: "搜尋頁面與操作", exact: true });
+  await input.fill("訂單");
+  await dialog.getByRole("option", { name: "訂單", exact: true }).first().waitFor();
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("laravel-commands.png") });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
+  // The header's search button opens the same menu without a keyboard.
+  await page.getByRole("banner").getByRole("button", { name: "搜尋頁面與操作", exact: true }).click();
+  await expect(input).toBeFocused();
+  await input.fill("訂單");
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await expect(page).toHaveURL(/\/admin\/orders/);
 });

@@ -35,9 +35,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await link.focus();
         await page.keyboard.press('Enter');
         await expect(name).toBeFocused();
-        const focus = await name.evaluate(el => ({color:getComputedStyle(el).outlineColor, border:getComputedStyle(el).borderColor, width:getComputedStyle(el).outlineWidth}));
-        expect(focus.color).toBe(focus.border);
-        expect(focus.width).toBe('2px');
+        // The border colour is a 0.15s transition that starts when the field turns invalid: poll until it has settled.
+        await expect.poll(() => name.evaluate(el => getComputedStyle(el).outlineColor === getComputedStyle(el).borderColor)).toBe(true);
+        expect(await name.evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px');
         await page.getByRole('textbox', {name:'秘密備註',exact:true}).scrollIntoViewIfNeeded();
         const last = await page.getByRole('textbox', {name:'秘密備註',exact:true}).boundingBox();
         const footer = await page.locator('[data-form-content] > div').last().boundingBox();

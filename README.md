@@ -1909,8 +1909,8 @@ copies into projects) with an empty component registry, against the exact
     pnpm --dir frontend build        # rebuild dist/
     pnpm --dir frontend check-dist   # fails if dist/ differs from a fresh build
 
-**Remote Listbox in custom builds.** The published alpha.52 packages include the remote
-Listbox, so custom builds get it from the pinned versions alone. `brume:install --frontend`
+**Remote Listbox in custom builds.** The published packages include the remote Listbox
+since alpha.52, so custom builds get it from the pinned versions alone. `brume:install --frontend`
 adds those versions to the host project; run the host's package-manager install and
 `pnpm brume:build` (or the equivalent script) afterwards.
 
@@ -3122,7 +3122,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution checks use the pinned alpha.52 packages. Browser
+distribution checks use the pinned alpha.53 packages. Browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -3216,7 +3216,7 @@ frontend installation. See [Frontend assets](#frontend-assets) for the pinned pa
 
 ### Published frontend verification (maintainers)
 
-All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.52` with registry integrity in the
+All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.53` with registry integrity in the
 frozen frontend lockfile.
 `check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
@@ -3232,8 +3232,8 @@ Migrating an existing admin? See the [Dcat migration checklist](docs/dcat-migrat
 
 ### Keyboard navigation and range fields
 
-With UI alpha.52, press Command+K or Ctrl+K to search available pages and
-toolbar actions. Use the arrow keys and Enter to select a result, or Escape to
+With UI alpha.53, press Command+K or Ctrl+K, or use the search button in the header, to
+search available pages and toolbar actions. Use the arrow keys and Enter to select a result, or Escape to
 dismiss it. Date and datetime range fields have separate calendar buttons for
 the start and end. Existing request keys and validation errors stay on the
 corresponding bound. A time-only range can still cross midnight.
