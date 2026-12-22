@@ -18,6 +18,6 @@ Local release candidate. See [installation instructions](README.md#1-install-the
 - PostgreSQL support includes stricter grid key handling, menu fallback and portable workbench migrations.
 - Application profiles isolate file caches, sessions and renderer preferences. Admin role lookups distinguish guards. Hosts can opt in to preserving a separate login.
 - Operation logs track transaction outcomes and deduplicate trusted retries. Shared private uploads support validation and authorized downloads across nodes.
-- Remote dual listboxes support search, pagination and ordered selection.
+- Remote dual listboxes support search, pagination and ordered selection. The bundled frontend includes local patches to the pinned UI packages.
 - Extension menus synchronize with the registry. Uninstall runs transactionally.
 - Resource scaffolding supports previews, diffs and optional model, detail view, translation, seeder and action generation while preserving handwritten files.
