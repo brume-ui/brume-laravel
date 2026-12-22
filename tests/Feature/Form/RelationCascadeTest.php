@@ -166,7 +166,7 @@ class CascadeMark extends Model
 
     public function getDateFormat()
     {
-        return config('testing.matrix_precise_marks') ? 'Y-m-d H:i:s.u' : parent::getDateFormat();
+        return in_array($this->table, config('testing.cascade_precise', []), true) ? 'Y-m-d H:i:s.u' : parent::getDateFormat();
     }
 
     protected $guarded = [];
@@ -185,6 +185,11 @@ class CascadeStamp extends Model
     use SoftDeletes;
 
     protected $table = 'cascade_stamps';
+
+    public function getDateFormat()
+    {
+        return in_array($this->table, config('testing.cascade_precise', []), true) ? 'Y-m-d H:i:s.u' : parent::getDateFormat();
+    }
 
     protected $guarded = [];
 
@@ -267,7 +272,7 @@ beforeEach(function () {
         $t->id();
         $t->unsignedBigInteger('gift_id');
         $t->string('name')->default('mark');
-        $t->softDeletes('deleted_at', config('testing.matrix_precise_marks') ? 6 : 0);
+        $t->softDeletes();
     });
     Schema::connection('cascade_records')->create('cascade_stamps', function ($t) {
         $t->id();
@@ -765,24 +770,75 @@ it('refuses to overflow the cascade boundary without changing the subtree', func
         ->and($mark->fresh()->getRawOriginal('deleted_at'))->toBe($last);
 })->with(fn () => brumeServerDriver() === 'mysql' ? ['strict' => [null], 'lenient sql_mode' => ['NO_ENGINE_SUBSTITUTION']] : ['the column range' => [null]]);
 
-it('restores a second-precision child beneath a microsecond-precision parent', function () {
-    config(['testing.matrix_precise_marks' => true]);
-    $this->freezeSecond();
+/**
+ * Gives the named tables (marks, stamps) a microsecond deleted_at, and their models the matching date format.
+ * The tables exist since beforeEach, so the column is rebuilt here. Returns each table's actual column type.
+ *
+ * @param  list<string>  $precise
+ * @return array<string, string>
+ */
+function cascadePrecision(array $precise): array
+{
+    $schema = Schema::connection('cascade_records');
+    config(['testing.cascade_precise' => $precise]);
+    $types = [];
+    foreach (['cascade_marks', 'cascade_stamps'] as $table) {
+        if (in_array($table, $precise, true)) {
+            $schema->table($table, fn ($t) => $t->dropColumn('deleted_at'));
+            $schema->table($table, fn ($t) => $t->softDeletes('deleted_at', 6));
+        }
+        $types[$table] = collect($schema->getColumns($table))->firstWhere('name', 'deleted_at')['type'];
+    }
+
+    return $types;
+}
+
+it('keeps the restore boundary across sub-second ties, whichever of parent and child stores microseconds', function (array $precise) {
+    $types = cascadePrecision($precise);
+    if (brumeServerDriver() !== null) {
+        // SQLite stores the text it is given; a server column really has the declared precision.
+        foreach ($types as $table => $type) {
+            expect(str_contains($type, '(6)'))->toBe(in_array($table, $precise, true));
+        }
+    }
+    $this->travelTo('2026-06-01 10:00:05.600000');
     $graph = cascadeGraph();
     ['gift' => $gift, 'mark' => $mark, 'loose' => $loose, 'stamp' => $stamp] = cascadeGiftGraph($graph);
+    $independent = $mark->stamps()->create();
+    // Removed on their own, in the same second the gift goes: the microsecond columns keep the fraction.
     $loose->delete();
-    cascadeSave($graph['root'], cascadeGiftValues($graph, null));
-    expect($mark->fresh()->deleted_at->equalTo($stamp->fresh()->deleted_at))->toBeTrue();
-    if ($mark->getConnection()->getDriverName() === 'sqlite') {
-        // SQLite keeps the textual suffix. Server drivers can normalize trailing zeroes.
-        expect($mark->fresh()->getRawOriginal('deleted_at'))->toBe($stamp->fresh()->getRawOriginal('deleted_at').'.000000');
+    $independent->delete();
+    $before = [$loose->fresh()->getRawOriginal('deleted_at'), $independent->fresh()->getRawOriginal('deleted_at')];
+    expect($loose->fresh()->deleted_at->micro)->toBe(in_array('cascade_marks', $precise, true) ? 600000 : 0)
+        ->and($independent->fresh()->deleted_at->micro)->toBe(in_array('cascade_stamps', $precise, true) ? 600000 : 0);
+    $pick = ['id' => (string) $graph['part']->id];
+    foreach ([700000, 900000] as $micro) {
+        // Later within the same second, then once more after a restore: the batch must still sort after them.
+        $this->travelTo("2026-06-01 10:00:05.$micro");
+        cascadeSave($graph['root'], cascadeGiftValues($graph, null));
+        $boundary = $gift->fresh()->deleted_at;
+        expect($boundary->micro)->toBe(0)
+            ->and($boundary->gt($loose->fresh()->deleted_at))->toBeTrue()
+            ->and($boundary->gt($independent->fresh()->deleted_at))->toBeTrue()
+            ->and($mark->fresh()->deleted_at->equalTo($boundary))->toBeTrue()
+            ->and($stamp->fresh()->deleted_at->equalTo($boundary))->toBeTrue();
+        if (DB::connection('cascade_records')->getDriverName() === 'sqlite') {
+            // SQLite keeps each model's own text, so a microsecond row differs from its whole-second neighbour.
+            expect($mark->fresh()->getRawOriginal('deleted_at'))->toBe($boundary->format(in_array('cascade_marks', $precise, true) ? 'Y-m-d H:i:s.u' : 'Y-m-d H:i:s'))
+                ->and($stamp->fresh()->getRawOriginal('deleted_at'))->toBe($boundary->format(in_array('cascade_stamps', $precise, true) ? 'Y-m-d H:i:s.u' : 'Y-m-d H:i:s'));
+        }
+        cascadeSave($graph['root'], cascadeGiftValues($graph, $pick));
+        expect($gift->fresh()->trashed())->toBeFalse()
+            ->and($mark->fresh()->trashed())->toBeFalse()
+            ->and($stamp->fresh()->trashed())->toBeFalse()
+            ->and([$loose->fresh()->getRawOriginal('deleted_at'), $independent->fresh()->getRawOriginal('deleted_at')])->toBe($before);
     }
-    cascadeSave($graph['root'], cascadeGiftValues($graph, ['id' => (string) $graph['part']->id]));
-    expect($gift->fresh()->trashed())->toBeFalse()
-        ->and($mark->fresh()->trashed())->toBeFalse()
-        ->and($stamp->fresh()->trashed())->toBeFalse()
-        ->and($loose->fresh()->trashed())->toBeTrue();
-});
+})->with([
+    'whole seconds throughout' => [[]],
+    'microsecond parent, second child' => [['cascade_marks']],
+    'second parent, microsecond child' => [['cascade_stamps']],
+    'microseconds in both' => [['cascade_marks', 'cascade_stamps']],
+]);
 
 it('rolls back a subtree when a custom pivot refuses a cascading detach', function () {
     $graph = cascadeGraph();
