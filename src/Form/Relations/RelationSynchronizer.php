@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\MorphPivot;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +24,8 @@ final class RelationSynchronizer
     private const PURGE = 'purge';
 
     private const FORCE = 'force';
+
+    private const NO_CASCADE_TIME = 'No representable cascade deletion time.';
 
     private ?Model $rootContext;
 
@@ -202,14 +205,22 @@ final class RelationSynchronizer
         }
     }
 
-    /** Keep the historic >= restore boundary, even on second-precision columns and a frozen clock. */
+    /**
+     * Keep the historic >= restore boundary, even on second-precision columns and a frozen clock.
+     *
+     * A batch moved ahead of the clock can leave what its columns hold: the four-digit year, or a narrower
+     * type such as MySQL's TIMESTAMP (what softDeletes() creates there), which ends in 2038. Only the
+     * database knows that range, so such a batch is read back. Strict MySQL refuses the value; lenient
+     * MySQL would store a zero date. Either way the save is refused and its transaction rolls back.
+     */
     private function trashCascade(array $cascade): void
     {
         $time = now()->startOfSecond();
-        if (isset($cascade['latest']) && $cascade['latest']->gte($time)) {
+        $ahead = isset($cascade['latest']) && $cascade['latest']->gte($time);
+        if ($ahead) {
             $time = $cascade['latest']->copy()->startOfSecond()->addSecond();
             if ($time->year > 9999) {
-                throw new \LogicException('No representable cascade deletion time.');
+                throw new \LogicException(self::NO_CASCADE_TIME);
             }
         }
         foreach ($cascade['groups'] as $rows) {
@@ -225,7 +236,18 @@ final class RelationSynchronizer
                 }
             }
             if ($keys !== []) {
-                $model->newModelQuery()->whereKey($keys)->toBase()->update([$column => $stored]);
+                try {
+                    $model->newModelQuery()->whereKey($keys)->toBase()->update([$column => $stored]);
+                } catch (QueryException $e) {
+                    // SQLSTATE class 22 is a data exception: the value is outside the column's range.
+                    throw $ahead && str_starts_with((string) $e->getCode(), '22') ? new \LogicException(self::NO_CASCADE_TIME, 0, $e) : $e;
+                }
+            }
+            if ($ahead) {
+                $kept = $model->newModelQuery()->whereKey(array_map(fn (Model $row) => $row->getKey(), $rows))->distinct()->pluck($column);
+                if ($kept->count() !== 1 || $kept[0] === null || ! $time->equalTo($kept[0])) {
+                    throw new \LogicException(self::NO_CASCADE_TIME);
+                }
             }
         }
     }

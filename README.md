@@ -3050,6 +3050,8 @@ and stay as they are. How far that goes depends on how the removed row itself go
   whole-second `deleted_at` for newly removed rows. If a previously removed descendant has
   that timestamp or a later one, the batch uses the next second after the latest such row.
   This can put a batch ahead of the clock. Existing tombstones keep their timestamps.
+  A batch whose time the column cannot hold is refused and the save rolls back: past the year
+  9999, or past 2038 on a MySQL `TIMESTAMP`, which `softDeletes()` creates there.
   A selection the save leaves unpicked stays removed. Use comparable timestamps with at
   least second precision throughout the subtree. For compatibility, restoration still
   includes descendants deleted at or after their parent. Older batches that already lost

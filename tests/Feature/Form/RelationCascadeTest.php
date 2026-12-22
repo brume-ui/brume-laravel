@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -734,20 +735,35 @@ it('restores legacy descendants recorded later than the parent', function () {
         ->and($stamp->fresh()->trashed())->toBeFalse();
 });
 
-it('refuses to overflow the cascade boundary without changing the subtree', function () {
+/** The last second an unmodified softDeletes() column holds: a MySQL TIMESTAMP ends in 2038, in the session's zone. */
+function cascadeLastSecond(): string
+{
+    return brumeServerDriver() === 'mysql'
+        ? DB::connection('cascade_records')->scalar('select date_format(from_unixtime(2147483647), \'%Y-%m-%d %H:%i:%s\')')
+        : '9999-12-31 23:59:59';
+}
+
+it('refuses to overflow the cascade boundary without changing the subtree', function (?string $mode) {
+    if ($mode !== null) {
+        // Lenient MySQL stores an out-of-range TIMESTAMP as a zero date instead of refusing it.
+        DB::connection('cascade_records')->statement('set session sql_mode = ?', [$mode]);
+    }
     $graph = cascadeGraph();
     ['gift' => $gift, 'mark' => $mark, 'loose' => $loose] = cascadeGiftGraph($graph);
-    if (brumeServerDriver() === 'mysql') {
-        // softDeletes() is a MySQL TIMESTAMP, which ends in 2038. DATETIME reaches the year-9999 boundary.
-        Schema::connection('cascade_records')->table('cascade_marks', fn ($t) => $t->dateTime('deleted_at')->nullable()->change());
-    }
-    $loose->forceFill(['deleted_at' => '9999-12-31 23:59:59'])->save();
+    $last = cascadeLastSecond();
+    $loose->forceFill(['deleted_at' => $last])->save();
     expect(fn () => cascadeSave($graph['root'], cascadeGiftValues($graph, null)))
         ->toThrow(LogicException::class, 'No representable cascade deletion time.');
     expect($gift->fresh()->trashed())->toBeFalse()
         ->and($mark->fresh()->trashed())->toBeFalse()
-        ->and($loose->fresh()->getRawOriginal('deleted_at'))->toBe('9999-12-31 23:59:59');
-});
+        ->and($loose->fresh()->getRawOriginal('deleted_at'))->toBe($last);
+
+    // One second earlier the batch still fits, exactly on the column's last second.
+    $loose->forceFill(['deleted_at' => Carbon::parse($last)->subSecond()])->save();
+    cascadeSave($graph['root'], cascadeGiftValues($graph, null));
+    expect($gift->fresh()->getRawOriginal('deleted_at'))->toBe($last)
+        ->and($mark->fresh()->getRawOriginal('deleted_at'))->toBe($last);
+})->with(fn () => brumeServerDriver() === 'mysql' ? ['strict' => [null], 'lenient sql_mode' => ['NO_ENGINE_SUBSTITUTION']] : ['the column range' => [null]]);
 
 it('restores a second-precision child beneath a microsecond-precision parent', function () {
     config(['testing.matrix_precise_marks' => true]);
