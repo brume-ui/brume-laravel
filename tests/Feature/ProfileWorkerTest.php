@@ -124,7 +124,7 @@ $code
 return \$app;
 BOOT);
     try {
-        $pool = new ProfileWorker(['sales' => $bootstrap], PHP_BINARY, ...$worker);
+        $pool = new ProfileWorker(['sales' => $bootstrap], ...$worker);
         // A secret in the request must never reach the failure message.
         $response = $pool->finish($pool->start('sales', Request::create('/?token=request-secret', 'POST', ['password' => 'request-secret'])));
         ob_start();
@@ -139,6 +139,17 @@ BOOT);
         unlink($bootstrap);
     }
 }
+
+it('uses the running CLI binary by default', function () {
+    // With nothing on PATH, a bare `php` cannot start; the default must not depend on it.
+    $path = getenv('PATH');
+    putenv('PATH='.sys_get_temp_dir().'/brume-no-such-bin');
+    try {
+        expect(profileWorkerRun('', 'return new Symfony\Component\HttpFoundation\Response(PHP_BINARY);'))->toBe(PHP_BINARY);
+    } finally {
+        putenv('PATH='.$path);
+    }
+});
 
 it('reports the exit code and stderr of a worker that fails before its headers', function () {
     expect(fn () => profileWorkerRun('fwrite(STDERR, "database unavailable\n"); exit(3);'))

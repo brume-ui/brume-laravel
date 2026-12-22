@@ -21,11 +21,17 @@ final class ProfileWorker
     /** Bytes of the child's stderr kept for a failure message: its end, where the cause usually is. */
     private const STDERR_TAIL = 4096;
 
+    private readonly string $php;
+
+    /** @param  string|null  $php  the CLI binary; null is the running one under the CLI, else `php` from PATH */
     public function __construct(
         private readonly array $bootstraps,
-        private readonly string $php = 'php',
+        ?string $php = null,
         private readonly int $timeout = 60,
-    ) {}
+    ) {
+        // Under FPM or a web server module PHP_BINARY is not a CLI binary, and the worker script needs one.
+        $this->php = $php ?? (PHP_SAPI === 'cli' && PHP_BINARY !== '' ? PHP_BINARY : 'php');
+    }
 
     public function start(string $profile, Request $request): Process
     {
