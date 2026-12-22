@@ -7,11 +7,20 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
-/** One clean PHP runtime per request. Only server configuration can choose the bootstrap. */
+/**
+ * One clean PHP runtime per request. Only server configuration can choose the bootstrap.
+ *
+ * A failure carries the child's exit code and the end of its stderr, never the request or the command
+ * line. That text is whatever the child wrote: log it, do not show it to a client.
+ */
 final class ProfileWorker
 {
+    /** Bytes of the child's stderr kept for a failure message: its end, where the cause usually is. */
+    private const STDERR_TAIL = 4096;
+
     public function __construct(
         private readonly array $bootstraps,
         private readonly string $php = 'php',
@@ -43,47 +52,72 @@ final class ProfileWorker
 
     public function finish(Process $process): Response
     {
-        $chunks = $process->getIterator(Process::ITER_SKIP_ERR);
-        $buffer = '';
-        while ($chunks->valid()) {
-            $buffer .= $chunks->current();
-            $length = strlen($buffer) >= 4 ? unpack('N', $buffer)[1] : null;
-            if ($length > 1048576) {
-                throw new \RuntimeException('Invalid profile header.');
-            }
-            if ($length !== null && strlen($buffer) >= $length + 4) {
-                $meta = unserialize(substr($buffer, 4, $length), ['allowed_classes' => false]);
-                if (! is_array($meta) || count($meta) !== 3) {
-                    throw new \RuntimeException('Invalid profile metadata.');
-                }
-                [$status,$headers,$stream] = $meta;
-                $read = static function () use ($chunks, $process, $buffer, $length): \Generator {
-                    try {
-                        yield substr($buffer, 4 + $length);
-                        for ($chunks->next(); $chunks->valid(); $chunks->next()) {
-                            yield $chunks->current();
-                        }
-                        if ($process->wait() !== 0) {
-                            throw new \RuntimeException('Profile worker failed.');
-                        }
-                    } finally {
-                        if ($process->isRunning()) {
-                            $process->stop();
-                        }
-                    }
-                };
-                if ($stream) {
-                    return new StreamedResponse(static function () use ($read) {
-                        foreach ($read() as $chunk) {
-                            echo $chunk;
-                        }
-                    }, $status, $headers);
-                }
+        $stderr = '';
+        $fail = static function (string $reason, bool $timedOut = false, ?\Throwable $previous = null) use ($process, &$stderr): \RuntimeException {
+            // A child stopped here did not choose its exit code, so none is reported for it.
+            $code = $timedOut || $process->isRunning() ? null : $process->getExitCode();
+            $process->stop(0);
+            $tail = trim(mb_scrub(substr($stderr.$process->getIncrementalErrorOutput(), -self::STDERR_TAIL)));
 
-                return new Response(implode('', iterator_to_array($read(), false)), $status, $headers);
+            return new \RuntimeException($reason.($code === null ? '' : " (exit code $code)").'.'.($tail === '' ? '' : ' stderr: '.$tail), 0, $previous);
+        };
+        // stdout is the framed response; stderr is kept aside, bounded, for a failure message.
+        $chunks = (static function () use ($process, &$stderr): \Generator {
+            foreach ($process->getIterator() as $type => $data) {
+                if ($type === Process::ERR) {
+                    $stderr = substr($stderr.$data, -self::STDERR_TAIL);
+                } else {
+                    yield $data;
+                }
             }
-            $chunks->next();
+        })();
+        $timeout = fn (string $where) => 'Profile worker timed out after '.$this->timeout.' seconds'.$where;
+        $buffer = '';
+        try {
+            while ($chunks->valid()) {
+                $buffer .= $chunks->current();
+                $length = strlen($buffer) >= 4 ? unpack('N', $buffer)[1] : null;
+                if ($length > 1048576) {
+                    throw $fail('Invalid profile header');
+                }
+                if ($length !== null && strlen($buffer) >= $length + 4) {
+                    $meta = unserialize(substr($buffer, 4, $length), ['allowed_classes' => false]);
+                    if (! is_array($meta) || count($meta) !== 3) {
+                        throw $fail('Invalid profile metadata');
+                    }
+                    [$status,$headers,$stream] = $meta;
+                    $read = static function () use ($chunks, $process, $buffer, $length, $fail, $timeout): \Generator {
+                        try {
+                            yield substr($buffer, 4 + $length);
+                            for ($chunks->next(); $chunks->valid(); $chunks->next()) {
+                                yield $chunks->current();
+                            }
+                            if ($process->wait() !== 0) {
+                                throw $fail('Profile worker failed');
+                            }
+                        } catch (ProcessTimedOutException $e) {
+                            throw $fail($timeout(''), true, $e);
+                        } finally {
+                            if ($process->isRunning()) {
+                                $process->stop();
+                            }
+                        }
+                    };
+                    if ($stream) {
+                        return new StreamedResponse(static function () use ($read) {
+                            foreach ($read() as $chunk) {
+                                echo $chunk;
+                            }
+                        }, $status, $headers);
+                    }
+
+                    return new Response(implode('', iterator_to_array($read(), false)), $status, $headers);
+                }
+                $chunks->next();
+            }
+        } catch (ProcessTimedOutException $e) {
+            throw $fail($timeout(' before sending headers'), true, $e);
         }
-        throw new \RuntimeException('Profile worker failed before sending headers.');
+        throw $fail('Profile worker failed before sending headers');
     }
 }

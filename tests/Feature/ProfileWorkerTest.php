@@ -107,3 +107,88 @@ it('isolates matching identities across concurrent real application workers and 
         $fs->deleteDirectory($dir);
     }
 });
+
+/** Runs one request against a throwaway bootstrap file holding $code, with $handle as the kernel's handle() body. */
+function profileWorkerRun(string $code, ?string $handle = null, array $worker = [], bool $send = false): string
+{
+    $bootstrap = tempnam(sys_get_temp_dir(), 'profile');
+    file_put_contents($bootstrap, $handle === null ? "<?php\n".$code : <<<BOOT
+<?php
+$code
+\$app = new Illuminate\Foundation\Application(getcwd());
+\$app->instance('config', new Illuminate\Config\Repository);
+\$app->instance(Illuminate\Contracts\Http\Kernel::class, new class {
+    public function handle(\$request) { $handle }
+    public function terminate(\$request, \$response) {}
+});
+return \$app;
+BOOT);
+    try {
+        $pool = new ProfileWorker(['sales' => $bootstrap], PHP_BINARY, ...$worker);
+        // A secret in the request must never reach the failure message.
+        $response = $pool->finish($pool->start('sales', Request::create('/?token=request-secret', 'POST', ['password' => 'request-secret'])));
+        ob_start();
+        try {
+            $response->sendContent();
+        } finally {
+            $content = ob_get_clean();
+        }
+
+        return $content;
+    } finally {
+        unlink($bootstrap);
+    }
+}
+
+it('reports the exit code and stderr of a worker that fails before its headers', function () {
+    expect(fn () => profileWorkerRun('fwrite(STDERR, "database unavailable\n"); exit(3);'))
+        ->toThrow(function (RuntimeException $e) {
+            expect($e->getMessage())->toBe('Profile worker failed before sending headers (exit code 3). stderr: database unavailable')
+                ->not->toContain('request-secret');
+        });
+});
+
+it('reports an uncaught bootstrap error from stderr, not as a broken frame', function () {
+    expect(fn () => profileWorkerRun('throw new DomainException("bootstrap exploded");'))
+        ->toThrow(function (RuntimeException $e) {
+            expect($e->getMessage())->toStartWith('Profile worker failed before sending headers (exit code 255). stderr: ')
+                ->toContain('DomainException', 'bootstrap exploded')
+                ->not->toContain('request-secret');
+        });
+});
+
+it('keeps only the end of a long stderr', function () {
+    expect(fn () => profileWorkerRun('fwrite(STDERR, str_repeat("x", 100000)."the end"); exit(1);'))
+        ->toThrow(function (RuntimeException $e) {
+            expect(strlen($e->getMessage()))->toBeLessThan(4500)->and($e->getMessage())->toEndWith('the end');
+        });
+});
+
+it('reports a garbage frame and a short frame', function () {
+    // A bad frame stops the child at once, so it may not have exited by itself yet: no exit code is promised.
+    expect(fn () => profileWorkerRun('fwrite(STDERR, "not a frame"); echo str_repeat("garbage", 10); sleep(20);'))
+        ->toThrow(RuntimeException::class, 'Invalid profile header. stderr: not a frame');
+    expect(fn () => profileWorkerRun('$meta = serialize(["nope"]); echo pack("N", strlen($meta)).$meta; sleep(20);'))
+        ->toThrow(RuntimeException::class, 'Invalid profile metadata.');
+    expect(fn () => profileWorkerRun('echo "ab"; exit(0);'))
+        ->toThrow(RuntimeException::class, 'Profile worker failed before sending headers (exit code 0).');
+});
+
+it('reports a worker that fails after its headers when the body is read', function () {
+    $stream = 'return new Symfony\Component\HttpFoundation\StreamedResponse(function () { echo "partial"; fwrite(STDERR, "disk full"); exit(4); });';
+    expect(fn () => profileWorkerRun('', $stream))
+        ->toThrow(RuntimeException::class, 'Profile worker failed (exit code 4). stderr: disk full');
+});
+
+it('reports a timeout without the command line, before and after the headers', function () {
+    $started = microtime(true);
+    expect(fn () => profileWorkerRun('fwrite(STDERR, "still connecting"); sleep(20);', null, ['timeout' => 1]))
+        ->toThrow(function (RuntimeException $e) {
+            expect($e->getMessage())->toBe('Profile worker timed out after 1 seconds before sending headers. stderr: still connecting')
+                ->not->toContain('profile-worker.php');
+        });
+    $stream = 'return new Symfony\Component\HttpFoundation\StreamedResponse(function () { echo "partial"; flush(); sleep(20); });';
+    expect(fn () => profileWorkerRun('', $stream, ['timeout' => 1]))
+        ->toThrow(RuntimeException::class, 'Profile worker timed out after 1 seconds.');
+    expect(microtime(true) - $started)->toBeLessThan(10);
+});

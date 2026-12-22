@@ -8,6 +8,10 @@ if (PHP_SAPI !== 'cli' || $argc !== 4) {
     exit(1);
 }
 
+// stdout carries the framed response only. An error before the application takes over belongs on stderr,
+// where the parent keeps it for its failure message.
+ini_set('display_errors', 'stderr');
+
 require dirname($argv[3], 2).'/autoload.php';
 
 [$query, $form, $cookies, $server, $body, $files] = unserialize(stream_get_contents(STDIN), ['allowed_classes' => [stdClass::class]]);
