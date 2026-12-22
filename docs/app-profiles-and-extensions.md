@@ -41,6 +41,55 @@
 
 非檔案型 session 請分別配置儲存連線或獨立快取範圍。共用 session 資料表時，僅改 Cookie 名稱無法隔離相同的 session ID。不要讓不同後台共用可寫入的上傳根目錄，即使兩邊的磁碟名稱不同。
 
+### 同一個部署同時提供 /admin 與 /partner
+
+建議做法是不寫任何 PHP 分流程式：每個後台一組 PHP-FPM pool，由 pool 設定 `BRUME_APP`，再讓 nginx 依路徑選 pool。以下以 `admin`、`partner` 兩個 profile 為例，路由前綴分別是 `admin` 和 `partner`。
+
+```ini
+; /etc/php/8.4/fpm/pool.d/brume-admin.conf
+[brume-admin]
+listen = /run/php/brume-admin.sock
+env[BRUME_APP] = admin
+env[APP_CONFIG_CACHE] = /var/www/app/bootstrap/cache/config-admin.php
+env[APP_ROUTES_CACHE] = /var/www/app/bootstrap/cache/routes-admin.php
+
+; /etc/php/8.4/fpm/pool.d/brume-partner.conf
+[brume-partner]
+listen = /run/php/brume-partner.sock
+env[BRUME_APP] = partner
+env[APP_CONFIG_CACHE] = /var/www/app/bootstrap/cache/config-partner.php
+env[APP_ROUTES_CACHE] = /var/www/app/bootstrap/cache/routes-partner.php
+```
+
+```nginx
+server {
+    server_name example.test;
+    root /var/www/app/public;
+
+    location /admin {
+        try_files $uri @admin;
+    }
+    location /partner {
+        try_files $uri @partner;
+    }
+    location @admin {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_pass unix:/run/php/brume-admin.sock;
+    }
+    location @partner {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_pass unix:/run/php/brume-partner.sock;
+    }
+}
+```
+
+- 兩個後台用不同網域時，改成兩個 `server` 區塊，各自 `fastcgi_pass` 到自己的 pool。
+- 快取要在相同的環境變數下各建一次，例如 `BRUME_APP=admin APP_CONFIG_CACHE=… APP_ROUTES_CACHE=… php artisan config:cache`，再執行 `route:cache`。兩個後台不可共用同一份設定或路由快取檔。
+- 佇列和排程也是每個後台各一組程序：`BRUME_APP=admin php artisan queue:work`、`BRUME_APP=admin php artisan schedule:run`，`partner` 同理。Artisan 指令同樣要帶上對應的 `APP_CONFIG_CACHE`。
+- 這份範例是設定示意，未納入本套件的自動化測試。路徑、PHP 版本和 socket 位置請依主機調整。
+
 ## 註冊受信任的擴充套件
 
 單一後台可直接使用 `brume.extensions`。多後台各自指定 extensions 清單。以下類別以 `reports` 為設定鍵。
@@ -107,6 +156,37 @@ $response = $dispatcher->dispatch($trustedProfile, $request);
 
 請從受信任的入口指定 profile。不得直接套用查詢字串或未驗證的 Host。此入口會執行 Kernel 的 handle 與 terminate。並行請求、串流回應或有其他全域狀態的主機，仍請使用獨立程序。
 
+## 實驗性：每個請求一個子程序（ProfileWorker）
+
+`Brume\Support\ProfileWorker` 是由主機自行呼叫的元件，套件本身不會啟用它。它仍屬實驗性質，介面可能調整。正式環境請優先採用上面「每個後台一組程序」的做法。
+
+```php
+$pool = new \Brume\Support\ProfileWorker([
+    'sales' => base_path('bootstrap/app.php'),
+    'support' => base_path('bootstrap/app.php'),
+]);
+$job = $pool->start($trustedProfile, $request);
+$response = $pool->finish($job);
+```
+
+對各可信 profile 呼叫 `start()`，可先啟動多個工作，再逐一以 `finish()` 取得回應。支援檔案上傳、下載與串流。子程序不可額外寫入標準輸出。
+
+- PHP 執行檔：在 CLI 下預設使用目前的執行檔（`PHP_BINARY`），其他 SAPI 則從 `PATH` 找 `php`。第二個建構參數可以指定路徑，在 FPM 下建議明確指定。
+- 失敗時 `finish()` 或讀取串流內容時會拋出 `RuntimeException`，訊息包含子程序的結束代碼和標準錯誤輸出的最後 4 KB，不含請求內容。這段文字來自子程序，請寫入記錄，不要顯示給使用者。
+
+### 限制
+
+- 每個請求都啟動新的 PHP 程序並完整載入框架，延遲和 CPU 成本明顯高於 FPM。
+- 沒有程序池，也沒有並行上限。主機必須自行限制同時啟動的數量。
+- 整個請求內容（含 body）會先序列化並緩衝後寫入子程序的標準輸入，不適合大型 body。
+- 逾時預設 60 秒，涵蓋整個回應。串流回應若超過時間，會在已送出 200 狀態碼之後中斷。
+- 必須在 Cookie 加解密及其他會修改請求的中介層之前呼叫，子程序收到的要是原始請求。
+- 上傳檔案沿用父程序的暫存檔。父子程序需共用上傳暫存目錄，並在原請求結束前完成派送。
+- 需要 Symfony Process 和 `proc_open`。許多 FPM 環境會用 `disable_functions` 停用 `proc_open`。
+- 需停用共用的路由快取。
+- 不適用於 Octane。Windows 未經測試。
+- 只處理 HTTP 請求。佇列和排程仍需每個後台各自的程序。
+
 ## alpha.16
 
 - `brume:make` 支援 `--filters` 和重複的 `--repeater=items:code,stock`。關聯方法需有 HasMany 回傳型別，欄位清單不可包含外鍵或隱藏欄位。
@@ -114,12 +194,4 @@ $response = $dispatcher->dispatch($trustedProfile, $request);
 - `Conditions::gt/gte/lt/lte` 可比較數字。多選欄位的 `when` 可使用 contains、containsAny、containsAll。
 - `tree(...)->nodes(...)->dialog()->searchable()` 提供搜尋與確認。用 `remoteTree('/admin/regions')` 可以在首次開啟時從同源網址整批載入。主機端點應執行相同授權並回傳 `$tree->treeOptions()`，儲存時仍以 nodes 宣告的資料驗證。
 - 預編譯資產與安裝指令都使用 UI alpha.52。此版本已包含共用元件修正。
-
-### 並行處理
-
-在已安裝 Symfony Process 與 PHP CLI 的主機，可建立
-`$pool = new \Brume\Support\ProfileWorker(['sales' => base_path('bootstrap/app.php'), 'support' => base_path('bootstrap/app.php')]);`
-並對各可信 profile 呼叫 `$job = $pool->start($profile, $request)`。先啟動各工作，再以
-`$pool->finish($job)` 取得回應。每個工作使用新程序，預設逾時 60 秒。請在中介層修改請求前使用，
-停用共用路由快取，限制同時啟動的程序數量。支援檔案上傳、下載與串流。父程序與子程序需共用上傳暫存目錄，並在原請求結束前完成派送。串流回應要在工作逾時前送出，子程序不可額外寫入標準輸出。
-樹狀選項端點可呼叫 `$tree->searchTree($query, $page, 20)`，按完整根分支分頁，保留父子勾選語意。
+- 樹狀選項端點可呼叫 `$tree->searchTree($query, $page, 20)`，按完整根分支分頁，保留父子勾選語意。

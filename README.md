@@ -1705,6 +1705,9 @@ UPDATE users SET is_super = 0 WHERE is_staff = 0;
 
 See [多後台與擴充套件](docs/app-profiles-and-extensions.md) for process-level profiles,
 the extension registry, versioned updates, rollback, automatic menu synchronization and uninstall.
+The supported way to serve several panels from one deployment is one process group per profile,
+selected by `BRUME_APP`; that document has an nginx and PHP-FPM example. `ProfileWorker` (one child
+process per request) is experimental and its limits are listed there.
 
 ## Detail pages and tree dialogs
 
