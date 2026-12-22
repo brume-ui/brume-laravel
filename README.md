@@ -1880,8 +1880,7 @@ login page, a role holding only 檢視 gets the read-only form and a refused sav
 screenshots. It starts every test from nothing stored and the seeded roles (`/admin/_demo/settings/reset`).
 
 CI and `composer e2e` install the published UI packages from `frontend/pnpm-lock.yaml` with a
-frozen lockfile before building the workbench. The lockfile includes the local UI patches
-described in [Frontend assets](#frontend-assets).
+frozen lockfile before building the workbench.
 
 Linux screenshot generation requires explicit trusted push `[update-snapshots]` or the workflow's
 `update-snapshots` dispatch input. The full browser suite must pass before its bot commits only Linux
@@ -1901,38 +1900,19 @@ Add `--no-upgrade` as a third argument to fail instead.
 `dist/` holds the precompiled frontend and is committed, because Composer installs this package
 from git. It is built from `stubs/frontend/app.tsx` (the same file `brume:install --frontend`
 copies into projects) with an empty component registry, against the exact
-`@brume-ui/brume-*` version in `Brume\Version::UI` plus the checked-in pnpm patches.
+`@brume-ui/brume-*` version in `Brume\Version::UI`.
 
     pnpm --dir frontend install --frozen-lockfile
     pnpm --dir frontend build        # rebuild dist/
     pnpm --dir frontend check-dist   # fails if dist/ differs from a fresh build
 
-**Remote Listbox in custom builds.** The default precompiled frontend includes the remote
-Listbox changes. The published alpha.51 packages alone lack this feature.
-`brume:install --frontend` adds package versions to the host project and leaves the host's
-package-manager configuration alone. For a custom pnpm 10 build, copy the three patch files
-from `vendor/brume/laravel/frontend/patches/` into the host's `patches/` directory. Merge
-the following entries into its root `package.json`, retaining any existing unrelated entries:
-
-```json
-{
-  "pnpm": {
-    "patchedDependencies": {
-      "@brume-ui/brume-react@0.1.0-alpha.51": "patches/brume-react-0.1.0-alpha.51.patch",
-      "@brume-ui/brume-renderer@0.1.0-alpha.51": "patches/brume-renderer-0.1.0-alpha.51.patch",
-      "@brume-ui/brume-schema@0.1.0-alpha.51": "patches/brume-schema-0.1.0-alpha.51.patch"
-    }
-  }
-}
-```
-
-Run `pnpm install` and `pnpm brume:build`. Keep the patches and resulting host lockfile together.
-If the project already patches one of these versions, reconcile the changes first. Other
-package managers need equivalent patches or a UI release that incorporates these changes.
+**Remote Listbox in custom builds.** The published alpha.52 packages include the remote
+Listbox, so custom builds get it from the pinned versions alone. `brume:install --frontend`
+adds those versions to the host project; run the host's package-manager install and
+`pnpm brume:build` (or the equivalent script) afterwards.
 
 To bump brume-ui, change `Brume\Version::UI` and the five versions in `frontend/package.json`
-together (`VersionTest` checks they match), review or retire the version-specific patches,
-refresh the lockfile, rebuild and commit `dist/`.
+together (`VersionTest` checks they match), refresh the lockfile, rebuild and commit `dist/`.
 
 When developing brume-ui at the same time, link the local packages instead of the published ones
 (do not commit the resulting `package.json` / lockfile changes):
@@ -3137,7 +3117,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution checks use the pinned alpha.51 packages with the checked-in patches. Browser
+distribution checks use the pinned alpha.52 packages. Browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -3227,12 +3207,12 @@ createBrumeApp({
 explicit per field; form-only registrations stay form-only. `FieldProps.errors` uses relative child
 paths and `onChange` receives one semantic value in root forms, nested rows and picker drafts.
 Precompiled mode retains unknown-component guidance; application React code requires the custom
-frontend installation. See [Frontend assets](#frontend-assets) for the host patch requirements.
+frontend installation. See [Frontend assets](#frontend-assets) for the pinned package versions.
 
 ### Published frontend verification (maintainers)
 
-All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.51` with registry integrity in the
-frozen frontend lockfile. The same lockfile pins the React, renderer and schema patch hashes.
+All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.52` with registry integrity in the
+frozen frontend lockfile.
 `check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
 Linux baseline generation remains opt-in; inspect every changed PNG and run ordinary non-update CI
@@ -3247,7 +3227,7 @@ Migrating an existing admin? See the [Dcat migration checklist](docs/dcat-migrat
 
 ### Keyboard navigation and range fields
 
-With UI alpha.51, press Command+K or Ctrl+K to search available pages and
+With UI alpha.52, press Command+K or Ctrl+K to search available pages and
 toolbar actions. Use the arrow keys and Enter to select a result, or Escape to
 dismiss it. Date and datetime range fields have separate calendar buttons for
 the start and end. Existing request keys and validation errors stay on the
