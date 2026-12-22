@@ -733,6 +733,17 @@ it('resolves a scoped detail page and returns 404 for missing rows', function ()
     $this->get('/admin/details/9999/show')->assertNotFound();
 });
 
+it('labels the detail row button in the request locale', function (string $locale, string $label) {
+    config(['brume.locale' => $locale]);
+    casResource(fn (Form $form) => $form->text('kind'));
+    Route::prefix('admin')->name('brume.')->middleware(['web', 'brume.auth', HandleBrumeRequests::class])
+        ->group(fn () => Route::brumeResource('details', CasDetail::class));
+    Route::getRoutes()->refreshNameLookups();
+    CasRecord::create(['kind' => 'visible']);
+    $envelope = $this->get('/admin/details')->assertOk()->viewData('page')['props']['envelope'];
+    expect(json_encode($envelope, JSON_UNESCAPED_UNICODE))->toContain('"label":"'.$label.'"');
+})->with([['en', 'View'], ['zh_TW', '查看'], ['zh_CN', '查看']]);
+
 it('loads dialog options separately while validating against scoped nodes', function () {
     $form = casForm();
     $tree = $form->tree('labels', 'Labels')->nodes([['id' => 1, 'name' => 'One', 'parent_id' => 0]])

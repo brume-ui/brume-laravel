@@ -57,7 +57,7 @@ abstract class Resource extends Controller
         $grid = Grid::make($this->query())->title($this->name);
         $this->grid($grid);
         if ($this instanceof HasDetail) {
-            $grid->rowActions(Button::make('查看', fn (Model $record) => $this->url($request, 'show', $record->getKey())));
+            $grid->rowActions(Button::make(__('brume::grid.view'), fn (Model $record) => $this->url($request, 'show', $record->getKey())));
         }
         $form = $this->buildForm($request);
         $editable = $this->editableRows($request);
@@ -103,7 +103,7 @@ abstract class Resource extends Controller
         $grid = Grid::make($this->query());
         $this->grid($grid);
         if ($this instanceof HasDetail) {
-            $grid->rowActions(Button::make('查看', fn (Model $record) => $this->url($request, 'show', $record->getKey())));
+            $grid->rowActions(Button::make(__('brume::grid.view'), fn (Model $record) => $this->url($request, 'show', $record->getKey())));
         }
         $column = $grid->treeParent();
         $rows = $grid->rows();

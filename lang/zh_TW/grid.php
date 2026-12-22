@@ -1,6 +1,8 @@
 <?php
 
 return [
+    // Row button that opens a HasDetail resource's detail page.
+    'view' => '查看',
     'quick_create' => '快速新增',
     // Label of the applied-search chip.
     'search' => '搜尋',
