@@ -168,6 +168,35 @@ function brumeServerDriver(): ?string
 }
 
 /**
+ * Runs $steps while `brume_operation_logs` is missing, and puts it back afterwards.
+ *
+ * The table is renamed away, never dropped inside the test: on MySQL any DDL commits the RefreshDatabase
+ * transaction, and every savepoint the request under test takes afterwards is void. A server driver renames it
+ * through a second connection, so the test transaction stays open as it is. In-memory SQLite has one connection,
+ * and its DDL is transactional.
+ */
+function withoutOperationLogTable(Closure $steps): void
+{
+    $default = config('database.default');
+    $server = DB::connection()->getDriverName() !== 'sqlite';
+    if ($server) {
+        config(['database.connections.oplog_ddl' => config("database.connections.$default")]);
+        // The test transaction must not hold the table yet. Fail instead of waiting if it does.
+        DB::connection('oplog_ddl')->statement(DB::connection()->getDriverName() === 'pgsql' ? "set lock_timeout = '5s'" : 'set session lock_wait_timeout = 5');
+    }
+    $schema = Schema::connection($server ? 'oplog_ddl' : $default);
+    $schema->rename('brume_operation_logs', 'brume_operation_logs_away');
+    try {
+        $steps();
+    } finally {
+        $schema->rename('brume_operation_logs_away', 'brume_operation_logs');
+        if ($server) {
+            DB::purge('oplog_ddl');
+        }
+    }
+}
+
+/**
  * Runs $steps against a scratch connection of their own (a new SQLite file, or a server test database under a
  * random table prefix), then drops what they made. The suite's own tables are never touched.
  */

@@ -7,11 +7,11 @@ use Brume\Http\Middleware\HandleBrumeRequests;
 use Brume\Models\OperationLog;
 use Brume\Models\Role;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Workbench\App\Http\Controllers\OrderController;
 use Workbench\App\Models\Order;
 
@@ -188,15 +188,18 @@ it('still saves, and logs no changes, when the values cannot be read for the log
 });
 
 it('still saves when the table is missing', function () {
-    Schema::drop('brume_operation_logs');
-    Exceptions::fake();
-    $order = Order::factory()->create(['status' => 'pending']);
+    withoutOperationLogTable(function () {
+        Exceptions::fake();
+        $order = Order::factory()->create(['status' => 'pending']);
 
-    $this->putJson("/admin/orders/{$order->id}", ['values' => oplogOrderValues($order, ['status' => 'paid'])])
-        ->assertOk()->assertJsonPath('id', $order->id);
+        $this->putJson("/admin/orders/{$order->id}", ['values' => oplogOrderValues($order, ['status' => 'paid'])])
+            ->assertOk()->assertJsonPath('id', $order->id);
 
-    expect($order->fresh()->status)->toBe('paid');
-    Exceptions::assertReportedCount(1);
+        expect($order->fresh()->status)->toBe('paid');
+        // The log insert itself failed on the missing table; nothing else went wrong around it.
+        Exceptions::assertReported(fn (QueryException $e) => str_contains($e->getMessage(), 'brume_operation_logs'));
+        Exceptions::assertReportedCount(1);
+    });
 });
 
 it('still saves, and logs no changes, when a snapshot query fails', function () {

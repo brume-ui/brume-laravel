@@ -1,10 +1,10 @@
 <?php
 
 use Brume\Models\OperationLog;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
     RateLimiter::clear('brume-login:admin|127.0.0.1');
@@ -71,12 +71,15 @@ it('logs a sign-out', function () {
 });
 
 it('signs in when the table is missing', function () {
-    Schema::drop('brume_operation_logs');
-    Exceptions::fake();
-    brumeUser();
+    withoutOperationLogTable(function () {
+        Exceptions::fake();
+        brumeUser();
 
-    $this->post('/admin/login', ['username' => 'admin', 'password' => 'secret-password'])->assertRedirect('/admin');
+        $this->post('/admin/login', ['username' => 'admin', 'password' => 'secret-password'])->assertRedirect('/admin');
 
-    $this->assertAuthenticated('brume');
-    Exceptions::assertReportedCount(1);
+        $this->assertAuthenticated('brume');
+        // The log insert itself failed on the missing table; nothing else went wrong around it.
+        Exceptions::assertReported(fn (QueryException $e) => str_contains($e->getMessage(), 'brume_operation_logs'));
+        Exceptions::assertReportedCount(1);
+    });
 });

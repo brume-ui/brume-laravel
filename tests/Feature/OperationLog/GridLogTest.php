@@ -12,10 +12,10 @@ use Brume\OperationLog\OperationLogger;
 use Brume\Permissions\Catalog;
 use Brume\Tests\Support\Models\ActionItem;
 use Brume\Tests\Support\Models\SortItem;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use OpenSpout\Reader\XLSX\Reader;
 use Workbench\App\Http\Controllers\OrderController;
 use Workbench\App\Http\Controllers\ProductCategoryTreeController;
@@ -252,15 +252,18 @@ it('does not log page views or option lookups', function () {
 });
 
 it('runs the action when the table is missing', function () {
-    Schema::drop('brume_operation_logs');
-    Exceptions::fake();
-    $order = Order::factory()->create(['status' => 'paid']);
+    withoutOperationLogTable(function () {
+        Exceptions::fake();
+        $order = Order::factory()->create(['status' => 'paid']);
 
-    $this->postJson('/admin/orders/_brume/actions/refund', ['target' => 'row', 'ids' => [$order->id]])
-        ->assertOk()->assertJsonPath('feedback.toast.message', '已退款');
+        $this->postJson('/admin/orders/_brume/actions/refund', ['target' => 'row', 'ids' => [$order->id]])
+            ->assertOk()->assertJsonPath('feedback.toast.message', '已退款');
 
-    expect($order->fresh()->status)->toBe('cancelled');
-    Exceptions::assertReportedCount(1);
+        expect($order->fresh()->status)->toBe('cancelled');
+        // The log insert itself failed on the missing table; nothing else went wrong around it.
+        Exceptions::assertReported(fn (QueryException $e) => str_contains($e->getMessage(), 'brume_operation_logs'));
+        Exceptions::assertReportedCount(1);
+    });
 });
 
 it('answers every write normally when building the log context fails', function () {
