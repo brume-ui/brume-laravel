@@ -193,6 +193,6 @@ $response = $pool->finish($job);
 - 資源實作 `Brume\Resource\HasDetail` 並使用 `Brume\Resource\ShowsDetail`，在 `detail(Request $request, Model $record): Page` 指定可見元件。查詢沿用資源範圍。
 - `Conditions::gt/gte/lt/lte` 可比較數字。多選欄位的 `when` 可使用 contains、containsAny、containsAll。
 - `tree(...)->nodes(...)->dialog()->searchable()` 提供搜尋與確認。用 `remoteTree('/admin/regions')` 可以在首次開啟時從同源網址整批載入。主機端點應執行相同授權並回傳 `$tree->treeOptions()`，儲存時仍以 nodes 宣告的資料驗證。
-- 預編譯資產與安裝指令都使用 UI alpha.53。此版本已包含共用元件修正。
+- 預編譯資產與安裝指令都使用 UI alpha.54。此版本已包含共用元件修正。
 - 樹狀選項端點可呼叫 `$tree->searchTree($query, $page, 20)`，按完整根分支分頁，保留父子勾選語意。
 - UI alpha.53 起，遠端樹狀選項的請求與其他遠端欄位相同，會帶上 CSRF 與登入憑證；登入逾時時端點回應 JSON 401。唯讀表單會從第 1 頁起逐頁讀取同一端點（第 2 頁起帶 `page`，不帶 `q`），直到每個已選值都有標題或 `hasMore` 為 false，最多 50 頁；超出範圍的頁碼回傳空的 `options` 與 `hasMore: false`。

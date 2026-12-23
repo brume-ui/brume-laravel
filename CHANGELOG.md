@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The bundled frontend uses the published UI alpha.54 packages. An empty list shows its message on a card under the column headers, with an icon: an inbox when the list has no rows, a search mark when a search or filters hide every row. No PHP API or schema changes.
+
 ## 0.1.0-alpha.21 (2026-12-22)
 
 Local release candidate. See [installation instructions](README.md#1-install-the-package).

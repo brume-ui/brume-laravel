@@ -3122,7 +3122,7 @@ pivot extras, BelongsTo extras, direct HasMany selection, a JSON picker (`picks`
 values, dependent sources, mapped addresses, custom inline editing and nested Uploads. It uses
 separate deterministic tables/seeds so existing Order/GridShowcase examples retain their data.
 Playground `/#/form-composition` supplements the focused relation/repeater routes. Precompiled
-distribution checks use the pinned alpha.53 packages. Browser
+distribution checks use the pinned alpha.54 packages. Browser
 acceptance must run against the same graph before delivery.
 
 ### 資料庫贈品示範與安全升級
@@ -3216,7 +3216,7 @@ frontend installation. See [Frontend assets](#frontend-assets) for the pinned pa
 
 ### Published frontend verification (maintainers)
 
-All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.53` with registry integrity in the
+All five `@brume-ui/brume-*` dependencies pin `0.1.0-alpha.54` with registry integrity in the
 frozen frontend lockfile.
 `check-package-origins.mjs` rejects source links before the distribution
 and ordinary workbench E2E gates. All browser cases, including composition and ordering, run in ordinary E2E.
