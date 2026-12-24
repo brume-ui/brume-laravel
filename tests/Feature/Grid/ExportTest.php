@@ -261,8 +261,8 @@ it('writes text that looks like a formula as plain text', function (string $text
 
     $response = $this->get('/admin/orders/_brume/export');
 
-    // A raw CR in the XML reads back as LF (XML line-end handling), still as text.
-    expect(exportSheet($response)[1][3])->toBe(str_replace("\r", "\n", $text))
+    // OpenSpout 5.17 keeps a CR; earlier versions write it raw, so it reads back as LF. Text either way.
+    expect(str_replace("\r", "\n", exportSheet($response)[1][3]))->toBe(str_replace("\r", "\n", $text))
         ->and(exportSheet($response)[1][4])->toBe('=1+1')
         ->and(exportSheetXml($response))->not->toContain('<f>')->not->toContain('<f ');
 })->with([
