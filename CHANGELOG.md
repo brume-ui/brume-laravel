@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.22 (2026-12-24)
+
+Local release candidate. See [installation instructions](README.md#1-install-the-package).
 
 - Excel export works with OpenSpout 4 and 5 (`^4 || ^5.16.1`). A reader advisory ([GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg)) makes Composer block every 4.x release; on PHP 8.4 and later Composer now installs the patched 5.x. Brume only writes XLSX files and never reads them, so it is not exposed on either version. The patched releases need PHP 8.4: on PHP 8.3 `composer update` stops until you add `PKSA-fzw3-cjhk-3239` to `config.policy.advisories.ignore-id` in your application's `composer.json`, or move to PHP 8.4.
 - The bundled frontend uses the published UI alpha.54 packages. An empty list shows its message on a card under the column headers, with an icon: an inbox when the list has no rows, a search mark when a search or filters hide every row. No PHP API or schema changes.
