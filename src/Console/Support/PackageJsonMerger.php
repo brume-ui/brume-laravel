@@ -8,6 +8,8 @@ namespace Brume\Console\Support;
  * Existing specs are never changed unless they cannot work with Brume and $upgrade is set:
  * - missing package            → added at Brume's exact version, in Brume's section
  * - spec admits Brume's version → left alone (same major, or 0.minor for 0.x; >= at or below)
+ * - Brume's own UI package     → older than Brume's version never counts as admitted: the PHP side
+ *                                is built for that exact UI release, so an upgrade has to move it
  * - spec is older              → conflict; with $upgrade raised to Brume's version, keeping ^ / ~
  * - spec is newer              → conflict; never downgraded, even with $upgrade
  * - spec cannot be parsed      → left alone and reported as unverified
@@ -15,6 +17,9 @@ namespace Brume\Console\Support;
 final class PackageJsonMerger
 {
     private const SECTIONS = ['dependencies', 'devDependencies'];
+
+    /** The UI packages Brume publishes itself, always released together with a fixed version. */
+    private const OWN_SCOPE = '@brume-ui/';
 
     /**
      * @param  array<string, mixed>  $host  the project's decoded package.json
@@ -38,7 +43,7 @@ final class PackageJsonMerger
 
                 if ($spec === null) {
                     $unverified[] = ['name' => $name, 'host' => $existing, 'needs' => $needs];
-                } elseif (! self::admits($spec, $needs)) {
+                } elseif (! self::admits($spec, $needs) || self::behindOwnRelease($name, $spec, $needs)) {
                     $newer = version_compare($spec['version'], $needs, '>');
 
                     if ($upgrade && ! $newer) {
@@ -85,6 +90,17 @@ final class PackageJsonMerger
         }
 
         return self::compatibilityLine($spec['version']) === self::compatibilityLine($needs);
+    }
+
+    /**
+     * An older `@brume-ui/*` spec in the same compatibility line, such as the previous alpha. Even a
+     * range that admits the new version stays here, since the lockfile holds the old one.
+     *
+     * @param  array{operator: string, version: string}  $spec
+     */
+    private static function behindOwnRelease(string $name, array $spec, string $needs): bool
+    {
+        return str_starts_with($name, self::OWN_SCOPE) && version_compare($spec['version'], $needs, '<');
     }
 
     /** "19.2.0" → "19", "0.1.0-alpha.0" → "0.1": breaking changes happen across these lines. */

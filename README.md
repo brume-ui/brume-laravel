@@ -34,6 +34,11 @@ If your app still pins Vite 7 or laravel-vite-plugin 2, run
 This preserves `^` and `~` prefixes and never downgrades dependencies. Without the flag,
 the installer finishes the remaining setup, lists conflicts and exits with a failure status.
 
+The same flag moves the `@brume-ui/*` packages up after you upgrade `brume/laravel`: a
+`package.json` still on an earlier UI release is reported as a conflict, and
+`php artisan brume:install --frontend --upgrade-deps` raises those versions to the ones this
+release was built with. Run `pnpm install` and `pnpm brume:build` afterwards.
+
 Both modes publish `config/brume.php` and `routes/brume.php`, run the migrations and create the
 first admin (it asks, or pass `--username=` and `--password=`, 8+ characters). Other options:
 

@@ -231,6 +231,26 @@ it('raises older dependencies keeping their operator with --upgrade-deps but nev
         ->and($host['dependencies']['react-dom'])->toBe('^20.0.0');
 });
 
+it('moves the UI packages of an earlier Brume release up with --upgrade-deps', function () {
+    $package = $this->project->json('package.json');
+    $package['dependencies']['@brume-ui/brume-react'] = '0.1.0-alpha.1';
+    $package['dependencies']['@brume-ui/brume-renderer'] = '^0.1.0-alpha.1';
+    $this->project->put('package.json', json_encode($package, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+
+    $this->artisan('brume:install', ['--frontend' => true, '--username' => 'root', '--password' => 'secret-password'])
+        ->expectsOutputToContain('package.json 裡有 2 個套件的版本和 Brume 不相容')
+        ->assertFailed();
+
+    $this->artisan('brume:install', ['--frontend' => true, '--upgrade-deps' => true])
+        ->doesntExpectOutputToContain('不相容')
+        ->assertSuccessful();
+
+    $host = $this->project->json('package.json');
+
+    expect($host['dependencies']['@brume-ui/brume-react'])->toBe(Version::UI)
+        ->and($host['dependencies']['@brume-ui/brume-renderer'])->toBe('^'.Version::UI);
+});
+
 it('does not raise dependencies with --force alone, and --upgrade-deps keeps project files', function () {
     $package = $this->project->json('package.json');
     $package['devDependencies']['vite'] = '^7.0.4';
