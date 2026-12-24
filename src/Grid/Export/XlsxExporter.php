@@ -78,9 +78,10 @@ class XlsxExporter
             $count = 0;
             $writer = new Writer;
             $writer->openToFile('php://output');
+            // The style sits on each cell: OpenSpout 5 rows carry no style of their own.
+            $bold = $this->headingStyle();
             $writer->addRow(new Row(
-                array_map(fn (string $heading) => new Cell\StringCell($heading, null), $headings),
-                (new Style)->setFontBold(),
+                array_map(fn (string $heading) => new Cell\StringCell($heading, $bold), $headings),
             ));
 
             try {
@@ -172,6 +173,14 @@ class XlsxExporter
     protected function values(array $columns, Model $model): array
     {
         return array_map(fn (Column $column) => $column->exportValue($model), $columns);
+    }
+
+    /** Bold headings: OpenSpout 5 styles are immutable (`withFontBold`), 4 has a setter. */
+    private function headingStyle(): Style
+    {
+        $style = new Style;
+
+        return method_exists($style, 'withFontBold') ? $style->withFontBold(true) : $style->setFontBold();
     }
 
     /**

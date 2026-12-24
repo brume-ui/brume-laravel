@@ -47,6 +47,16 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      # OpenSpout's patched releases (5.16.1+) need PHP 8.4, so PHP 8.3 resolves to 4.x, which
+      # Composer blocks for a reader advisory. Brume only uses the writer. Remove this step once
+      # a patched release installs on PHP 8.3 (openspout/openspout#485, #486).
+      - name: Allow OpenSpout 4 on PHP 8.3
+        if: ${{ matrix.php == '8.3' }}
+        run: |
+          jq '.config.policy.advisories["ignore-id"] = {"PKSA-fzw3-cjhk-3239": "Reader-only advisory; Brume only writes XLSX."}' \
+            composer.json > composer.json.tmp
+          mv composer.json.tmp composer.json
+
       - name: Pin laravel/framework ${{ matrix.laravel }}
         run: |
           composer require --dev --no-update --no-interaction \

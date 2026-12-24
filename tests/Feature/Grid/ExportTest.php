@@ -371,7 +371,13 @@ it('ends the file with a 匯出中斷 row when a later row fails', function (boo
         $grid->exportable();
     });
 
-    expect(exportSheet($this->get('/admin/orders/_brume/export')))->toBe([
+    $rows = exportSheet($this->get('/admin/orders/_brume/export'));
+    // The OpenSpout 5 reader pads a short row with empty cells up to the sheet's width; 4 does not.
+    while (count($rows[2] ?? []) > 1 && end($rows[2]) === '') {
+        array_pop($rows[2]);
+    }
+
+    expect($rows)->toBe([
         ['訂單編號', '狀態', '金額', '檢查'],
         ['BR0001', '已付款', 10, 'ok'],
         [$notice],

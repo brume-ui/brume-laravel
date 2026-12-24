@@ -9,7 +9,7 @@
         "ezyang/htmlpurifier": "^4.19",
         "illuminate/support": "^13.0",
         "inertiajs/inertia-laravel": "^2.0.28",
-        "openspout/openspout": "^4"
+        "openspout/openspout": "^4 || ^5.16.1"
     },
     "require-dev": {
         "laravel/framework": "^13.0",
