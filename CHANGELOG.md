@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.23 (2026-12-25)
+
+Local release candidate. See [installation instructions](README.md#1-install-the-package).
 
 - `brume:install --frontend` now notices `@brume-ui/*` packages left on an earlier UI release.
   It used to treat any `0.1.x` version as compatible, so an upgraded project kept the old UI
