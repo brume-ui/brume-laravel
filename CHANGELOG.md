@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.24 (2026-12-25)
+
+Local release candidate. See [installation instructions](README.md#1-install-the-package).
+
+- The bundled frontend uses the published UI alpha.55 packages. A button that opens another page shows a spinner until that page has loaded, and ignores further presses meanwhile. A button that only changes the current page's query keeps the scroll position. No PHP API or schema changes.
+
 ## 0.1.0-alpha.23 (2026-12-25)
 
 Local release candidate. See [installation instructions](README.md#1-install-the-package).
